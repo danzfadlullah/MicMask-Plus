@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_export_logs">Ekspor log</string>
+    <string name="sc_export_logs_long">Ekspor log</string>
+    <string name="sc_safe_mode">Mode aman</string>
+    <string name="sc_safe_mode_long">Mode aman</string>
+</resources>

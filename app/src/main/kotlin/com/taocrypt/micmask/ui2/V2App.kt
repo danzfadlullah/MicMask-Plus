@@ -2915,8 +2915,8 @@ private fun ThemePage(ui: UiPrefs) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
         SmallTitle(tr("语言"))
         Card(Modifier.fillMaxWidth().padding(PagePad)) {
-            GlassDropdownPreference(items = listOf(tr("跟随系统"), "简体中文", "English"),
-                selectedIndex = com.taocrypt.micmask.I18n.lang.coerceIn(0, 2), title = tr("界面语言"),
+            GlassDropdownPreference(items = listOf(tr("跟随系统"), "简体中文", "English", "Bahasa Indonesia"),
+                selectedIndex = com.taocrypt.micmask.I18n.lang.coerceIn(0, 3), title = tr("界面语言"),
                 summary = tr("日志始终为中文"),
                 onSelectedIndexChange = { v ->
                     if (v != com.taocrypt.micmask.I18n.lang) {
