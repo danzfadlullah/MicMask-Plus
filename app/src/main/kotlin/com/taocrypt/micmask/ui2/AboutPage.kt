@@ -244,28 +244,6 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         // ---- 版本信息（更新 + 设备信息，设备信息默认折叠） ----
         SmallTitle(tr("版本信息"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
-            val (t, s) = when (val u = upd) {
-                Updater.State.Idle -> tr("检查更新") to tr("点此检查")
-                Updater.State.Checking -> tr("检查更新") to tr("正在检查…")
-                is Updater.State.Latest -> tr("已是最新版") to tr("最新发布 {0}", u.tag)
-                is Updater.State.Newer -> tr("发现新版本 {0}", u.r.tag) to tr("点此查看更新内容")
-                is Updater.State.Downloading -> tr("正在下载 {0}", u.r.tag) to (if (u.total > 0) "${u.got * 100 / u.total}% · ${u.source}" else u.source)
-                is Updater.State.Downloaded -> tr("{0} 已下载", u.r.tag) to tr("点此安装")
-                is Updater.State.Fail -> tr("检查更新") to u.msg
-            }
-            ArrowPreference(title = t, summary = s, onClick = {
-                when (upd) {
-                    is Updater.State.Newer, is Updater.State.Downloading, is Updater.State.Downloaded -> Updater.dialog.value = true
-                    Updater.State.Checking -> Unit
-                    else -> Updater.check(ctx)
-                }
-            })
-            var beta by remember { mutableStateOf(Updater.betaChannel(ctx)) }
-            SwitchPreference(checked = beta, onCheckedChange = { beta = it; Updater.setBetaChannel(ctx, it); Updater.check(ctx) }, title = tr("接收测试版"),
-                summary = if (beta) tr("测试版通道：alpha / beta / rc 和正式版都会推送，新功能先到，可能不稳定") else tr("稳定版通道：只推送正式版"))
-            SwitchPreference(checked = auto, onCheckedChange = { auto = it; Updater.setAutoCheck(ctx, it) }, title = tr("启动时检查"),
-                summary = tr("关闭后仍会检查强制更新"))
-            ArrowPreference(title = tr("下载镜像"), summary = tr("GitHub 不通时自动测速选择镜像"), onClick = openMirrors)
             val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "-"
             Collapsible("Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL} · $abi") {
                 InfoRow(tr("系统"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")

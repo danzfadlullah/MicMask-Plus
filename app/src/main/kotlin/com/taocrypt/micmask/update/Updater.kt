@@ -47,6 +47,9 @@ import kotlin.coroutines.coroutineContext
  * 强制更新：发布说明里的「最低支持版本: x」，低于它时更新对话框不能关闭。
  */
 object Updater {
+    /** fork: updater in-app dinonaktifkan permanen; build pribadi di-update manual lewat repo fork */
+    const val DISABLED_IN_FORK = true
+
     const val REPO = "https://github.com/Taocrypt/MicMask"
     const val RELEASES = "$REPO/releases"
     private const val API_LIST = "https://api.github.com/repos/Taocrypt/MicMask/releases?per_page=20"
@@ -294,6 +297,10 @@ object Updater {
 
     /** 检查更新；[silent]=启动时自动检查：只在有新版且没被跳过（或强制）时弹框 */
     fun check(ctx: Context, silent: Boolean = false) {
+        if (DISABLED_IN_FORK) {
+            L.i("updater: dinonaktifkan di fork")
+            return
+        }
         val s = _state.value
         if (s is State.Checking || s is State.Downloading) return
         _state.value = State.Checking
