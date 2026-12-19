@@ -934,7 +934,9 @@ private fun HoldToRecord(vm: MainViewModel, st: UiState, enabled: Boolean) {
         }, contentAlignment = Alignment.Center) {
         Text(when { !enabled -> tr("开始变声后可按住录制预览"); cancel -> tr("松开取消"); pressed -> tr("录制中 {0}s · 松手回放，上滑取消", st.previewLeft)
             st.previewPhase == 2 -> tr("转换中…"); st.previewPhase == 3 -> tr("播放中 {0}s · 按住重录", st.previewLeft); else -> tr("按住 录制预览") },
-            color = fgc, fontWeight = FontWeight.SemiBold)
+            color = fgc, fontWeight = FontWeight.SemiBold, maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -1004,7 +1006,7 @@ private fun PresetBar(vm: MainViewModel, st: UiState, mode: Int, builtins: List<
         Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(bg)
             .pointerInput(text, onLong) { detectTapGestures(onTap = { onClick() }, onLongPress = { onLong?.invoke() }) }
             .padding(horizontal = 16.dp, vertical = 9.dp)) {
-            Text(text, fontSize = 14.sp, color = if (sel) MiuixTheme.colorScheme.onPrimary else if (accent) primary else MiuixTheme.colorScheme.onSecondaryContainer)
+            Text(text, fontSize = 14.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (sel) MiuixTheme.colorScheme.onPrimary else if (accent) primary else MiuixTheme.colorScheme.onSecondaryContainer)
         }
     }
     val entries = buildList {
@@ -1063,7 +1065,7 @@ private fun ModeSwitch(vm: MainViewModel, st: UiState) {
     Row(Modifier.fillMaxWidth().padding(PagePad).padding(top = 4.dp, bottom = 4.dp)
         .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(MiuixTheme.colorScheme.secondaryContainer).padding(4.dp)) {
         // 三段：英文按全称放不下，换成短写
-        (if (com.taocrypt.micmask.I18n.english) listOf("AI", "Basic", "Sound Card") else listOf(tr("AI 变声"), tr("普通变声"), tr("虚拟声卡"))).forEachIndexed { i, n ->
+        (when { com.taocrypt.micmask.I18n.indonesian -> listOf("AI", "Dasar", "Virtual"); com.taocrypt.micmask.I18n.english -> listOf("AI", "Basic", "Sound Card"); else -> listOf(tr("AI 变声"), tr("普通变声"), tr("虚拟声卡")) }).forEachIndexed { i, n -> // fork: label tab Indonesia dipendekkan agar muat
             val sel = st.voiceTab == i
             val bg by animateColorAsState(if (sel) primary else androidx.compose.ui.graphics.Color.Transparent, tween(260), label = "seg$i")
             Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(bg)
@@ -2197,7 +2199,7 @@ private fun LazyListScope.soundBoardPage(vm: MainViewModel, st: UiState, open: (
                 // 二级标题：分组名用正文色加粗小字 + 左侧色条 + 数量，和上面的「音效包」大标题区分
                 Row(Modifier.weight(1f).padding(start = 28.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(width = 3.dp, height = 14.dp).clip(RoundedCornerShape(2.dp)).background(MiuixTheme.colorScheme.primary))
-                    Text((if (pack == com.taocrypt.micmask.SoundBoard.PACK_FX) tr("预设音效") else pack), Modifier.padding(start = 8.dp),
+                    Text((if (pack == com.taocrypt.micmask.SoundBoard.PACK_FX) tr("预设音效") else com.taocrypt.micmask.PresetSfxNames.displayName(pack, com.taocrypt.micmask.I18n.indonesian)), Modifier.padding(start = 8.dp),
                         fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = MiuixTheme.colorScheme.onBackground)
                     Text(tr(" {0} 个", list.size) + (info?.author?.takeIf { it.isNotBlank() }?.let { " · by $it" } ?: ""), fontSize = 12.sp, color = Summary, maxLines = 1)
                 }
@@ -2258,7 +2260,7 @@ private fun LazyListScope.soundBoardPage(vm: MainViewModel, st: UiState, open: (
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(r.name, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(r.pack, if (r.size > 0) "%.1f MB".format(r.size / 1048576f) else null, if (have) tr("已下载") else null).joinToString(" · "),
+                    Text(listOfNotNull(com.taocrypt.micmask.PresetSfxNames.displayName(r.pack, com.taocrypt.micmask.I18n.indonesian), if (r.size > 0) "%.1f MB".format(r.size / 1048576f) else null, if (have) tr("已下载") else null).joinToString(" · "),
                         fontSize = 12.sp, color = Summary)
                     // round6：下载进度（知道大小时显示百分比进度条，否则显示已下 MB 的不定进度）
                     if (st.sfxDlId == r.id) {
@@ -2427,9 +2429,9 @@ private fun SoundTiles(vm: MainViewModel, st: UiState, list: List<com.taocrypt.m
         val send = st.sfxPlaying == s.id
         if (sel != null) {
             val on = s.id in sel
-            Tile((if (on) "✓ " else "") + s.name, on, sub = "%d:%02d".format(d / 60, d % 60), onLong = { vm.sfxSelToggle(s.id) }) { vm.sfxSelToggle(s.id) }
+            Tile((if (on) "✓ " else "") + com.taocrypt.micmask.PresetSfxNames.displayName(s.name, com.taocrypt.micmask.I18n.indonesian), on, sub = "%d:%02d".format(d / 60, d % 60), onLong = { vm.sfxSelToggle(s.id) }) { vm.sfxSelToggle(s.id) }
         } else
-        Tile((if (prev) "▶ " else "") + s.name, prev, sub = if (send) tr("送麦中") else "%d:%02d".format(d / 60, d % 60), onLong = { vm.sfxSelStart(s.id) },
+        Tile((if (prev) "▶ " else "") + com.taocrypt.micmask.PresetSfxNames.displayName(s.name, com.taocrypt.micmask.I18n.indonesian), prev, sub = if (send) tr("送麦中") else "%d:%02d".format(d / 60, d % 60), onLong = { vm.sfxSelStart(s.id) },
             action = {
                 Text(if (send) tr("■ 停止") else tr("送麦"), Modifier.clip(RoundedCornerShape(10.dp))
                     .background(if (send) Color(0xFFE5484D) else primary.copy(alpha = 0.15f))
