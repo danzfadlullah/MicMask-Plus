@@ -21,6 +21,18 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools ndk;28.2.13676358 cmake;3.22.1'
+      - name: Stable debug keystore (from secret)
+        env:
+          KEYSTORE_B64: ${{ secrets.MICMASK_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            chmod 600 ~/.android/debug.keystore
+            echo "debug keystore restored from secret (stable signature across builds)"
+          else
+            echo "no secret keystore; using ephemeral runner keystore"
+          fi
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK + unit tests
         run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
@@ -32,6 +44,8 @@ jobs:
           if [ -n "$AA" ]; then
             "$AA" manifest print "$APK" 2>/dev/null | grep -oE 'package="[^"]+"|android:versionName="[^"]+"' | head -4 || true
           else
+          SA=$(find "$ANDROID_HOME" -name apksigner -type f 2>/dev/null | head -1)
+          if [ -n "$SA" ]; then "$SA" verify --print-certs "$APK" 2>/dev/null | grep -i "SHA-256" | head -1 || true; fi
             echo "apkanalyzer tidak tersedia; identitas diverifikasi di device"
           fi
       - name: Publish APK as rolling release (kuota artifact account penuh)
