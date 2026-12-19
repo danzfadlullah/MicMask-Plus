@@ -1,0 +1,376 @@
+# MicMask ID: Fase 0 (fondasi) + Fase 1 (Bahasa Indonesia) Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Fork MicMask yang terpasang di Infinix X6857 (Dimensity 7300, Android 16) sebagai app pribadi berbahasa Indonesia, dengan fondasi build + evidence loop (log plain-text) siap untuk Fase 2 (NPU) setelahnya.
+
+**Architecture:** Fork langsung dari upstream `Taocrypt/MicMask` tag `v2.1.4-alpha.13` (Kotlin/Compose, ONNX Runtime). Perubahan fork bersifat surgical: identitas (applicationId/label), satu patch mekanisme log, dan lapisan i18n (id.json + I18n.kt + values-id). Verifikasi via device MCP (install/tap/screenshot/log) + JVM unit test upstream yang tetap hijau.
+
+**Tech Stack:** Kotlin, Jetpack Compose, Gradle (AGP, JDK 17), Android SDK 37, NDK 28.2.13676358 + CMake, ONNX Runtime, LiteRT 2.4.2 (tidak disentuh di plan ini), gh CLI, MCP `phone` (Shizuku).
+
+**Spec:** `/root/workspace/2026-12-19-micmask-id-fork-design.md` (dipindah ke `docs/superpowers/specs/` oleh Task 1). Plan ini disimpan di workspace root dan dipindah ke `docs/superpowers/plans/` oleh Task 1.
+
+## Global Constraints
+
+- Repo: private `danzfadlullah/micmask-id`; base = tag upstream `v2.1.4-alpha.13`; remote `origin` (fork) + `upstream` (Taocrypt/MicMask).
+- `applicationId` = `com.danzfadlullah.micmask`; `namespace` TIDAK diubah (`com.taocrypt.micmask`); `app_name` = `MicMask ID`; `versionName` = `2.1.4-id.1`; signing debug; ikon upstream dipertahankan (tidak ada aset baru).
+- Build: JDK 17, compileSdk 37, minSdk 26, targetSdk 34, NDK `28.2.13676358`, abi hanya `arm64-v8a`.
+- GPL-3.0: LICENSE, NOTICE, dan kredit «参考项目» di halaman About tidak boleh diubah/dihapus.
+- Model dan aset berhak cipta TIDAK PERNAH di-commit/push (suara ATRI = ANIPLEX.EXE/Frontwing, personal only).
+- Download model in-app hanya dari `https://cnb.build/taocrypt/MicMask` (cnb.cool 404 dari device ini).
+- Terjemahan: 2.277 key zh→id; placeholder `{0}{1}...` dipertahankan persis; token teknis tidak diterjemahkan (RMVPE, FCPE, NPU, ONNX, ORT, Shizuku, QNN, LiteRT, NEON, INT8, nama file model, nama produk seperti QQ/WeChat/MicMask, URL); tanpa em dash (U+2014); tanpa karakter Han di nilai (allowlist eksplisit berkomentar saja).
+- Operasi device hanya via MCP `phone`; setiap sesi yang menap device butuh izin user dulu; kualitas suara dinilai user (bukan agen).
+- Tidak ada klaim performa/kinerja tanpa pengukuran (angka dari log/status app).
+- `/data/local/tmp/micmask-models` shared dengan app original (nama sama, isi sama): wajar terjadi, catat di baseline, tidak perlu diisolasi.
+
+## Review Focus
+
+1. String ber-interpolasi `{0}{1}` yang placeholder-nya hilang/berubah di id.json → teks rusak atau crash saat runtime. Dipaku oleh test Task 6 (kesamaan set placeholder per key).
+2. Pengguna dengan bahasa sistem id/zh/en mendapat bahasa tampil yang salah setelah patch I18n (regresi «ikuti sistem»). Dipaku oleh test Task 7 (kasus `resolveLangIndex`).
+3. Perubahan applicationId merobek provider/permission/flow Shizuku, atau tabrakan dengan app original di device. Dipaku oleh smoke test device Task 4 (launch, izin, download model, start real-time).
+4. Teks Indonesia lebih panjang dari Mandarin → truncation/overflow di layar 720px. Dipantau oleh inspeksi screenshot + review user di Task 8 (perbaikan trivial saja; sisanya dilaporkan).
+5. Switch NPU Mediatek tidak muncul di MT6878 + Android 16 (sinyal awal Fase 2; bukan blocker Fase 0/1 tapi harus terdokumentasi). Dipaku oleh pencatatan baseline Task 4.
+
+---
+
+### Task 1: Repo fork + dokumentasi
+
+**Files:**
+- Create: repo GitHub private `danzfadlullah/micmask-id`
+- Create: clone lokal `/root/workspace/micmask-id` (branch `main` di commit tag `v2.1.4-alpha.13`)
+- Create: `docs/superpowers/specs/2026-12-19-micmask-id-fork-design.md`, `docs/superpowers/plans/2026-12-19-micmask-id-fase0-fase1-plan.md` (di dalam repo)
+
+**Interfaces:**
+- Consumes: nothing (task pertama).
+- Produces: repo lokal `/root/workspace/micmask-id` dengan branch `main`, remote `origin` + `upstream`, dan dua dokumen di `docs/superpowers/`. Dipakai semua task setelahnya.
+
+- [ ] **Step 1: Buat repo private kosong**
+
+Run: `gh repo create danzfadlullah/micmask-id --private --description "Fork pribadi MicMask: Bahasa Indonesia + optimasi Dimensity 7300 (GPL-3.0)"`
+Expected: repo dibuat, tanpa README/initial commit.
+
+- [ ] **Step 2: Clone upstream pada tag, jadwalkan branch main, push**
+
+```bash
+git clone --depth 1 --branch v2.1.4-alpha.13 https://github.com/Taocrypt/MicMask /root/workspace/micmask-id
+cd /root/workspace/micmask-id
+git switch -c main
+git remote set-url origin https://github.com/danzfadlullah/micmask-id.git
+git remote add upstream https://github.com/Taocrypt/MicMask.git
+git push -u origin main
+```
+
+Expected: `main` ter-push ke repo private; commit HEAD = commit tag `v2.1.4-alpha.13`.
+
+- [ ] **Step 3: Salin design doc + plan ke dalam repo, commit, push**
+
+```bash
+mkdir -p docs/superpowers/specs docs/superpowers/plans
+cp /root/workspace/2026-12-19-micmask-id-fork-design.md docs/superpowers/specs/
+cp /root/workspace/2026-12-19-micmask-id-fase0-fase1-plan.md docs/superpowers/plans/
+git add docs/superpowers && git commit -m "docs: design spec + implementation plan (Fase 0-1)" && git push
+```
+
+- [ ] **Step 4: Verifikasi**
+
+Run: `git ls-remote origin main && git log --oneline -2 && git remote -v`
+Expected: `main` ada di origin; log menampilkan commit docs di atas commit tag; remote origin + upstream terdaftar.
+
+---
+
+### Task 2: Toolchain build di server
+
+**Files:**
+- Create: `/opt/android-sdk` (cmdline-tools, platform-tools, `platforms;android-37`, NDK `28.2.13676358`, cmake)
+- Create: `/root/workspace/micmask-id/local.properties` (berisi `sdk.dir=...`; pastikan tidak ter-commit, cek `.gitignore`)
+
+**Interfaces:**
+- Consumes: repo dari Task 1.
+- Produces: lingkungan build (JAVA 17 + SDK + NDK + Gradle wrapper jalan) yang dipakai Task 3 dan seterusnya.
+
+- [ ] **Step 1: Pasang JDK 17**
+
+Deteksi distro; Debian/Ubuntu: `apt-get install -y openjdk-17-jdk`. Tanpa apt: unduh Temurin 17 tarball ke `/opt/jdk17`.
+Verifikasi: `java -version` menampilkan 17.x. Set `JAVA_HOME` bila perlu.
+
+- [ ] **Step 2: Pasang Android SDK**
+
+Unduh cmdline-tools dari `https://dl.google.com/android/repository/commandlinetools-linux-*.zip` ke `/opt/android-sdk/cmdline-tools/latest/`. Lalu:
+
+```bash
+yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-37" "ndk;28.2.13676358" "cmake;3.31.5"
+```
+
+Catatan: build-tools dipasang on-demand bila Gradle memintanya (versi disebut di error).
+
+- [ ] **Step 3: Siapkan repo untuk build**
+
+```bash
+cd /root/workspace/micmask-id
+echo "sdk.dir=/opt/android-sdk" > local.properties
+grep -n "local.properties" .gitignore || echo "PERINGATAN: local.properties tidak di-ignore, jangan di-commit"
+./gradlew --version
+```
+
+Expected: Gradle wrapper terunduh dan berjalan; `java -version` = 17; `sdkmanager --list_installed` memuat `platforms;android-37` dan NDK.
+
+---
+
+### Task 3: Identitas fork + penyesuaian + build pertama
+
+**Files:**
+- Modify: `app/build.gradle.kts` (blok `defaultConfig`: `applicationId`, `versionName`)
+- Modify: `app/src/main/res/values/strings.xml` (`app_name`), `app/src/main/res/values-en/strings.xml` (bila ada `app_name`)
+- Modify: entry point updater in-app (temukan: `grep -rn "检查更新\|update.json\|releases/latest\|checkUpdate" app/src/main/kotlin/`)
+- Test: `./gradlew :app:testDebugUnitTest` (suite JVM upstream, harus tetap hijau)
+
+**Interfaces:**
+- Consumes: repo (Task 1) + toolchain (Task 2).
+- Produces: `app/build/outputs/apk/debug/app-debug.apk` dengan identitas fork. Dipakai Task 4.
+
+- [ ] **Step 1: Ubah identitas**
+
+Di `app/build.gradle.kts`: `applicationId = "com.danzfadlullah.micmask"` dan `versionName = "2.1.4-id.1"`. `namespace` JANGAN diubah. `versionCode` dibiarkan apa adanya.
+Di `values/strings.xml` dan `values-en/strings.xml`: `<string name="app_name">MicMask ID</string>`.
+
+- [ ] **Step 2: Nonaktifkan updater in-app**
+
+Temukan UI entry + logika cek update dengan grep di constraint header. Perubahan minimal: sembunyikan entry UI dan no-op fungsi cek (satu baris early-return + komentar `// fork: updater dinonaktifkan`). Bila ternyata menyentuh lebih dari 2 file kecil, berhenti dan laporkan sebelum lanjut (tidak blocker untuk Fase 0; boleh ditunda dengan dicatat).
+
+- [ ] **Step 3: Build debug**
+
+Run: `./gradlew :app:assembleDebug`
+Expected: `BUILD SUCCESSFUL`; first run lama (unduhan AGP/Kotlin + build native NDK/CMake), itu normal.
+
+- [ ] **Step 4: Unit test upstream tetap hijau**
+
+Run: `./gradlew :app:testDebugUnitTest`
+Expected: PASS semua (membuktikan perubahan identitas/patch tidak memecah logika existing).
+
+- [ ] **Step 5: Verifikasi identitas APK**
+
+Run: `<build-tools>/aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package:|application-label:|versionName"`
+Expected: `package: name='com.danzfadlullah.micmask'`, label `MicMask ID`, `versionName='2.1.4-id.1'`.
+
+- [ ] **Step 6: Commit + push**
+
+```bash
+git add -A && git commit -m "feat: identitas fork (applicationId, label, version) + nonaktifkan updater in-app" && git push
+```
+
+---
+
+### Task 4: Install ke device, model, dan baseline
+
+**Files:**
+- Create: `/root/workspace/micmask-fork-baseline/` (screenshot + catatan; di workspace, BUKAN di repo)
+
+**Interfaces:**
+- Consumes: APK dari Task 3; device Infinix X6857 via MCP `phone` (Shizuku aktif); repo model `https://cnb.build/taocrypt/MicMask`.
+- Produces: fork terinstall + jalan di device; rekaman baseline (latensi, tier, visibilitas switch NPU, status model). Dipakai Task 5-8 dan menjadi input plan Fase 2.
+
+- [ ] **Step 1: Minta izin user untuk sesi operasi device**
+
+Tap/launch/install pada device user hanya setelah izin eksplisit di sesi itu (constraint global). Catat jawaban untuk seluruh task ini.
+
+- [ ] **Step 2: Transfer APK ke device**
+
+Muat skill `android-device`; gunakan workspace file bridge (aksi save/share) untuk mengirim `app-debug.apk` ke device. Bila bridge tidak mampu: minta user transfer manual (USB/download). Verifikasi file ada di device (`list_downloads`/`search_files`).
+
+- [ ] **Step 3: Install + launch + izin**
+
+`install_apk` (path di device) → `launch_app` `com.danzfadlullah.micmask`. Grant runtime permission via `grant_permission`: `android.permission.RECORD_AUDIO`, `android.permission.POST_NOTIFICATIONS`, `android.permission.READ_MEDIA_AUDIO`. Onboarding/disclaimer: tap oleh agen (dengan izin Step 1) atau user.
+
+- [ ] **Step 4: Verifikasi sisi tulis otomasi UI (satu tap harmless)**
+
+`query_screen` (snapshot) → `tap` elemen netral (mis. tab/ikon non-destruktif) → `query_screen` lagi: tree berubah = sisi tulis berfungsi. Kembali ke posisi awal. Catat hasil di baseline (berhasil/diblok OS).
+
+- [ ] **Step 5: Model via download in-app**
+
+Di app: 设置 → 模型仓库 → tambah repo `https://cnb.build/taocrypt/MicMask` → unduh base (hubert, rmvpe) + voice `atri48` (±380 MB, jaringan user; app memverifikasi sha256 sendiri). Bila download sangat lambat: cadangan, transfer 7 file dari `/root/workspace/micmask-models/` bila bridge menjangkau direktori model app (kemungkinan tidak; kalau ya, letakkan di `Android/data/com.danzfadlullah.micmask/files/models/`).
+
+- [ ] **Step 6: Baseline recording (simpan semua ke `micmask-fork-baseline/`)**
+
+- Screenshot: halaman status model («model ready»), home, settings (kategori 推理后端 / NPU).
+- Real-time start (mode speaker/ear-return; TANPA perlu inject): catat baris status: latensi ms, tier terpilih (0,3 vs 0,5), thread, backend (CPU/NEON/NPU). **User mengonfirmasi suara ubahan terdengar** (ya/tidak + catatan subjektif).
+- File conversion: user merekam/mengimpor klip pendek → convert → selesai tanpa error; catat waktu.
+- Apakah switch NPU Mediatek (vocoder/HuBERT/pitch) terlihat di UI device ini? Ya/tidak (sinyal awal Fase 2; Review Focus #5).
+- Ekspor log ZIP pertama (belum plain-text; hanya memastikan jalur ekspor berfungsi).
+
+- [ ] **Step 7: Simpan catatan baseline (workspace, bukan repo)**
+
+Tidak ada perubahan kode, tidak ada commit. Task selesai ketika screenshot + angka baseline tersimpan di `micmask-fork-baseline/` dan user mengonfirmasi suara ubahan terdengar.
+
+---
+
+### Task 5: Patch ekspor log plain-text
+
+**Files:**
+- Create: `app/src/main/kotlin/com/taocrypt/micmask/LogPlainExport.kt`
+- Create: `app/src/test/kotlin/com/taocrypt/micmask/LogPlainExportTest.kt`
+- Modify: alur ekspor log yang ada (temukan: `grep -rn "导出\|ZipOutputStream\|\.zip" app/src/main/kotlin/com/taocrypt/micmask/Log.kt app/src/main/kotlin/com/taocrypt/micmask/LogExportCheck.kt app/src/main/kotlin/com/taocrypt/micmask/MainViewModel.kt`)
+
+**Interfaces:**
+- Consumes: struktur log session di `filesDir/logs` (ditemukan saat discovery Step 1).
+- Produces: `object LogPlainExport { fun writePlainTextExport(srcDir: File, dstDir: File): List<File> }` menyalin setiap file log session menjadi `<nama>.log` plain UTF-8 di `dstDir`. Dipakai semua task/iterasi yang butuh log terbaca (Task 8, Fase 2-3 afterwards).
+
+- [ ] **Step 1: Discovery**
+
+Baca `Log.kt` + `LogExportCheck.kt`: di mana file log session ditulis, bagaimana ZIP ekspor dibentuk, ke mana tujuan (Downloads/MicMask), nama filenya. Catat seam murni (tanpa Context/Compose) untuk helper.
+
+- [ ] **Step 2: Tulis test yang gagal**
+
+`LogPlainExportTest.kt` (JVM, pola test upstream): buat direktori temp berisi 2 file log session fiktif; panggil `LogPlainExport.writePlainTextExport(src, dst)`; assert: mengembalikan 2 file, masing-masing berisi baris yang sama persis dengan sumber (UTF-8), nama berakhiran `.log`.
+Run: `./gradlew :app:testDebugUnitTest --tests "*LogPlainExportTest*"` → Expected: FAIL (helper belum ada).
+
+- [ ] **Step 3: Implementasi**
+
+`LogPlainExport.kt`: fungsi murni di atas (copy file log → `<stem>.log` di dst; tanpa dependensi Android). Wire ke alur ekspor existing: setelah ZIP ditulis, panggil helper dengan src = direktori log session, dst = folder ekspor yang sama (Downloads/MicMask), sehingga ZIP dan plain-text hidup berdampingan.
+
+- [ ] **Step 4: Test hijau + build**
+
+Run: `./gradlew :app:testDebugUnitTest` → Expected: PASS semua. Lalu `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL.
+
+- [ ] **Step 5: Verifikasi di device**
+
+`install_apk` APK baru → (dengan izin user) trigger ekspor log dari UI app → MCP `search_files`/`list_downloads` di `Downloads/MicMask` menemukan `.log` baru → `read_file` menampilkan teks plain (bukan binary), memuat minimal satu baris log session.
+
+- [ ] **Step 6: Commit + push**
+
+```bash
+git add -A && git commit -m "feat: ekspor log plain-text berdampingan dengan ZIP (evidence loop)" && git push
+```
+
+---
+
+### Task 6: id.json (2.277 key zh→id)
+
+**Files:**
+- Create: `app/src/main/assets/i18n/id.json`
+- Test: `app/src/test/kotlin/com/taocrypt/micmask/I18nIdJsonTest.kt`
+
+**Interfaces:**
+- Consumes: `assets/i18n/en.json` (2.277 key; key = string Mandarin, nilai = Inggris) sebagai daftar key + rujukan makna.
+- Produces: `assets/i18n/id.json` (key identik en.json, nilai Indonesia). Dipakai Task 7 (dimuat I18n).
+
+- [ ] **Step 1: Tulis test yang gagal**
+
+`I18nIdJsonTest.kt` (JVM; baca file relatif modul: `src/main/assets/i18n/id.json` dan `en.json`):
+- id.json parse sebagai JSON objek;
+- set key SAMA PERSIS dengan en.json (2.277, tanpa ekstra/kurang);
+- semua nilai string non-empty;
+- per key: set placeholder `{0}...{n}` pada nilai id == set placeholder pada key Mandarin;
+- tidak ada nilai yang mengandung karakter Han (`\p{IsHan}`), kecuali allowlist eksplisit berkomentar di test (default: kosong);
+- tidak ada nilai yang mengandung U+2014 (em dash).
+Run: `./gradlew :app:testDebugUnitTest --tests "*I18nIdJsonTest*"` → Expected: FAIL (file belum ada).
+
+- [ ] **Step 2: Generate id.json per batch ±250 key**
+
+Terjemahkan seluruh key zh→id (bukan dari en.json mentah; en.json hanya rujukan makna). Aturan (constraint global): placeholder persis; token teknis tidak diterjemahkan; register UI pendek/lugas/sopan; konsisten; tanpa em dash; tanpa Han.
+Bangun glossary di batch pertama dan pakai ulang di batch berikutnya. Glossary minimum (awal, boleh disempurnakan saat review user): 变声→ubah suara; 音色→suara; 音高→nada; 检索→pencarian; 模型仓库→repositori model; 实时→real-time; 注入→inject; 悬浮窗→jendela melayang; 基频→frekuensi dasar; 分块→blok.
+Boleh memakai subagent untuk batch terisolasi, asalkan test Step 4 menjadi gerbang akhir (kualitas seragam).
+
+- [ ] **Step 3: Isi file**
+
+Tulis hasil batch ke `app/src/main/assets/i18n/id.json` (UTF-8, format sama dengan en.json).
+
+- [ ] **Step 4: Test hijau**
+
+Run: `./gradlew :app:testDebugUnitTest --tests "*I18nIdJsonTest*"` → Expected: PASS (set key, placeholder, tanpa Han, tanpa em dash).
+
+- [ ] **Step 5: Review istilah oleh user**
+
+Tampilkan ke user: glossary + ±30 sampel terjemahan dari layar penting (dialog import model, status real-time, settings repo). Terapkan koreksi user → ulangi Step 4 → PASS.
+
+- [ ] **Step 6: Commit + push**
+
+```bash
+git add -A && git commit -m "feat(i18n): tabel terjemahan Indonesia (2277 key) + test konsistensi" && git push
+```
+
+---
+
+### Task 7: Wiring I18n (lang=3, follow-system, values-id, picker)
+
+**Files:**
+- Modify: `app/src/main/kotlin/com/taocrypt/micmask/I18n.kt`
+- Create: `app/src/main/res/values-id/strings.xml`, `app/src/main/res/values-id/crash.xml`
+- Modify: UI settings yang merender opsi bahasa (temukan: `grep -rn "I18n.set\|简体中文\|English" app/src/main/kotlin/com/taocrypt/micmask/ui2/`)
+- Test: `app/src/test/kotlin/com/taocrypt/micmask/I18nLangTest.kt`
+
+**Interfaces:**
+- Consumes: `assets/i18n/id.json` (Task 6).
+- Produces: `I18n.resolveLangIndex(setting: Int, systemLang: String): Int` (internal, murni: 1=zh, 2=en, 3=id) + state `I18n.indonesian` + opsi picker lang=3 + `values-id/`. Dipakai Task 8.
+
+- [ ] **Step 1: Tulis test yang gagal untuk resolveLangIndex**
+
+`I18nLangTest.kt` (JVM murni): kasus `(0,"id")→3`, `(0,"zh")→1`, `(0,"en")→2`, `(0,"xx")→2`, `(1,"id")→1`, `(2,"id")→2`, `(3,"zh")→3`.
+Run: `./gradlew :app:testDebugUnitTest --tests "*I18nLangTest*"` → Expected: FAIL (fungsi belum ada).
+
+- [ ] **Step 2: Implementasi di I18n.kt**
+
+- Tambah `resolveLangIndex` murni sesuai tabel test; `apply(v)` memakainya (menggantikan blok `when` existing).
+- Muat map `id` dari `assets/i18n/id.json` (pola sama dengan `en`, lazy + runCatching + log warning bila gagal).
+- `tr(zh, ...)`: index efektif 3 → `id[zh] ?: en[zh] ?: zh`; index 2 → `en[zh] ?: zh`; index 1 → `zh` (perilaku existing).
+- Tambah `var indonesian by mutableStateOf(false)`; `english` tetap benar hanya untuk en (API lama tidak berubah). Audit pemakai `I18n.english`/`.english` via grep: bila maknanya «bukan Mandarin» (mis. pilihan font/layout), ubah menjadi `english || indonesian`; bila maknanya spesifik Inggris, biarkan. Catat temuan audit di commit message.
+- Picker bahasa: tambah opsi «Bahasa Indonesia» (nilai 3) di samping opsi existing; label opsi dilokalkan (zh/EN/ID).
+
+- [ ] **Step 3: values-id/**
+
+Salin `values-en/strings.xml` + `values-en/crash.xml` → `values-id/`, terjemahkan nilainya ke Indonesia; `app_name` tetap «MicMask ID» di semua locale.
+
+- [ ] **Step 4: Test hijau + build penuh**
+
+Run: `./gradlew :app:testDebugUnitTest` → PASS semua. Run: `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL.
+
+- [ ] **Step 5: Commit + push**
+
+```bash
+git add -A && git commit -m "feat(i18n): wiring Bahasa Indonesia (lang=3, follow-system, values-id, picker)" && git push
+```
+
+---
+
+### Task 8: Verifikasi device Bahasa Indonesia + regression
+
+**Files:**
+- Create: `micmask-fork-baseline/id-ui/` (screenshot + laporan scan; workspace, bukan repo)
+
+**Interfaces:**
+- Consumes: APK Task 7 (id.json + wiring), device MCP, izin user untuk tap.
+- Produces: laporan verifikasi (scan CJK nol di alur utama, screenshot, catatan overflow, sign-off istilah user, regression real-time + file conversion). Menutup Plan ini dan menjadi gerbang penulisan plan Fase 2.
+
+- [ ] **Step 1: Install build terbaru**
+
+`install_apk` + `force_stop_app` lalu `launch_app` (dengan izin user). Set bahasa: navigasi settings → bahasa → «Bahasa Indonesia» via tap (izin user) atau minta user memilih.
+
+- [ ] **Step 2: Scan otomatis layar utama**
+
+Daftar layar: 4 tab home; halaman AI 变声 + panel 高级; settings root + 外观 + 模型仓库 + 运行模式 + 其他; dialog import model; halaman log; halaman about; halaman TTS; halaman file conversion.
+Per layar: `query_screen` → assert nol karakter `[\u4e00-\u9fff]` pada teks node; `capture_screen_quiet` → simpan ke `micmask-fork-baseline/id-ui/`. Kumpulkan daftar pelanggaran (layar + teks) dan string Latin yang mencurigakan (kemungkinan bocor en) untuk review user.
+
+- [ ] **Step 3: Inspeksi overflow (Review Focus #4)**
+
+Baca screenshot di lebar 720px: cari teks terpotong/terclip/tumpang tindih. Yang trivial (wrapping/panjang label) perbaiki langsung di Compose + rebuild + verifikasi ulang layar itu. Yang struktural: laporkan ke user, jangan diam-diam ubah layout.
+
+- [ ] **Step 4: Review istilah user**
+
+Tampilkan 3-5 screenshot layar kunci; user OK atau koreksi; terapkan koreksi → rebuild → verifikasi layar terdampak (ulangi Step 2 untuk layar itu).
+
+- [ ] **Step 5: Regression fungsional**
+
+- Model masih «ready» (screenshot status).
+- Real-time start (speaker/ear-return): user mengonfirmasi suara terdengar; catat latensi status.
+- File conversion klip pendek: selesai tanpa error.
+- Log plain-text masih berfungsi (ekspor sekali, `read_file` berhasil).
+
+- [ ] **Step 6: Tutup plan**
+
+Commit perbaikan terakhir (bila ada) + push. Tulis ringkasan acceptance terhadap design doc §6 Fase 0 + Fase 1 di `micmask-fork-baseline/` (screenshot, angka, status tiap kriteria). Laporkan ke user: plan selesai; Fase 2 (NPU MT6878) siap direncanakan dengan baseline di tangan.
+
+---
+
+## Setelah plan ini (di luar scope)
+
+Plan Fase 2 (NPU di MT6878) dan Fase 3 (tuning mid-range) ditulis setelah Task 4-8 selesai, karena langkahnya ditentukan temuan hardware (visibilitas switch NPU, hasil kompilasi LiteRT di APU 655, angka baseline). Menulisnya sekarang berarti menebak.
