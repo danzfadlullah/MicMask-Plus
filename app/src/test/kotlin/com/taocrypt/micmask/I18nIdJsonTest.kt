@@ -79,7 +79,7 @@ class I18nIdJsonTest {
     fun idJsonMatchesEnglishKeysAndPlaceholders() {
         val en = parseFlat(asset("en.json").readText(Charsets.UTF_8))
         val id = parseFlat(asset("id.json").readText(Charsets.UTF_8))
-        check(en.size == 2277) { "en.json harus 2277 key, dapat ${en.size}" }
+        check(en.size >= 2277) { "en.json harus minimal 2277 key (fork menambah key dialog), dapat ${en.size}" }
         val han = Regex("\\p{IsHan}")
         val missing = ArrayList<String>(); val extra = ArrayList<String>()
         val empty = ArrayList<String>(); val badPh = ArrayList<String>()

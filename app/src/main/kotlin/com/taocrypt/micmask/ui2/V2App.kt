@@ -1148,6 +1148,8 @@ private fun AiPostFxBody(vm: MainViewModel, st: UiState) {
 @Composable
 private fun AiAdvanced(vm: MainViewModel, st: UiState) {
     var open by rememberSaveable { mutableStateOf(false) }
+    val expGuard = rememberExperimentalGuard()
+    val expCtx = LocalContext.current
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(tr("高级"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -1158,6 +1160,7 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
         FoldArrow(open, Summary, Modifier.padding(start = 2.dp), size = 18.dp)
     }
     FoldContent(open) {
+    expGuard.Host()
     // feat/meanvc2 P3：当前是声纹音色（MeanVC2）时隐藏只对 RVC 有效的项
     val mv2 = remember(st.liveVoice, st.liveVoices) { vm.liveVoiceMv2() }
     // ① 性能与延迟：档位最常用，线程次之，核心分配 / ADPF 少动
@@ -1224,10 +1227,10 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
         fontSize = 12.sp, color = Summary)
     }
     var dnIn by remember(vm.aiResetGen.intValue) { mutableStateOf(vm.aiDnIn()) }
-    SwitchPreference(checked = dnIn, onCheckedChange = { dnIn = it; vm.setAiDnIn(it) }, title = tr("输入降噪"),
+    SwitchPreference(checked = dnIn, onCheckedChange = { want -> if (!want) { dnIn = false; vm.setAiDnIn(false) } else expGuard.guard(expCtx, "dn_in") { dnIn = true; vm.setAiDnIn(true) } }, title = tr("输入降噪"),
         summary = tr("送进模型前先压掉持续的底噪（风扇、电流声），免得被模型「唱」出来。改用无障碍录音后系统降噪不生效时尤其有用。实验功能，默认关"))
     var dnOut by remember(vm.aiResetGen.intValue) { mutableStateOf(vm.aiDnOut()) }
-    SwitchPreference(checked = dnOut, onCheckedChange = { dnOut = it; vm.setAiDnOut(it) }, title = tr("输出降噪"),
+    SwitchPreference(checked = dnOut, onCheckedChange = { want -> if (!want) { dnOut = false; vm.setAiDnOut(false) } else expGuard.guard(expCtx, "dn_out") { dnOut = true; vm.setAiDnOut(true) } }, title = tr("输出降噪"),
         summary = tr("对变声后的声音再降一次噪，去掉合成出来的嘶声。可能让声音略发闷。实验功能，默认关"))
     // 导入 .index 时保留多少条检索向量：1 万（默认，与旧版一致）/ 3 万 / 全部（按本机内存自动限制）
     if (!mv2) {
@@ -1275,7 +1278,7 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
             val on = voc == i
             Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
-                .clickable { voc = i; vm.setAiVocoder(i); vm.commitAiTune() }, contentAlignment = Alignment.Center) {
+                .clickable { if (i == 3) expGuard.guard(expCtx, "vocoder_npu") { voc = i; vm.setAiVocoder(i); vm.commitAiTune() } else { voc = i; vm.setAiVocoder(i); vm.commitAiTune() } }, contentAlignment = Alignment.Center) {
                 Text(t, fontSize = 13.sp, maxLines = 1,
                     color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer)
             }
@@ -1290,12 +1293,12 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
     }, fontSize = 12.sp, color = Summary, modifier = Modifier.padding(top = 6.dp))
     F0Algo(vm)
     if (npuArch != null) {
-        SwitchPreference(checked = hubNpu, onCheckedChange = { hubNpu = it; vm.setAiHubNpu(it); vm.commitAiTune() }, title = tr("HuBERT / 音高用 NPU"),
+        SwitchPreference(checked = hubNpu, onCheckedChange = { want -> if (!want) { hubNpu = false; vm.setAiHubNpu(false); vm.commitAiTune() } else expGuard.guard(expCtx, "hub_npu") { hubNpu = true; vm.setAiHubNpu(true); vm.commitAiTune() } }, title = tr("HuBERT / 音高用 NPU"),
             summary = if (!npuHave) tr("还没下载 NPU 组件，先用 CPU")
                 else tr("内容特征（HuBERT）和音高（RMVPE 卷积部分）交给骁龙 NPU（测试中）；首次使用要在手机上生成并编译模型，约 10–40 秒，另占约 400 MB 存储；明显比 CPU 慢或校验不通过会自动留在 CPU"))
         NpuPack(vm, npuArch, npuHave) { npuHave = it }
     } else if (mtkNpu) {
-        SwitchPreference(checked = hubNpu, onCheckedChange = { hubNpu = it; vm.setAiHubNpu(it); vm.commitAiTune() }, title = tr("HuBERT / 音高用 NPU"),
+        SwitchPreference(checked = hubNpu, onCheckedChange = { want -> if (!want) { hubNpu = false; vm.setAiHubNpu(false); vm.commitAiTune() } else expGuard.guard(expCtx, "hub_npu") { hubNpu = true; vm.setAiHubNpu(true); vm.commitAiTune() } }, title = tr("HuBERT / 音高用 NPU"),
             summary = tr("内容特征（HuBERT）和音高（RMVPE）交给天玑 NPU（测试中）；首次使用要在手机上生成并编译模型，约 10–40 秒，另占约 1.2 GB 存储；校验不通过或出错会自动改用 CPU"))
     }
     }
@@ -1308,7 +1311,7 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
     }
     AdvFoldTitle(tr("实验功能"), tr("效果和稳定性还在验证，一般不需要动；调度诊断几项骁龙和天玑的默认不同"), expOpen, expCustom) { expOpen = !expOpen }
     FoldContent(expOpen) {
-        if (!mv2) SchedDiag(vm)
+        if (!mv2) SchedDiag(vm, expGuard)
         var rms by remember(vm.aiResetGen.intValue) { mutableStateOf(vm.aiRms()) }
         Row(Modifier.padding(top = 14.dp)) { Text(tr("响度跟随"), Modifier.weight(1f), fontSize = 14.sp)
             Text(if (rms <= 0.01f) tr("关") else "%.2f".format(rms), color = Summary) }
@@ -1326,17 +1329,17 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
         Text(tr("音高不变，只改声音的厚薄：往右更细更亮，往左更厚更沉。实验功能，默认 0"), fontSize = 12.sp, color = Summary)
         var fAlgo by remember(vm.aiResetGen.intValue) { mutableIntStateOf(vm.aiFormantAlgo()) }
         Text(tr("共振峰算法"), Modifier.padding(top = 10.dp), fontSize = 14.sp)
-        SchedChips(listOf(0 to tr("PSOLA"), 1 to tr("包络（实验）")), fAlgo) { fAlgo = it; vm.setAiFormantAlgo(it) }
+        SchedChips(listOf(0 to tr("PSOLA"), 1 to tr("包络（实验）")), fAlgo) { pick -> if (pick == 1 && fAlgo != 1) expGuard.guard(expCtx, "formant_envelope") { fAlgo = 1; vm.setAiFormantAlgo(1) } else { fAlgo = pick; vm.setAiFormantAlgo(pick) } }
         Text(if (fAlgo == 1) tr("实验：只挪共振峰不动音高，含清辅音，更耗 CPU，约多 30 ms 延迟") else tr("默认算法：只处理有声的部分，几乎不耗 CPU、不加延迟"),
             fontSize = 12.sp, color = Summary, modifier = Modifier.padding(top = 6.dp))
         var pl by remember(vm.aiResetGen.intValue) { mutableStateOf(vm.aiPhaseLock()) }
-        SwitchPreference(checked = pl, onCheckedChange = { pl = it; vm.setAiPhaseLock(it) }, title = tr("相位锁定"),
+        SwitchPreference(checked = pl, onCheckedChange = { want -> if (!want) { pl = false; vm.setAiPhaseLock(false) } else expGuard.guard(expCtx, "phase_lock") { pl = true; vm.setAiPhaseLock(true) } }, title = tr("相位锁定"),
             summary = tr("让每段合成的声音首尾相位接上，减轻块与块之间的轻微「嗒嗒」声。实验功能，切换会重新加载模型"))
         }
         // 首句缓冲保护（PR #9，实验，默认关；2.1.4-alpha.5 草稿起排在 NEON 合并计算之前）：只在骁龙显示，非骁龙 shell 也不启用
         if (com.taocrypt.micmask.CpuPin.qualcomm) {
             var fsg by remember(vm.aiResetGen.intValue) { mutableStateOf(vm.aiFirstSpeechGuard()) }
-            SwitchPreference(checked = fsg, onCheckedChange = { fsg = it; vm.setAiFirstSpeechGuard(it) }, title = tr("首句缓冲保护（实验）"),
+            SwitchPreference(checked = fsg, onCheckedChange = { want -> if (!want) { fsg = false; vm.setAiFirstSpeechGuard(false) } else expGuard.guard(expCtx, "first_speech") { fsg = true; vm.setAiFirstSpeechGuard(true) } }, title = tr("首句缓冲保护（实验）"),
                 summary = tr("静音后开口的第一句被吞时可以试试：静音时多留一点输出缓冲给第一句。会让开口延迟略增加，最多约一个块长。默认关，即时生效"))
         }
         if (!mv2) {
@@ -1348,10 +1351,15 @@ private fun AiAdvanced(vm: MainViewModel, st: UiState) {
             else -> tr("声码器用 NEON 时生效；每次会先核对声音，对不上就自动退回原来的算法")
         }
         SwitchPreference(checked = fused, enabled = true,
-            onCheckedChange = {
-                fused = it
-                vm.setAiFusedNeon(it)
-                if (neonOk && neonSelected) vm.commitAiTune()
+            onCheckedChange = { want ->
+                if (!want) {
+                    fused = false
+                    vm.setAiFusedNeon(false)
+                } else expGuard.guard(expCtx, "fused_neon") {
+                    fused = true
+                    vm.setAiFusedNeon(true)
+                    if (neonOk && neonSelected) vm.commitAiTune()
+                }
             },
             title = tr("NEON 合并计算（实验）"),
             summary = tr("实验功能，默认关，一般不需要打开。把合成声音的几步计算合成一步，可能少卡一点、延迟低一点。") + " " + status)
@@ -1416,7 +1424,8 @@ private fun ResetAiDialog(vm: MainViewModel, st: UiState, onDismiss: () -> Unit)
  * 默认值跟着「实际生效的调度方式」走：自动 = 天玑走 PR #3 调度，其余机型（骁龙等）走 27 版调度
  */
 @Composable
-private fun SchedDiag(vm: MainViewModel) {
+private fun SchedDiag(vm: MainViewModel, expGuard: ExperimentalGuard) {
+    val ctx = LocalContext.current
     var gen by remember { mutableIntStateOf(0) }
     val g = gen + vm.aiResetGen.intValue
     val mode = remember(g) { vm.aiSchedMode() }
@@ -1427,22 +1436,22 @@ private fun SchedDiag(vm: MainViewModel) {
     Text(tr("排查卡顿、延迟、咬字变差用。本机默认：{0}。改调度方式会重新加载模型", if (mtk) tr("天玑，走 PR #3 调度（积压 3 块、静音优先）") else tr("非天玑，走 27 版调度（积压不处理）")),
         fontSize = 12.sp, color = Summary)
     Text(tr("调度方式"), Modifier.padding(top = 10.dp), fontSize = 14.sp)
-    SchedChips(listOf(0 to tr("自动"), 1 to tr("27 版调度"), 2 to tr("PR #3 调度")), mode) { vm.setAiSchedMode(it); gen++ }
+    SchedChips(listOf(0 to tr("自动"), 1 to tr("27 版调度"), 2 to tr("PR #3 调度")), mode) { pick -> if (pick != mode) expGuard.guard(ctx, "sched_mode") { vm.setAiSchedMode(pick); gen++ } }
     Text(tr("当前生效：{0}。27 版调度 = 和 2.1.1-alpha.27 一样：绑大核、处理跟不上时丢块补静音、不用测速配置；PR #3 调度 = 天玑优化：交给系统调度、用联合测速配置、积压与起播缓冲处理",
         if (pr3) tr("PR #3 调度") else tr("27 版调度")), fontSize = 12.sp, color = Summary, modifier = Modifier.padding(top = 6.dp))
     Text(tr("输入积压处理"), Modifier.padding(top = 10.dp), fontSize = 14.sp)
-    SchedChips(listOf(0 to tr("关"), 1 to tr("1.5 块"), 2 to tr("3 块")), backlog) { vm.setAiBacklog(it); gen++ }
+    SchedChips(listOf(0 to tr("关"), 1 to tr("1.5 块"), 2 to tr("3 块")), backlog) { pick -> if (pick != backlog) expGuard.guard(ctx, "backlog") { vm.setAiBacklog(pick); gen++ } }
     Text(tr("处理跟不上、录音越积越多时怎么办。积压超过 1.5 块就先压缩句间停顿（只删静音），超过上限才丢最旧的说话段。关 = 不处理（27 版行为），延迟可能越来越大。本路径默认：{0}",
         if (com.taocrypt.micmask.RvcSched.defaultBacklog(pr3) == com.taocrypt.micmask.RvcBacklog.OFF) tr("关") else tr("3 块")),
         fontSize = 12.sp, color = Summary, modifier = Modifier.padding(top = 6.dp))
     var pin by remember(g) { mutableStateOf(vm.aiPin()) }
-    SwitchPreference(checked = pin, onCheckedChange = { pin = it; vm.setAiPin(it); gen++ }, title = tr("推理绑大核（允许测速比较核心分配）"),
+    SwitchPreference(checked = pin, onCheckedChange = { want -> if (!want) { pin = false; vm.setAiPin(false); gen++ } else expGuard.guard(ctx, "pin_big") { pin = true; vm.setAiPin(true); gen++ } }, title = tr("推理绑大核（允许测速比较核心分配）"),
         summary = tr("27 版调度：开着就把推理固定在大核上（和 2.1.1-alpha.27 一样），关掉交给系统安排。PR #3 调度平时交给系统安排；测速时开着才允许比较几种核心分配。默认开；改后原有测速结果不再适用"))
     var adpf by remember(g) { mutableStateOf(vm.aiAdpfTight()) }
-    SwitchPreference(checked = adpf, onCheckedChange = { adpf = it; vm.setAiAdpfTight(it); gen++ }, title = tr("性能提示收紧目标（ADPF）"),
+    SwitchPreference(checked = adpf, onCheckedChange = { want -> if (!want) { adpf = false; vm.setAiAdpfTight(false); gen++ } else expGuard.guard(ctx, "adpf") { adpf = true; vm.setAiAdpfTight(true); gen++ } }, title = tr("性能提示收紧目标（ADPF）"),
         summary = tr("开：告诉系统每块推理要在块长的 60% 内做完，系统更少主动降频，但更热；关：目标为整块（27 版行为）。本路径默认：{0}。即时生效", if (com.taocrypt.micmask.RvcSched.defaultAdpfTight(pr3)) tr("开") else tr("关")))
     var grey by remember(g) { mutableStateOf(vm.aiNpuGrey()) }
-    SwitchPreference(checked = grey, onCheckedChange = { grey = it; vm.setAiNpuGrey(it); gen++ }, title = tr("NPU 校验不够时退 NEON"),
+    SwitchPreference(checked = grey, onCheckedChange = { want -> if (!want) { grey = false; vm.setAiNpuGrey(false); gen++ } else expGuard.guard(ctx, "npu_grey") { grey = true; vm.setAiNpuGrey(true); gen++ } }, title = tr("NPU 校验不够时退 NEON"),
         summary = tr("NPU 声码器校验差一点（15–20 dB）没通过时，先试 NEON fp16（跟得上才用），否则用 ORT。关 = 27 版行为（直接按测速选）。只对骁龙 NPU 有用。本路径默认：{0}。下次加载模型生效", if (com.taocrypt.micmask.RvcSched.defaultNpuGrey(pr3)) tr("开") else tr("关")))
 }
 
