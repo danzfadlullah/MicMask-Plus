@@ -2344,5 +2344,6 @@
   "多一个中间选项，不直接掉回 CPU 全图": "Adds a middle option instead of falling straight back to CPU",
   "校验差一点的音色也能用上加速": "Voices that narrowly fail can still get acceleration",
   "只对骁龙 NPU 有用": "Only useful for Snapdragon NPU",
-  "会增加 CPU 负担": "Adds CPU load"
+  "会增加 CPU 负担": "Adds CPU load",
+  "更热、更耗电": "Runs hotter and uses more battery"
 }
