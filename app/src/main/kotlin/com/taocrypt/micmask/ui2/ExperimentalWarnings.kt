@@ -70,7 +70,7 @@ class ExperimentalGuard {
     fun Host() {
         val ctx = LocalContext.current
         val spec = pending ?: return
-        val dim = MiuixTheme.colorScheme.onSurfaceVariant
+        val dim = MiuixTheme.colorScheme.onSurfaceVariantSummary
         WindowDialog(show = true, title = tr(spec.titleZh), summary = tr("会发生什么"), onDismissRequest = { dismiss() }) {
             Column(Modifier.fillMaxWidth()) {
                 Text(tr(spec.whatZh), fontSize = 14.sp, color = dim)
