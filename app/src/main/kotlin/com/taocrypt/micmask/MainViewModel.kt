@@ -454,8 +454,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = _state.value.copy(toast = tr("模型文件损坏：{0}，请从模型仓库重新下载", name), baseMissDialog = base || _state.value.baseMissDialog)
             runCatching { refreshModels() }
         }
-        com.taocrypt.micmask.inject.MicInjector.forceNormal = prefs.getBoolean("force_normal", false)
-        com.taocrypt.micmask.inject.MicInjector.rootMode = prefs.getBoolean("root_mode", false)
+        // fork: 普通模式已移除 — 存储里的 force_normal 一律迁移到 Shizuku（root_mode 保留）
+        val storedNormal = prefs.getBoolean("force_normal", false)
+        val storedRoot = prefs.getBoolean("root_mode", false)
+        val (effNormal, effRoot) = PermModePolicy.effective(storedNormal, storedRoot)
+        com.taocrypt.micmask.inject.MicInjector.forceNormal = effNormal
+        com.taocrypt.micmask.inject.MicInjector.rootMode = effRoot
+        if (effNormal != storedNormal || effRoot != storedRoot) {
+            prefs.edit().putBoolean("force_normal", effNormal).putBoolean("root_mode", effRoot).apply()
+            L.i("fork: 权限模式迁移 force_normal=$storedNormal->$effNormal root_mode=$storedRoot->$effRoot")
+        }
         val privAvail = com.taocrypt.micmask.inject.MicInjector.privGranted(ctx)
         if (privAvail) {
             // 第一次检测到系统权限（刚刷模块）且没选普通模式：自动切到系统权限模式；之后以用户选择为准
@@ -2835,7 +2843,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** 文件变声结果：有 Shizuku 送麦，没有就设为待发送（交给变声页的悬浮球外放） */
     fun sendOrArm(f: File) {
-        if (speakerMode()) { armQqPending(f); runCatching { playPendingNow() }; _state.value = _state.value.copy(toast = tr("正在外放")) }
+        if (speakerMode()) { _state.value = _state.value.copy(toast = tr("还没授权 Shizuku")); requestShizuku(); return } // fork: 未授权不外放送麦，先授权
         else sendFileToMic(f, f.nameWithoutExtension)
     }
 
@@ -4076,10 +4084,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 设置页权限模式：true=普通模式（扬声器外放/录播），false=Shizuku 实时注入 */
-    fun setNormalMode(normal: Boolean) = setPermMode(if (normal) 2 else 0)
+    fun setNormalMode(normal: Boolean) = setPermMode(PermModePolicy.clampMode(if (normal) 2 else 0)) // fork: 普通模式已移除，clamp 后恒为 Shizuku
 
     /** 运行模式：0=Shizuku，1=ROOT，2=普通。切换后丢掉已连的注入服务，下次开始按新模式拉起 */
     fun setPermMode(mode: Int) {
+        val effMode = PermModePolicy.clampMode(mode) // fork: 普通模式已移除，模式 2 钳制到 Shizuku
         val inj = com.taocrypt.micmask.inject.MicInjector
         if (inj.liveOn || _state.value.liveOn) { toast(tr("请先关闭变声，再切换模式")); return }
         // 从系统权限模式切回 Shizuku/ROOT/普通：先注销本进程里的注入服务（不在系统权限模式时不进这里）
@@ -4090,13 +4099,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = _state.value.copy(privMode = false)
             L.i("UI 关闭系统权限模式")
         }
-        val normal = mode == 2; val root = mode == 1
+        val normal = false; val root = effMode == 1 // fork: 无普通模式
         if (!normal && root != inj.rootMode) inj.resetBackend()
         prefs.edit().putBoolean("force_normal", normal).apply { if (!normal) putBoolean("root_mode", root) }.apply()
         inj.forceNormal = normal
         if (!normal) inj.rootMode = root
         _state.value = _state.value.copy(forceNormal = normal, rootMode = inj.rootMode)
-        L.i("UI 权限模式 → ${listOf("Shizuku", "ROOT", "普通")[mode]}")
+        L.i("UI 权限模式 → ${listOf("Shizuku", "ROOT", "普通")[effMode]}")
         if (!normal && !inj.shizukuPermitted()) requestShizuku() else refreshInjectState()
     }
 

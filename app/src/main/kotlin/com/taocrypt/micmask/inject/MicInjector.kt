@@ -194,7 +194,7 @@ object MicInjector {
         else if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) tr("还没授权 Shizuku") else tr("Shizuku 没有运行")
 
     /** 变声是否走 Shizuku 注入（已授权且用户没选普通模式） */
-    fun shizukuGranted(): Boolean = !forceNormal && shizukuPermitted()
+    fun shizukuGranted(): Boolean = shizukuPermitted() // fork: 普通模式已移除，不再看 forceNormal
 
     /** Shizuku 本身是否已授权（不看用户选的模式；音频还原/自检/授权页用） */
     fun shizukuPermitted(): Boolean = if (privMode) true else if (rootMode) rootOk else runCatching {

@@ -795,7 +795,7 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
                     Text(when { mine -> tr("正在变声"); otherMode -> tr("另一模式运行中"); else -> tr("未运行") },
                         fontWeight = FontWeight.Bold, fontSize = 20.sp, color = fg)
                     val target = vm.whitelist()
-                    Text(if (st.speakerMode) tr("外放模式 · 扬声器播放，对方也会听到原声") else if (vm.scopeAuto()) tr("自动识别录音应用 · {0}", if (st.liveAec) tr("通话录音") else tr("原始麦克风")) else if (target.isEmpty()) tr("未选目标应用 · 仅本机试听") else tr("目标 {0} 个应用 · {1}", target.size, if (st.liveAec) tr("通话录音") else tr("原始麦克风")),
+                    Text(if (st.speakerMode) tr("还没授权 Shizuku") else if (vm.scopeAuto()) tr("自动识别录音应用 · {0}", if (st.liveAec) tr("通话录音") else tr("原始麦克风")) else if (target.isEmpty()) tr("未选目标应用 · 仅本机试听") else tr("目标 {0} 个应用 · {1}", target.size, if (st.liveAec) tr("通话录音") else tr("原始麦克风")),
                         fontSize = 13.sp, color = fg2)
                 }
             }
@@ -810,7 +810,7 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
             if (otherMode) Text(tr("{0} 正在运行，先回到那一页停止，再在这里开始。", listOf(tr("AI 变声"), tr("普通变声"), tr("虚拟声卡")).getOrElse(st.liveMode) { "" }),
                 fontSize = 12.sp, color = fg2)
             if (st.speakerMode && !st.liveOn && mode < 2) {
-                Text(tr("普通模式（录播）：按住下方按钮录一句，松手自动转换并从扬声器播放；悬浮窗里也能按住录音。"),
+                Text(tr("还没授权 Shizuku"),
                     fontSize = 12.sp, color = fg2)
                 TextButton(tr("授权 Shizuku（切换到实时变声）"), onClick = { vm.setNormalMode(false) }, modifier = Modifier.fillMaxWidth())
                 return@Column
@@ -854,7 +854,7 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
             }
         }
     }
-    if (st.speakerMode && !st.liveOn && mode < 2) { ClipRecorder(vm, st, mode); return }
+    // fork: 普通模式（录播）已移除 — 未授权时不再显示 ClipRecorder，下方开始按钮会提示授权
     // 按住录制预览（松手回放，上滑取消）
     HoldToRecord(vm, st, enabled = mine)
 }
@@ -3325,12 +3325,12 @@ private fun PermModeCard(vm: MainViewModel, st: UiState, open: (String) -> Unit)
     // 授权状态变化后 refreshInjectState 会更新 qqShizuku / speakerMode，以此作为 key 重新读取
     val permitted = remember(st.qqShizuku, st.speakerMode, st.forceNormal, st.rootMode, st.privMode) { com.taocrypt.micmask.inject.MicInjector.shizukuPermitted() }
     // 未授权 Shizuku 时实际按普通模式工作，选中态也显示为普通模式
-    val effNormal = st.forceNormal || !permitted
+    val effNormal = false // fork: 普通模式已移除
     Card(Modifier.fillMaxWidth().padding(PagePad)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // 0=Shizuku 1=ROOT 2=普通
-                listOf(0 to tr("Shizuku 模式"), 1 to tr("ROOT 模式"), 2 to tr("普通模式")).forEach { (mode, name) ->
+                listOf(0 to tr("Shizuku 模式"), 1 to tr("ROOT 模式")) // fork: 无普通模式选项.forEach { (mode, name) ->
                     val isNormal = mode == 2
                     // 系统权限模式生效时三个按钮都不选中，点任意一个即退出系统权限模式（st.privMode=false 时与原逻辑相同）
                     val sel = !st.privMode && (if (isNormal) effNormal else !effNormal && st.rootMode == (mode == 1))

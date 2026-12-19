@@ -495,7 +495,7 @@ class LiveFloatService : Service() {
         val st = vm?.state?.value
         val on = st?.liveOn == true
         // 普通模式（无 Shizuku、未在变声）：悬浮窗换成录播 UI —— 模式只有 AI/普通，按住录音松手转换外放
-        val speaker = st?.speakerMode == true && !on
+        val speaker = false // fork: 普通模式已移除，悬浮录播 UI 不再启用
         val mode = (st?.liveMode ?: 0).let { if (speaker) minOf(it, 1) else it }
         paintRing(on)
         if (!expanded) return
