@@ -374,3 +374,58 @@ Commit perbaikan terakhir (bila ada) + push. Tulis ringkasan acceptance terhadap
 ## Setelah plan ini (di luar scope)
 
 Plan Fase 2 (NPU di MT6878) dan Fase 3 (tuning mid-range) ditulis setelah Task 4-8 selesai, karena langkahnya ditentukan temuan hardware (visibilitas switch NPU, hasil kompilasi LiteRT di APU 655, angka baseline). Menulisnya sekarang berarti menebak.
+
+---
+
+## Addendum (20 Des 2026): UI overhaul — tone, layout, peringatan eksperimental
+
+Keputusan user: penulisan ulang **seluruh** bahasa dengan nada “kamu” yang humanis; popup
+peringatan **setiap kali** mengaktifkan fitur eksperimental (berisi apa yang terjadi + pro/contra,
+opsi “jangan tampilkan lagi” per fitur). Task 8 asli (verifikasi device) digabung ke Task 11:
+bukti parsial sudah diterima (UI Indonesia tampil; bug overflow tab/chip/banner + nama preset SFX
+dalam huruf China menjadi input Task 9).
+
+### Task 9: Tone rewrite (semua string) + perbaikan layout
+
+**Files:**
+- Modify: `app/src/main/assets/i18n/id.json` (2277 key, nilai ditulis ulang)
+- Modify: `app/src/main/kotlin/com/taocrypt/micmask/ui2/V2App.kt` (ModeSwitch label ID pendek; HoldToRecord wrap 2 baris + padding; chip text wrap)
+- Create: `app/src/main/kotlin/com/taocrypt/micmask/PresetSfxNames.kt` (peta nama preset SFX zh→id untuk tampilan)
+- Create: `app/src/test/kotlin/com/taocrypt/micmask/PresetSfxNamesTest.kt`
+- Modify: pemakai nama preset SFX di UI Sounds (tampilan saja; nama file/data tidak berubah)
+
+**Interfaces:**
+- Consumes: id.json Task 6 (kerangka key + placeholder).
+- Produces: id.json v2 hangat (sapaan “kamu”, label pendek) + layout tidak overflow di 720px.
+
+Steps:
+1. RED: `PresetSfxNames` belum ada (test gagal compile di CI); gate data: nilai id mengandung “Anda” → dianggap gagal review (cek lokal sebelum merge).
+2. Rewrite per batch ±285 key oleh subagent paralel dengan glossary v2 (kamu, label pendek, istilah: 音量增益→Volume suara, 后期效果→Efek tambahan, 未运行→Belum aktif, preset chip pendek: 男变女→Pria→Wanita dst.), merge, validasi: test I18nIdJsonTest + nol “Anda” + istilah kunci hadir.
+3. Layout: ModeSwitch cabang Indonesia `listOf("AI","Dasar","Virtual")`; HoldToRecord `maxLines=2, textAlign=Center, padding horizontal`; PresetBar Chip `maxLines=2`.
+4. PresetSfxNames: peta 9 preset (大笑→Tawa terbahak, 鼓掌→Tepuk tangan, 欢呼→Sorak sorai, 唏嘘→Desahan, 哇哦→Wow, 叮→Ding, 失败→Gagal, 冷笑话→Lelucon kering, 乌鸦→Gagak) + 常用音效→Efek suara umum; hanya untuk tampilan saat bahasa Indonesia.
+5. CI hijau (build + semua unit test). Commit data + kode.
+
+### Task 10: Popup peringatan fitur eksperimental
+
+**Files:**
+- Create: `app/src/main/kotlin/com/taocrypt/micmask/ui2/ExperimentalWarnings.kt` (data per fitur + dialog + guard)
+- Modify: `app/src/main/kotlin/com/taocrypt/micmask/ui2/V2App.kt` (hook: NR input/output, metode envelope, phase lock, pelindung frasa pertama, fused NEON, toggle HuBERT/pitch NPU, chip vocoder NPU, chip scheduling mode)
+- Modify: `app/src/main/assets/i18n/en.json` + `id.json` (key baru teks peringatan, zh literal di kode)
+- Modify: `app/src/test/kotlin/com/taocrypt/micmask/I18nIdJsonTest.kt` (2277 → ≥2277)
+
+**Interfaces:**
+- Consumes: pola dialog `WindowDialog` existing; prefs “exp_warn”.
+- Produces: `ExperimentalGuard` — `guard(key, incoming: Boolean, apply: () -> Unit)`: true bila boleh lanjut; bila tidak, dialog tampil, apply dipanggil saat user menekan Aktifkan.
+
+Steps:
+1. RED: test hitung key en.json = 2277 gagal setelah key baru ditambah (perbarui ke ≥2277 dengan pesan jelas) — urutan: tambahkan key+en+id dulu, test diperbarui di commit yang sama.
+2. Implementasi dialog: judul fitur, “Yang terjadi”, daftar “Kelebihan”, daftar “Kekurangan”, checkbox “Jangan tampilkan lagi untuk fitur ini”, tombol [Batal] [Aktifkan]. Pilihan diingat per fitur (SharedPreferences “exp_warn”).
+3. Hook semua titik di atas; CI hijau.
+
+### Task 11: Verifikasi device gabungan + penutupan Fase 0–1
+
+1. Install APK terbaru (signature stabil — update langsung).
+2. Screenshot: Voice AI (+Advanced terbuka), Sounds, File Voice Changing, Logs, About, Settings (Run mode 2 opsi), TTS.
+3. Cek: nol bocor zh/en di alur utama, nol teks terpotong di 720px, popup eksperimental muncul saat mengaktifkan NR (screenshot dialog).
+4. Regression: live start + hold preview (suara berubah), file conversion 1×, ekspor log → .log plain-text ada di Download/MicMask.
+5. Ringkasan penerimaan vs design doc §6 ditulis ke `micmask-fork-baseline/`; Fase 0–1 ditutup; lanjut perencanaan Fase 2 (NPU, fokus HuBERT NPU yang tidak tersedia).
