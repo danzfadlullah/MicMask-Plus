@@ -2,7 +2,7 @@ package com.taocrypt.micmask
 
 /**
  * fork: nama tampilan preset efek suara bawaan dalam Bahasa Indonesia.
- * File data (assets/sfx/*.mp3, paket repo) tetap bernama asli — hanya label UI yang diterjemahkan,
+ * File data (assets/sfx file mp3, paket repo) tetap bernama asli — hanya label UI yang diterjemahkan,
  * dan hanya saat bahasa efektif adalah Indonesia.
  */
 object PresetSfxNames {
