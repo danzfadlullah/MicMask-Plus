@@ -3329,8 +3329,9 @@ private fun PermModeCard(vm: MainViewModel, st: UiState, open: (String) -> Unit)
     Card(Modifier.fillMaxWidth().padding(PagePad)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 0=Shizuku 1=ROOT 2=普通
-                listOf(0 to tr("Shizuku 模式"), 1 to tr("ROOT 模式")) // fork: 无普通模式选项.forEach { (mode, name) ->
+                // 0=Shizuku 1=ROOT（fork: 2=普通 已移除）
+                // fork: 普通模式已移除，只剩 Shizuku / ROOT
+                listOf(0 to tr("Shizuku 模式"), 1 to tr("ROOT 模式")).forEach { (mode, name) ->
                     val isNormal = mode == 2
                     // 系统权限模式生效时三个按钮都不选中，点任意一个即退出系统权限模式（st.privMode=false 时与原逻辑相同）
                     val sel = !st.privMode && (if (isNormal) effNormal else !effNormal && st.rootMode == (mode == 1))
