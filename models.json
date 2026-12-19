@@ -1,0 +1,63 @@
+{
+ "version": 1,
+ "base": [
+  {
+   "name": "hubert_dyn8.onnx",
+   "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/hubert_dyn8.onnx",
+   "sha256": "a2e68d92b6f172c5bbffcae0c957c21e2edfd638f91bd1833ecdd6c176f65cd0",
+   "size": 123262434
+  },
+  {
+   "name": "rmvpe_q8.onnx",
+   "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/rmvpe_q8.onnx",
+   "sha256": "ef3d4ffedb4da891b5535c055211d39918fd45839159191e7588c847bbb84129",
+   "size": 98579742
+  }
+ ],
+ "file": [
+  {
+   "name": "atri_net_g_t1024_q8.onnx",
+   "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/atri_net_g_t1024_q8.onnx",
+   "sha256": "c9d131bd470ca5d1f9b140bc53fb41b303aeab5cf96f95a9e7f86c28058cdee9",
+   "size": 47609252
+  },
+  {
+   "name": "index_mobile.bin",
+   "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/index_mobile.bin",
+   "sha256": "e21c910c1c5eda4b943de4d71759584c35c08b189ee3922f1baca6e09450f7fc",
+   "size": 31547480
+  }
+ ],
+ "pitch": [
+  {
+   "name": "fcpe_q8.onnx",
+   "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/fcpe_q8.onnx",
+   "sha256": "46c0e81a0d115e068f49df8d957fb29cc19d7e101b23013ce933e190de84f7e6",
+   "size": 14787314
+  }
+ ],
+ "models": [
+  {
+   "id": "atri48",
+   "name": "亚托莉",
+   "author": "AppleAndA/ATRI_RVC_Models（转换：MicMask）",
+   "desc": "RVC v2 48k 流式",
+   "license": "第三方模型，使用前请确认授权",
+   "gender": "anime",
+   "files": [
+    {
+     "name": "atri48_stream_b50_qdq.onnx",
+     "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/atri48_stream_b50_qdq.onnx",
+     "sha256": "31d35337ea0e46ec5ab1314647a9ca0d1ee143fbb67e1d9ed11af8845e795cac",
+     "size": 41832125
+    },
+    {
+     "name": "atri48_stream_qdq.onnx",
+     "url": "https://github.com/danzfadlullah/micmask-id/releases/download/models-v1/atri48_stream_qdq.onnx",
+     "sha256": "08c3677c815cb91c94c756d952c7449cd8aa14f7bd8ad13479fb11432a3cb49b",
+     "size": 41737728
+    }
+   ]
+  }
+ ]
+}
