@@ -18,6 +18,15 @@ sha256 sendiri saat download in-app). Backup ini hanya untuk keadaan darurat.
 | `atri48_stream_qdq.onnx` | 41737728 | `08c3677c815cb91c94c756d952c7449cd8aa14f7bd8ad13479fb11432a3cb49b` | Synth streaming ATRI tier 0,3s (real-time) |
 | `atri48_stream_b50_qdq.onnx` | 41832125 | `31d35337ea0e46ec5ab1314647a9ca0d1ee143fbb67e1d9ed11af8845e795cac` | Synth streaming ATRI tier 0,5s (real-time) |
 
+## Pakai sebagai repo alternatif in-app
+
+Repo ini publik, dan `models.json` di root repo menunjuk ke asset release `models-v1` di atas.
+Di app: **Settings → Model repository → Tambah repositori** → isi
+`https://github.com/danzfadlullah/micmask-id`. App mengambil `models.json` dari GitHub raw,
+mengunduh dari release asset repo ini, dan memverifikasi sha256+ukuran per file seperti biasa.
+Manifest hanya berisi suara atri48 + base + file-conversion + FCPE (sumber unggulan tetap
+`https://cnb.build/taocrypt/MicMask` untuk 14 suara penuh).
+
 ## Restore
 
 1. Unduh file dari release `models-v1` ke ponsel (atau via `gh release download models-v1`).
