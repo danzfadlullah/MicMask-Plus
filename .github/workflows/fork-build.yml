@@ -10,6 +10,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,12 +34,9 @@ jobs:
           else
             echo "apkanalyzer tidak tersedia; identitas diverifikasi di device"
           fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
+      - name: Publish APK as rolling release (kuota artifact account penuh)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view dev-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete dev-build -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          gh release create dev-build -R "$GITHUB_REPOSITORY" app/build/outputs/apk/debug/*.apk --prerelease --title "dev-build (rolling)" --notes "Debug APK terakhir dari workflow_dispatch; ditimpa tiap build."
