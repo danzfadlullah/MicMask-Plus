@@ -452,8 +452,29 @@ object L {
             ctx.contentResolver.openOutputStream(uri)!!.use { os -> out.inputStream().use { it.copyTo(os) } }
             "下载/MicMask/$name"
         }.onFailure { w("日志导出：存到下载目录失败（${it.message}），只分享") }.getOrNull()
+        exportPlainTextCopies(ctx, d)
         i("日志已导出：$name（${files.size} 个文件，${out.length() / 1024}KB）")
         return out to saved
+    }
+
+    /** fork: 把会话日志以纯文本形式也存一份到「下载/MicMask」（免解压即可读）；失败只记日志，不影响 ZIP 导出 */
+    private fun exportPlainTextCopies(ctx: Context, srcDir: File) {
+        runCatching {
+            val plainDir = File(ctx.cacheDir, "logshare/plain").apply { mkdirs() }
+            val plains = LogPlainExport.writePlainTextExport(srcDir, plainDir)
+            if (Build.VERSION.SDK_INT >= 29) {
+                for (pf in plains) {
+                    val cv = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, pf.name)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MicMask")
+                    }
+                    val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: continue
+                    ctx.contentResolver.openOutputStream(uri)!!.use { os -> pf.inputStream().use { it.copyTo(os) } }
+                }
+            }
+            i("日志已导出 plain-text：${plains.size} 个文件")
+        }.onFailure { w("plain-text 导出失败：${it.message}") }
     }
 
     /** 打包全部日志到「下载/MicMask/micmask-logs-时间.zip」，返回给用户看的路径 */
@@ -475,6 +496,7 @@ object L {
             ?: throw IllegalStateException("无法在下载目录创建文件")
         val md = moduleDiag(ctx, full = true)
         ctx.contentResolver.openOutputStream(uri)!!.use { os -> writeZip(os, files, 20000, extra = md) }
+        exportPlainTextCopies(ctx, d)
         i("日志已导出：$name（${files.size} 个文件）")
         return "下载/MicMask/$name"
     }
