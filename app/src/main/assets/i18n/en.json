@@ -2358,5 +2358,21 @@
   "必需模型已就绪，测速结果已应用。现在可以开始变声了。": "Essential models are ready and benchmark results applied. You can start voice changing now.",
   "重新下载必需模型并测速，选出最适合这台手机的设置": "Download essential models again and benchmark to pick the best settings for this device",
   "稍后再说": "Later",
-  "仓库里没有 ATRI 音色": "ATRI voice not found in repository"
+  "仓库里没有 ATRI 音色": "ATRI voice not found in repository",
+  "歌曲翻唱": "Song cover",
+  "导入一首歌，自动分离人声、换声后混回伴奏": "Import a song — vocals are separated, converted, then mixed back",
+  "选择一首歌（mp3/wav）": "Choose a song (mp3/wav)",
+  "分离人声": "Separating vocals",
+  "转换人声": "Converting voice",
+  "混合伴奏": "Mixing with the backing track",
+  "预计需要约 {0} 分钟，设备性能可能吃力": "Estimated ~{0} min — this device may struggle",
+  "预计总耗时约 {0} 秒": "Estimated total ~{0} s",
+  "人声音量": "Vocal volume",
+  "伴奏音量": "Backing volume",
+  "开始制作": "Start making",
+  "保存 MP3": "Save MP3",
+  "保存 WAV（无损）": "Save WAV (lossless)",
+  "这台手机没有 MP3 编码器，请改用 WAV": "This phone has no MP3 encoder — use WAV instead",
+  "还没下载分离模型，开始时会自动下好": "Separation model not downloaded yet — it downloads automatically when you start",
+  "Cover 制作完成": "Cover finished"
 }

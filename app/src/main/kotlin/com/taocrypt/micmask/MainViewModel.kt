@@ -176,6 +176,20 @@ data class UiState(
     val wizardPhase: Int = 0,
     /** fork 向导错误提示（空 = 无） */
     val wizardError: String = "",
+    /** fork cover lagu：已导入歌曲（空 = 未导入） */
+    val coverName: String = "",
+    val coverDurationSec: Float = 0f,
+    /** fork cover 阶段：0 空闲 1 分离中（含模型下载） 2 转换中 3 混音中 */
+    val coverStage: Int = 0,
+    /** fork cover 分离进度 0..1（模型下载占前 15%，真实 chunk 进度） */
+    val coverSepProgress: Float = 0f,
+    /** fork cover 预计总耗时秒（-1 = 未知，首个 chunk 后更新） */
+    val coverEstSec: Float = -1f,
+    val coverWarnLow: Boolean = false,
+    val coverDone: Boolean = false,
+    val coverError: String = "",
+    val coverVocGainDb: Float = 0f,
+    val coverInstGainDb: Float = 0f,
     /** alpha.11：当前是 MeanVC2 声纹音色但实时套装缺文件 → 开始前弹窗（缺的文件名，空 = 不弹） */
     val mv2MissDialog: List<String> = emptyList(),
     /** 外放回音提示弹窗（每次变声最多一次，可「不再提示」） */
@@ -1109,6 +1123,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- 录播（外放模式）：按住录一句 → 松手转换 → 设为悬浮球待发送 ----------------
     private var clipEngine: LiveRvc? = null
+
+    // fork cover lagu: 内存中的音频缓冲（不进 StateFlow）
+    private var coverMixL: FloatArray? = null
+    private var coverMixR: FloatArray? = null
+    private var coverOutL: FloatArray? = null
+    private var coverOutR: FloatArray? = null
+    @Volatile private var coverCancel = false
+    private class CoverCancelled : RuntimeException("cover cancelled")
     private var clipEngineVoice: String? = null
 
     fun clipStart() {
@@ -3624,6 +3646,140 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = _state.value.copy(dlId = null, dlName = "",
                 toast = r.fold({ tr("句级模型已就绪") }, { L.e("句级模型下载失败", it); tr("下载失败：{0}", it.message) + dlFailNote(it, com.taocrypt.micmask.repo.DownloadNetHint.TOPIC_FILE) }))
             refreshModels()
+        }
+    }
+
+    /** fork: 导入 cover 歌曲并估算（时长 + 设备警告） */
+    fun pickCoverSong(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val st = CoverAudio.decodeStereo44100(ctx, uri)
+                val am = ctx.getSystemService(android.app.ActivityManager::class.java)
+                val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+                val cores = Runtime.getRuntime().availableProcessors()
+                val warn = cores < 8 || mi.totalMem < 6L * 1024 * 1024 * 1024 || st.durationSec > 360f
+                coverMixL = st.l; coverMixR = st.r
+                coverOutL = null; coverOutR = null
+                _state.value = _state.value.copy(
+                    coverName = st.name, coverDurationSec = st.durationSec,
+                    coverEstSec = st.durationSec * 0.5f, coverWarnLow = warn,
+                    coverStage = 0, coverSepProgress = 0f, coverDone = false, coverError = "",
+                )
+            } catch (t: Throwable) {
+                L.e("cover 导入失败", t)
+                _state.value = _state.value.copy(coverError = tr("转换失败：{0}", t.message))
+            }
+        }
+    }
+
+    fun setCoverGains(vocDb: Float, instDb: Float) {
+        _state.value = _state.value.copy(coverVocGainDb = vocDb, coverInstGainDb = instDb)
+    }
+
+    fun cancelCover() {
+        coverCancel = true
+        fileCancel = true
+    }
+
+    /** fork: cover 全流程 —— 分离（MDX）→ 换声（现有句级引擎）→ 混音 */
+    fun startCover() {
+        val mixL = coverMixL ?: return
+        val mixR = coverMixR ?: return
+        if (_state.value.coverStage > 0 || _state.value.busy) return
+        viewModelScope.launch(Dispatchers.Default) {
+            coverCancel = false
+            fileCancel = false
+            _state.value = _state.value.copy(coverStage = 1, coverSepProgress = 0f, coverDone = false, coverError = "")
+            try {
+                if (!_state.value.engineLoaded) {
+                    loadEngine()
+                    var waited = 0
+                    while (!_state.value.engineLoaded && waited < 60_000) {
+                        kotlinx.coroutines.delay(500); waited += 500
+                    }
+                    if (!_state.value.engineLoaded) throw IllegalStateException(tr("模型加载失败：{0}", _state.value.error ?: ""))
+                }
+                val mf = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    CoverModel.ensureDownloaded(ctx) { p -> _state.value = _state.value.copy(coverSepProgress = p * 0.15f) }
+                }
+                val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
+                val sess = env.createSession(mf.absolutePath, ai.onnxruntime.OrtSession.SessionOptions().apply {
+                    setOptimizationLevel(ai.onnxruntime.OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                })
+                val model = MdxSeparator.MdxModel { spec ->
+                    val tensor = ai.onnxruntime.OnnxTensor.createTensor(
+                        env, java.nio.FloatBuffer.wrap(spec),
+                        longArrayOf(1, 4, MdxStft.DIM_F.toLong(), MdxStft.DIM_T.toLong()),
+                    )
+                    try {
+                        sess.run(mapOf("input" to tensor)).use { res ->
+                            val out = res[0] as ai.onnxruntime.OnnxTensor
+                            val fb = out.floatBuffer
+                            FloatArray(fb.remaining()).also { fb.get(it) }
+                        }
+                    } finally { tensor.close() }
+                }
+                val t0 = System.currentTimeMillis()
+                val (vocL, vocR) = try {
+                    MdxSeparator.separateVocals(mixL, mixR, model) { done, total ->
+                        if (coverCancel) throw CoverCancelled()
+                        if (done == 1) {
+                            val est = (System.currentTimeMillis() - t0) * total / 1000f
+                            _state.value = _state.value.copy(coverEstSec = est, coverWarnLow = _state.value.coverWarnLow || est > 240f)
+                        }
+                        _state.value = _state.value.copy(coverSepProgress = 0.15f + 0.55f * done / total)
+                    }
+                } finally { sess.close() }
+                _state.value = _state.value.copy(coverStage = 2, coverSepProgress = 0.7f)
+                val mono44 = FloatArray(vocL.size) { (vocL[it] + vocR[it]) * 0.5f }
+                val mono16 = micmask.core.Resampler.convert(mono44, 44100, 16000)
+                val pre = AudioIo.preprocess16k(mono16, inPlace = false)
+                val s = _state.value
+                val cfg = micmask.core.RvcConfig(
+                    outSampleRate = 40000,
+                    pitchShift = s.pitchShift,
+                    indexRate = if (s.useIndex) s.indexRate else 0f,
+                    protect = s.protect,
+                    sid = s.sid,
+                    overlapFrames = s.overlap,
+                    topK = 8,
+                    seed = System.nanoTime(),
+                )
+                val conv = convertSegmented(pre, cfg)
+                if (coverCancel) throw CoverCancelled()
+                _state.value = _state.value.copy(coverStage = 3, coverSepProgress = 0.95f)
+                val (instL, instR) = MdxSeparator.instrumental(mixL, mixR, vocL, vocR)
+                val voc44 = micmask.core.Resampler.convert(conv, 40000, 44100)
+                val (ml, mr) = CoverAudio.mixCover(instL, instR, voc44, voc44, s.coverVocGainDb, s.coverInstGainDb)
+                coverOutL = ml; coverOutR = mr
+                _state.value = _state.value.copy(coverStage = 0, coverDone = true, coverSepProgress = 1f)
+                toast(tr("Cover 制作完成"))
+            } catch (t: CoverCancelled) {
+                L.i("cover 已取消")
+                _state.value = _state.value.copy(coverStage = 0, coverError = tr("已取消转换"))
+            } catch (t: Throwable) {
+                L.e("cover 失败", t)
+                _state.value = _state.value.copy(coverStage = 0, coverError = tr("转换失败：{0}", t.message))
+            }
+        }
+    }
+
+    /** fork: 导出 cover 结果（WAV 无损 / MP3 320k）到输出目录并复制到 Music */
+    fun exportCover(mp3: Boolean) {
+        val l = coverOutL ?: return
+        val r = coverOutR ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val stamp = java.text.SimpleDateFormat("MMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+                val voice = _state.value.liveVoice.ifBlank { "cover" }
+                val f = java.io.File(AudioIo.outputDir(ctx), "cover_${voice}_$stamp." + if (mp3) "mp3" else "wav")
+                if (mp3) CoverAudio.encodeMp3(f, l, r) else CoverAudio.writeStereoWav(f, l, r)
+                val disp = AudioIo.copyToMusic(ctx, f, if (mp3) "audio/mpeg" else "audio/wav")
+                toast(tr("已下载：{0}", disp ?: f.name))
+            } catch (t: Throwable) {
+                L.e("cover 导出失败", t)
+                toast(tr("下载失败：{0}", t.message) + if (mp3) "（" + tr("这台手机没有 MP3 编码器，请改用 WAV") + "）" else "")
+            }
         }
     }
 

@@ -2358,5 +2358,21 @@
  "必需模型已就绪，测速结果已应用。现在可以开始变声了。": "Model penting sudah siap dan hasil tes kecepatan sudah diterapkan. Kamu bisa mulai ubah suara sekarang.",
  "重新下载必需模型并测速，选出最适合这台手机的设置": "Unduh lagi model penting dan tes kecepatan, supaya dapat pengaturan paling pas buat HP ini",
  "稍后再说": "Nanti saja",
- "仓库里没有 ATRI 音色": "Suara ATRI tidak ada di repositori"
+ "仓库里没有 ATRI 音色": "Suara ATRI tidak ada di repositori",
+ "歌曲翻唱": "Cover lagu",
+ "导入一首歌，自动分离人声、换声后混回伴奏": "Impor lagu, vokal dipisahkan, diubah suaranya, lalu dicampur lagi",
+ "选择一首歌（mp3/wav）": "Pilih lagu (mp3/wav)",
+ "分离人声": "Memisahkan vokal",
+ "转换人声": "Mengubah suara",
+ "混合伴奏": "Mencampur dengan musik latar",
+ "预计需要约 {0} 分钟，设备性能可能吃力": "Perkiraan ±{0} menit, HP ini mungkin kewalahan",
+ "预计总耗时约 {0} 秒": "Perkiraan total ±{0} detik",
+ "人声音量": "Volume vokal",
+ "伴奏音量": "Volume musik latar",
+ "开始制作": "Mulai buat",
+ "保存 MP3": "Simpan MP3",
+ "保存 WAV（无损）": "Simpan WAV (tanpa hilang)",
+ "这台手机没有 MP3 编码器，请改用 WAV": "HP ini tidak punya encoder MP3, pakai WAV saja ya",
+ "还没下载分离模型，开始时会自动下好": "Model pemisah belum diunduh, nanti otomatis terunduh saat mulai",
+ "Cover 制作完成": "Cover selesai dibuat"
 }
