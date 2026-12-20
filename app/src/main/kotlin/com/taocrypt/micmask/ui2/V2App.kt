@@ -303,7 +303,7 @@ fun V2App(vm: MainViewModel) {
                     "mv2extract" -> SubPage(tr("提取音色"), { goBack(page) }, underScroll = true) { Mv2ExtractPage(vm, st) }
                     "whitelist" -> SubPage(tr("目标应用"), { goBack(page) }, underScroll = true) { WhitelistPage(vm) }
                     "zygtargets" -> SubPage(tr("进程内供音目标应用"), { goBack(page) }, underScroll = true) { WhitelistPage(vm, zyg = true, restart = st.zygRestart) }
-                    "theme" -> SubPage(tr("外观"), { goBack(page) }, underScroll = true) { ThemePage(ui) }
+                    "theme" -> SubPage(tr("外观"), { goBack(page) }, underScroll = true) { ThemePage(ui, vm) }
                     "about" -> SubPage(tr("关于"), { goBack(page) }, underScroll = true) { AboutPage(vm, { openSub("logs") }, { openSub("mirrors") }, { openSub("disclaimer") }, { openSub("refs") }, { openSub("privacy") }, { openSub("feedback") }) }
                     "disclaimer" -> SubPage(tr("免责声明"), { goBack(page) }, underScroll = true) { DisclaimerPage() }
                     "refs" -> SubPage(tr("参考项目"), { goBack(page) }, underScroll = true) { RefsPage() }
@@ -2954,7 +2954,7 @@ private fun RepoSetting(vm: MainViewModel, st: UiState) {
 }
 
 @Composable
-private fun ThemePage(ui: UiPrefs) {
+private fun ThemePage(ui: UiPrefs, vm: MainViewModel) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
