@@ -482,3 +482,7 @@ Steps:
    putar hasil, simpan WAV, bagikan.
 5. 15e Key en/id baru + NOTICE fork (kredit model). CI hijau tiap sub-step.
 6. Verifikasi device (user): lagu sampel 30 dtk dulu (waktu + kualitas pisah), lalu lagu penuh.
+- Ekspor hasil cover (15c/15d): dua opsi — **WAV lossless** (44.1k stereo 16-bit) dan
+  **MP3 320 kbps** (MediaCodec `audio/mpeg`, frame mentah tanpa muxer; bila encoder MP3
+  tidak tersedia di perangkat, tampilkan pesan dan arahkan ke WAV). Nama file
+  `cover_<suara>_<waktu>.wav/.mp3` di folder output app + salin ke Music.
