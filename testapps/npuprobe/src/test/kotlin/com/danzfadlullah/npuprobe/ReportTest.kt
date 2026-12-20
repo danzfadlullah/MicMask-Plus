@@ -29,7 +29,7 @@ class ReportTest {
     @Test
     fun describeReportsNanAndDiff() {
         val s = ProbeMath.describe("x", floatArrayOf(Float.NaN, 1f), floatArrayOf(1f, 1f))
-        assertTrue(s.contains("NaN=1")) { s }
-        assertTrue(s.contains("cosine=NaN")) { s }
+        assertTrue(s, s.contains("NaN=1"))
+        assertTrue(s, s.contains("cosine=NaN"))
     }
 }
