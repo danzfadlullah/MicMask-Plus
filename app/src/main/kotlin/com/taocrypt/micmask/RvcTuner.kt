@@ -44,6 +44,7 @@ object RvcTuner {
         models: Map<String, File>, topology: CpuTopology, allowPin: Boolean, newEngine: () -> LiveRvc,
         cancelled: () -> Boolean, log: (String) -> Unit, progress: RvcTrialProgress? = null,
         defaultPin: RvcDefaultPin.Threads? = null,
+        onStage: ((phase: String, done: Int, total: Int) -> Unit)? = null,
     ): Result {
         fun <T> measure(profile: RvcProfile, run: (LiveRvc) -> T): T {
             val engine = newEngine()
@@ -81,7 +82,7 @@ object RvcTuner {
             replayTrial = { p -> measure(p) { it.replayTrial(cancelled) }.also { r ->
                 log("RVC-CAL replay ${p.label()} ${stats(p, r)} ${r.detail}")
             } }, cancelled = cancelled, log = log, progress = progress, capacityBudget = topology.capacityBudget,
-            defaultPin = defaultPin.takeIf { fast > 0 })
+            defaultPin = defaultPin.takeIf { fast > 0 }, onStage = onStage)
         val winner = RvcTuning.winner(replay)
         if (winner == null) {
             log("RVC-CAL winner none quick=$quickCount replay=${replay.size}")

@@ -178,6 +178,12 @@ data class UiState(
     val wizardError: String = "",
     /** fork 向导：打开时模型就已就绪（直接进测速阶段） */
     val wizardModelsReady: Boolean = false,
+    /** fork 向导：检测到的设备摘要（芯片 / 核心 / 内存 / Android） */
+    val wizardDeviceInfo: String = "",
+    /** fork 向导：测速实时进度 0..1（< 0 表示不确定的等待状态） */
+    val wizardBenchProgress: Float = -1f,
+    /** fork 向导：测速当前阶段说明 */
+    val wizardBenchStage: String = "",
     /** fork: 当前没有 Shizuku/ROOT 权限（启动门阻断中） */
     val permBlocked: Boolean = false,
     /** fork cover lagu：已导入歌曲（空 = 未导入） */
@@ -547,7 +553,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repos = loadRepos(ctx), repoUrl = loadRepos(ctx).firstOrNull { it.on }?.url ?: DEFAULT_REPO)
         refreshModels()
         runCatching {
-            _state.value = _state.value.copy(permBlocked = !com.taocrypt.micmask.inject.MicInjector.shizukuPermitted())
+            val spec = DeviceProfile.detect(ctx)
+            val devSummary = DeviceProfile.formatSummary(spec)
+            _state.value = _state.value.copy(
+                permBlocked = !com.taocrypt.micmask.inject.MicInjector.shizukuPermitted(),
+                wizardDeviceInfo = devSummary,
+            )
             val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
             if (EssentialWizard.shouldShow(ready, prefs.getBoolean("essential_wizard_done", false))) {
                 val phase = EssentialWizard.initialPhase(ready)
@@ -3194,29 +3205,71 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var sawActive = false
         while (System.currentTimeMillis() - t0 < 300_000) {
             val s = _state.value
+            if (!s.essentialWizard) return false
             if (s.liveBenching || s.benchTuning) sawActive = true
-            if (sawActive && !s.liveBenching && !s.benchTuning) return true
+            // Ambil progres real-time dari shell selama kalibrasi PR #3 (atau hitung langkah saat thread tuning).
+            if (s.liveBenching && CpuPin.mediaTek && aiSchedPr3()) {
+                val raw = withContext(Dispatchers.IO) { com.taocrypt.micmask.inject.MicInjector.calStatus() }
+                val snap = BenchmarkProgress.parse(raw)
+                if (snap != null) {
+                    val stage = BenchmarkProgress.stageLabel(snap) { k, args -> tr(k, *args) }
+                    _state.value = _state.value.copy(wizardBenchProgress = snap.progress, wizardBenchStage = stage)
+                }
+            } else if (s.benchTuning && s.wizardBenchProgress < 0.7f) {
+                _state.value = _state.value.copy(wizardBenchProgress = 0.7f, wizardBenchStage = s.liveMsg)
+            }
+            if (sawActive && !s.liveBenching && !s.benchTuning) {
+                _state.value = _state.value.copy(wizardBenchProgress = 1f, wizardBenchStage = tr("测速完成"))
+                return true
+            }
             if (!sawActive && s.benchDialog != null) return true
             kotlinx.coroutines.delay(500)
         }
         return false
     }
 
+    /** fork: terapkan rekomendasi kelas perangkat jika benchmark dilewati atau tidak menghasilkan pemenang. */
+    private fun applyDeviceRecommendationFallback(): String {
+        val spec = DeviceProfile.detect(ctx)
+        val rec = DeviceProfile.recommend(spec)
+        prefs.edit()
+            .putInt("ai_tier", rec.tier)
+            .putString("ai_vocoder", rec.vocoder)
+            .putBoolean("ai_pin", rec.pinBigCores)
+            .putInt("ai_feat_th", rec.featThreads)
+            .putInt("ai_syn_th", rec.synThreads)
+            .apply()
+        setAiTune(tier = rec.tier, feat = rec.featThreads, syn = rec.synThreads)
+        val inj = com.taocrypt.micmask.inject.MicInjector
+        inj.tuneVoc = aiTuneVoc()
+        inj.tunePin = rec.pinBigCores
+        commitAiTune()
+        val tierName = when (rec.tier) { 2 -> tr("省电档"); 1 -> tr("标准档"); 3 -> tr("高级档"); else -> tr("自动档") }
+        L.i("fork: 已按设备配置应用默认推荐 ${DeviceProfile.formatSummary(spec)} -> tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads}")
+        return tr("已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}", tierName, rec.vocoder, rec.featThreads, rec.synThreads)
+    }
+
     fun skipWizardBench() {
         stopWizardBench()
-        _state.value = _state.value.copy(wizardPhase = 3, wizardError = tr("测速没跑完，已用自动档"))
+        val note = applyDeviceRecommendationFallback()
+        _state.value = _state.value.copy(
+            wizardPhase = 3,
+            wizardBenchProgress = 1f,
+            wizardBenchStage = tr("已跳过"),
+            wizardError = note,
+        )
     }
 
     fun dismissEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "")
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "")
     }
 
     fun finishEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", benchDialog = null)
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", benchDialog = null)
         toast(tr("必需模型已就绪，开始变声吧"))
     }
 
@@ -3238,13 +3291,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun beginWizardBench() {
+        val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
+        _state.value = _state.value.copy(wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "")
         runLiveBench()
         viewModelScope.launch {
             val benchDone = awaitWizardBench()
             if (!_state.value.essentialWizard) return@launch
+            val noWinner = _state.value.benchDialog?.contains("没有配置同时通过") == true ||
+                _state.value.liveBench.startsWith("失败") ||
+                _state.value.liveBench.startsWith("Gagal:") ||
+                _state.value.liveBench.startsWith("Failed:")
+            val note = when {
+                !benchDone || noWinner -> applyDeviceRecommendationFallback()
+                else -> _state.value.wizardError
+            }
             _state.value = _state.value.copy(
                 wizardPhase = 3,
-                wizardError = if (benchDone) _state.value.wizardError else tr("测速没跑完，已用自动档"),
+                wizardError = note,
             )
         }
     }
@@ -3252,7 +3315,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openEssentialWizard() {
         val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
         val phase = EssentialWizard.initialPhase(ready)
-        _state.value = _state.value.copy(essentialWizard = true, wizardPhase = phase, wizardError = "", wizardModelsReady = ready)
+        val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
+        _state.value = _state.value.copy(
+            essentialWizard = true,
+            wizardPhase = phase,
+            wizardError = "",
+            wizardModelsReady = ready,
+            wizardDeviceInfo = dev,
+            wizardBenchProgress = -1f,
+            wizardBenchStage = "",
+        )
     }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */
     val magiskAlphaRisk = androidx.compose.runtime.mutableStateOf(false)
@@ -3350,12 +3422,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             L.i("RVC-CAL UI voice=${st.liveVoice} clear=$clear $result")
             val summary = result.lineSequence().take(2).joinToString(" ")
             val current = _state.value
-            if (current.liveVoice == st.liveVoice && !result.startsWith("失败")) {
+            val failed = result.startsWith("失败") || result.startsWith("Gagal:") || result.startsWith("Failed:")
+            if (current.liveVoice == st.liveVoice && !failed) {
                 val editor = ctx.getSharedPreferences("live", 0).edit()
                 if (clear) editor.remove("bench_${st.liveVoice}") else editor.putString("bench_${st.liveVoice}", summary)
                 editor.apply()
             }
             _state.value = current.copy(liveBenching = false, liveMsg = summary, benchDialog = result,
+                wizardBenchProgress = 1f, wizardBenchStage = if (failed) summary else tr("测速完成"),
                 liveBench = if (current.liveVoice == st.liveVoice) summary else current.liveBench)
         }
     }
@@ -3382,6 +3456,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val parts = raw.substringAfter('§', "").split(';').takeIf { it.size >= 2 && !r.startsWith("失败") }
             if (parts == null) {
                 _state.value = _state.value.copy(liveBenching = false, liveBench = r, liveMsg = if (r.startsWith("失败")) r else tr("性能测试完成"),
+                    wizardBenchProgress = 1f, wizardBenchStage = if (r.startsWith("失败")) r else tr("测速完成"),
                     benchDialog = if (r.startsWith("失败")) r else listOf(tr("性能测试完成"), r).joinToString("\n\n"))
                 return@Thread
             }
@@ -3395,6 +3470,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             inj.tuneVoc = aiTuneVoc(); commitAiTune()
             val vocLabel = if (trialFailed) tr("自动（NPU 试跑出错，未固定为 ORT）") else kind
             val hubLabel = if (hub == "1") "NPU" else "CPU"
+            _state.value = _state.value.copy(wizardBenchProgress = 0.55f, wizardBenchStage = tr("初筛完成，准备优化线程…"))
             // 线程寻优：在已选声码器下试几组「特征/合成」线程，取两段较慢者最小、其次总和最小的一组
             val cores = Runtime.getRuntime().availableProcessors()
             fun ms(x: String, k: String) = Regex("$k (\\d+)ms").find(x)?.groupValues?.get(1)?.toIntOrNull()
@@ -3433,9 +3509,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 L.i("UI 性能测试：基线 $curF/$curS${if (curSerial) " 串行" else " 并行"}${if (nBig >= 2) " 绑大核" else ""} 每块 ${bestCost}ms")
                 val tier = _state.value.aiTier; val voc = inj.tuneVoc
                 var stopped = false
-                for ((f, s) in cands) {
+                for ((idx, pair) in cands.withIndex()) {
+                    val (f, s) = pair
                     if (threadTune.shouldStop()) { stopped = true; break }
-                    _state.value = _state.value.copy(liveMsg = tr("性能测试：试线程 {0}/{1}…", f, s))
+                    val msg = tr("性能测试：试线程 {0}/{1}…", f, s)
+                    val p = 0.55f + 0.45f * (idx.toFloat() / cands.size.coerceAtLeast(1))
+                    _state.value = _state.value.copy(liveMsg = msg, wizardBenchProgress = p, wizardBenchStage = msg)
                     // 线程只对这次测速生效：寻优中途开始变声 / 改设置都不会带着试验线程跑
                     val x = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = tier, voc = voc, feat = f, syn = s) }.getOrDefault("失败").substringBefore('§')
                     val a = ms(x, "特征") ?: continue; val b = ms(x, "合成") ?: continue

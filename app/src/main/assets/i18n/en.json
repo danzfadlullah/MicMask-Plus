@@ -2391,5 +2391,15 @@
   "需要先授权 Shizuku 或 ROOT": "Authorize Shizuku or ROOT first",
   "变声要把声音送进其他应用的麦克风，必须先有 Shizuku（或 ROOT）权限。没有授权就没办法继续，授权后即可使用。": "Voice changing sends your voice into other apps' microphones, which requires Shizuku (or ROOT) permission. Nothing can continue until it is granted; once granted you are good to go.",
   "步骤：安装并启动 Shizuku（可用无线调试启动），回到这里点「授权 Shizuku」并允许。": "Steps: install and start Shizuku (wireless debugging works), then come back here, tap Authorize Shizuku and allow it.",
-  "下载 Shizuku": "Download Shizuku"
+  "下载 Shizuku": "Download Shizuku",
+  "正在测速": "Benchmarking device",
+  "准备测速…": "Preparing benchmark...",
+  "初筛测速 {0}/{1}": "Quick screening {0}/{1}",
+  "人声回放验证 {0}/{1}": "Voice playback test {0}/{1}",
+  "确认最佳配置 {0}/{1}": "Confirming best config {0}/{1}",
+  "测速完成": "Benchmark finished",
+  "初筛完成，准备优化线程…": "Screening done, preparing thread tuning...",
+  "已跳过": "Skipped",
+  "已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}": "Applied recommended settings for this device: {0} · {1} · threads {2}/{3}",
+  "自动档": "Auto tier"
 }

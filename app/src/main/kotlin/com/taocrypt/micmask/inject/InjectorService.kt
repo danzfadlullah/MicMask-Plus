@@ -1883,6 +1883,7 @@ class InjectorService : Binder {
     private val engineLock = Any()
     private val startSeq = AtomicLong()
     private val calibrationEpoch = AtomicLong()
+    @Volatile private var calStatus = ""
     @Volatile private var rebuildEngine = false
     @Volatile private var profileKey: String? = null
     @Volatile private var rejectedKey: String? = null
@@ -2203,9 +2204,16 @@ class InjectorService : Binder {
             basePlan.pinned -> "大核 ${basePlan.cores} 与测速可用的较快核心 ${topology.fast} 不同，无法精确复现，跳过"
             else -> "无（${basePlan.reason}）"
         })
-        val result = RvcTuner.benchmark(snapshot, topology, tunePin, {
-            newEngine { n -> snapshot[n] }.also { it.semis = semitones }
-        }, cancelled, log, progress, defaultPin)
+        calStatus = com.taocrypt.micmask.BenchmarkProgress.encode("anchors", 0, 1)
+        val result = try {
+            RvcTuner.benchmark(snapshot, topology, tunePin, {
+                newEngine { n -> snapshot[n] }.also { it.semis = semitones }
+            }, cancelled, log, progress, defaultPin) { phase, done, total ->
+                calStatus = com.taocrypt.micmask.BenchmarkProgress.encode(phase, done, total)
+            }
+        } finally {
+            calStatus = ""
+        }
         check(!cancelled() && key == RvcTuner.cacheKey(models, CpuPin.topology(), calibrationSettings() + "|pitch=$semitones", calLogic())) { "模型、设置或运行状态已改变，测速作废" }
         result.winner?.let {
             RvcTuner.writeCache(dir, key, it)
@@ -5351,6 +5359,7 @@ class InjectorService : Binder {
             "note=${outHint.ifEmpty { if (tuneFocus != 0 && liveExternal) focus.note else "" }.ifEmpty { engine?.tierNote.orEmpty() }}",
             "muted=${if (micMuted) 1 else 0}",
             "mdir=${modelDirErr.orEmpty().replace('|', '/')}",
+            "cal=$calStatus",
             "err=$lastError",
         ).joinToString("|")
     }

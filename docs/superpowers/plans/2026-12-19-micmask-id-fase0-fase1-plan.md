@@ -492,3 +492,7 @@ Steps:
   lagi menyembunyikan wizard); `initialPhase = ready ? 2 (bench) : 0 (unduh)`. Membuka wizard
   dari Pengaturan berperilaku sama. Benchmark langsung dijalankan saat wizard dibuka di fase 2.
 - Task 16 (20 Des): gerbang izin startup wajib (Shizuku/ROOT) + wizard halaman penuh terpisah dari UI utama (sebelum UI utama; sesudah consent). Wizard hanya tampil setelah izin terpenuhi; benchmark tidak pernah jalan tanpa izin. Benclocalizer dilengkapi fragmen hasil kalibrasi RvcTuner + startup report.
+- Task 17 (20 Des): perbaikan UX wizard & deteksi perangkat dari screenshot user:
+  - Perbaikan overlap status bar (`statusBarsPadding` + `navigationBarsPadding`) & teks/tombol wizard + gate izin diletakkan di tengah layar penuh.
+  - Progress bar benchmark nyata (`BenchmarkProgress` dari `RvcTuning` -> `InjectorService.status()` field `cal=` -> `MicInjector.calStatus()` -> `MainViewModel.awaitWizardBench()`), plus progress bar pada jalur `runLiveBench()` non-PR3.
+  - `DeviceProfile`: deteksi SoC/vendor/CPU cores/big cores/RAM/fp16/Android, ditampilkan di wizard, dan jadi fallback pengaturan aman jika benchmark dilewati atau tanpa pemenang (saat kalibrasi PR #3 menang, cache profil shell tetap jadi acuan tanpa menimpa cacheKey).

@@ -2391,5 +2391,15 @@
  "需要先授权 Shizuku 或 ROOT": "Izinkan Shizuku atau ROOT dulu",
  "变声要把声音送进其他应用的麦克风，必须先有 Shizuku（或 ROOT）权限。没有授权就没办法继续，授权后即可使用。": "Ubah suara mengirim suaramu ke mikrofon aplikasi lain, jadi perlu izin Shizuku (atau ROOT). Tanpa izin ini tidak bisa lanjut; setelah diizinkan langsung bisa pakai.",
  "步骤：安装并启动 Shizuku（可用无线调试启动），回到这里点「授权 Shizuku」并允许。": "Caranya: pasang dan jalankan Shizuku (bisa lewat debug nirkabel), lalu kembali ke sini, ketuk Izinkan Shizuku dan setujui.",
- "下载 Shizuku": "Unduh Shizuku"
+ "下载 Shizuku": "Unduh Shizuku",
+ "正在测速": "Menguji performa HP",
+ "准备测速…": "Menyiapkan tes performa...",
+ "初筛测速 {0}/{1}": "Penyaringan cepat {0}/{1}",
+ "人声回放验证 {0}/{1}": "Uji putar balik suara {0}/{1}",
+ "确认最佳配置 {0}/{1}": "Konfirmasi setelan terbaik {0}/{1}",
+ "测速完成": "Tes performa selesai",
+ "初筛完成，准备优化线程…": "Penyaringan selesai, menyiapkan optimasi utas...",
+ "已跳过": "Dilewati",
+ "已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}": "Setelan rekomendasi diterapkan sesuai HP kamu: {0} · {1} · utas {2}/{3}",
+ "自动档": "Tier otomatis"
 }

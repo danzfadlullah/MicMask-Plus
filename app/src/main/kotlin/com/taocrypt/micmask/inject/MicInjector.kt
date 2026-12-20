@@ -1663,6 +1663,13 @@ object MicInjector {
     fun status(): String = runCatching { call(InjectorService.TX_STATUS) { it.readString() ?: "" } }
         .getOrElse { tr("未连接") }
 
+    /** fork: progres kalibrasi real-time dari shell selama calibrate() aktif (kosong jika tidak sedang kalibrasi). */
+    fun calStatus(): String {
+        val s = runCatching { call(InjectorService.TX_STATUS) { it.readString() ?: "" } }.getOrDefault("")
+        if (s.isEmpty()) return ""
+        return s.split('|').firstOrNull { it.startsWith("cal=") }?.removePrefix("cal=").orEmpty()
+    }
+
     // ------------------------------------------------------------ 内部
 
     private fun pollUntilIdle() {

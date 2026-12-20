@@ -277,6 +277,7 @@ object RvcTuning {
         quickTrial: (RvcProfile) -> RvcQuick, replayTrial: (RvcProfile) -> RvcReplay,
         cancelled: () -> Boolean, log: (String) -> Unit, progress: RvcTrialProgress? = null,
         capacityBudget: Int? = null, defaultPin: RvcDefaultPin.Threads? = null,
+        onStage: ((phase: String, done: Int, total: Int) -> Unit)? = null,
     ): Measurements {
         fun checkActive() { if (cancelled()) throw CancellationException("测速被新的操作终止") }
         fun <T> attempt(phase: String, p: RvcProfile, action: (RvcProfile) -> T): T? {
@@ -298,42 +299,55 @@ object RvcTuning {
         }
         val quick = linkedMapOf<RvcProfile, RvcQuick>()
         val discovered = linkedSetOf<RvcProfile>()
-        fun screen(candidates: List<RvcProfile>) {
-            for (p in candidates) attempt("quick", p) {
-                try {
-                    progress?.quick(p) ?: quickTrial(p).also { checkActive(); progress?.save(p, it) }
-                } catch (e: RvcBlockMismatch) {
-                    // Filenames seed the screen. Imported graphs can have a different measured hop.
-                    when (e.actualMs) {
-                        300 -> { discovered += p.copy(blockMs = 250); discovered += p.copy(blockMs = 300) }
-                        500 -> discovered += p.copy(blockMs = 500)
+        fun screen(phase: String, candidates: List<RvcProfile>) {
+            if (candidates.isEmpty()) return
+            onStage?.invoke(phase, 0, candidates.size)
+            for ((idx, p) in candidates.withIndex()) {
+                attempt("quick", p) {
+                    try {
+                        progress?.quick(p) ?: quickTrial(p).also { checkActive(); progress?.save(p, it) }
+                    } catch (e: RvcBlockMismatch) {
+                        // Filenames seed the screen. Imported graphs can have a different measured hop.
+                        when (e.actualMs) {
+                            300 -> { discovered += p.copy(blockMs = 250); discovered += p.copy(blockMs = 300) }
+                            500 -> discovered += p.copy(blockMs = 500)
+                        }
+                        throw e
                     }
-                    throw e
-                }
-            }?.let { quick[p] = it }
+                }?.let { quick[p] = it }
+                onStage?.invoke(phase, idx + 1, candidates.size)
+            }
         }
-        screen(anchors)
-        screen(discovered.filterNot { it in anchors }.take(4))
+        screen("anchors", anchors)
+        screen("discovered", discovered.filterNot { it in anchors }.take(4))
         // 「默认绑大核」基线（非天玑、开关开、无测速配置时平时就这么跑）：先于其他备选初筛，保证不被 take(10) 挤掉
         val base = baseline(quick, defaultPin)
         if (base != null) {
             log("RVC-CAL baseline ${base.label()}（无测速配置时的默认绑大核）")
-            if (base !in quick) screen(listOf(base))
+            if (base !in quick) screen("baseline", listOf(base))
         }
-        screen(alternatives(quick, cores, fast, staged, capacityBudget))
+        screen("alternatives", alternatives(quick, cores, fast, staged, capacityBudget))
         val replay = linkedMapOf<RvcProfile, RvcReplay>()
         val restored = mutableSetOf<RvcProfile>()
         fun replayFresh(p: RvcProfile) = replayTrial(p).also { checkActive(); progress?.save(p, it) }
-        for (p in finalists(quick, cores, base)) attempt("replay", p) {
-            progress?.replay(p)?.also { restored += p } ?: replayFresh(p)
-        }?.let { replay[p] = it }
+        val fin = finalists(quick, cores, base)
+        if (fin.isNotEmpty()) onStage?.invoke("replay", 0, fin.size)
+        for ((idx, p) in fin.withIndex()) {
+            attempt("replay", p) {
+                progress?.replay(p)?.also { restored += p } ?: replayFresh(p)
+            }?.let { replay[p] = it }
+            onStage?.invoke("replay", idx + 1, fin.size)
+        }
         // A restored replay can nominate a winner. Confirm it at the current device load before use.
         while (restored.isNotEmpty()) {
             val p = winner(replay)?.takeIf { restored.remove(it) } ?: break
             log("RVC-CAL confirm ${p.label()}")
+            onStage?.invoke("confirm", 0, 1)
             replay.remove(p)
             attempt("confirm", p, ::replayFresh)?.let { replay[p] = it }
+            onStage?.invoke("confirm", 1, 1)
         }
+        onStage?.invoke("done", 1, 1)
         checkActive()
         return Measurements(quick.size, replay)
     }
