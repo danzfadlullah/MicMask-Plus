@@ -486,3 +486,8 @@ Steps:
   **MP3 320 kbps** (MediaCodec `audio/mpeg`, frame mentah tanpa muxer; bila encoder MP3
   tidak tersedia di perangkat, tampilkan pesan dan arahkan ke WAV). Nama file
   `cover_<suara>_<waktu>.wav/.mp3` di folder output app + salin ke Music.
+- Amendemen (20 Des): bila model sudah tersedia dari install sebelumnya, wizard tetap muncul
+  tetapi **langsung ke tahap Benchmark** (tahap unduh dilewati) dengan pemberitahuan
+  "model sudah terunduh, aman". Semantik: `shouldShow = !doneBefore` (kesiapan model tidak
+  lagi menyembunyikan wizard); `initialPhase = ready ? 2 (bench) : 0 (unduh)`. Membuka wizard
+  dari Pengaturan berperilaku sama. Benchmark langsung dijalankan saat wizard dibuka di fase 2.
