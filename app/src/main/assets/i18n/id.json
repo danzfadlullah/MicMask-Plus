@@ -2387,5 +2387,9 @@
  "解码超时": "Dekode kehabisan waktu",
  "编码超时": "Enkode kehabisan waktu",
  "歌曲太长（最长 10 分钟）": "Lagu terlalu panjang (maksimal 10 menit)",
- "模型已就绪，可直接测速": "Model sudah terunduh, aman ya, langsung tes kecepatan"
+ "模型已就绪，可直接测速": "Model sudah terunduh, aman ya, langsung tes kecepatan",
+ "需要先授权 Shizuku 或 ROOT": "Izinkan Shizuku atau ROOT dulu",
+ "变声要把声音送进其他应用的麦克风，必须先有 Shizuku（或 ROOT）权限。没有授权就没办法继续，授权后即可使用。": "Ubah suara mengirim suaramu ke mikrofon aplikasi lain, jadi perlu izin Shizuku (atau ROOT). Tanpa izin ini tidak bisa lanjut; setelah diizinkan langsung bisa pakai.",
+ "步骤：安装并启动 Shizuku（可用无线调试启动），回到这里点「授权 Shizuku」并允许。": "Caranya: pasang dan jalankan Shizuku (bisa lewat debug nirkabel), lalu kembali ke sini, ketuk Izinkan Shizuku dan setujui.",
+ "下载 Shizuku": "Unduh Shizuku"
 }

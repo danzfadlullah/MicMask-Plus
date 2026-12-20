@@ -178,6 +178,8 @@ data class UiState(
     val wizardError: String = "",
     /** fork 向导：打开时模型就已就绪（直接进测速阶段） */
     val wizardModelsReady: Boolean = false,
+    /** fork: 当前没有 Shizuku/ROOT 权限（启动门阻断中） */
+    val permBlocked: Boolean = false,
     /** fork cover lagu：已导入歌曲（空 = 未导入） */
     val coverName: String = "",
     val coverDurationSec: Float = 0f,
@@ -545,6 +547,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repos = loadRepos(ctx), repoUrl = loadRepos(ctx).firstOrNull { it.on }?.url ?: DEFAULT_REPO)
         refreshModels()
         runCatching {
+            _state.value = _state.value.copy(permBlocked = !com.taocrypt.micmask.inject.MicInjector.shizukuPermitted())
             val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
             if (EssentialWizard.shouldShow(ready, prefs.getBoolean("essential_wizard_done", false))) {
                 val phase = EssentialWizard.initialPhase(ready)
@@ -997,6 +1000,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .joinToString { t -> val tg = inj.resolveTargets(ctx, t); if (tg.uids.isEmpty()) tr("{0} 未安装", t) else "uid=" + tg.uids.joinToString("/") }
         _state.value = _state.value.copy(
             speakerMode = !inj.shizukuGranted(),
+            permBlocked = !inj.shizukuPermitted(),
             qqShizuku = txt + tr("\n目标：{0}", uids) + "\nAndroid ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}) ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
             qqInjectMsg = VoiceSender.injectMessage,
         )

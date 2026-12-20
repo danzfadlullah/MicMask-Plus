@@ -296,8 +296,21 @@ fun V2App(vm: MainViewModel) {
             label = "sub",
         ) { stack ->
             val page = stack.lastOrNull()
+        // 首启同意弹窗：等导入弹窗、更新弹窗都结束再弹（启动后稍等一下，让启动时的更新检查先出结果）
+        val updShow by com.taocrypt.micmask.update.Updater.dialog.collectAsStateWithLifecycle()
+        val updForced by com.taocrypt.micmask.update.Updater.forced.collectAsStateWithLifecycle()
+        var consentNeed by remember { mutableStateOf(com.taocrypt.micmask.BeaconHub.consentNeeded(ctx)) }
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); settled = true }
+        val otherDialog = st.importing || updShow || updForced != null
+        // 阻断公告（停服维护）优先于同意弹窗与其他公告；变声中不打断，停止后再弹（期间不能开始新的变声，见 MainViewModel.toggleLive）
+        val blockShown = BeaconBlockDialog(blocked = !settled || otherDialog || st.liveOn)
             Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
-                when (page) {
+                if (!consentNeed && st.permBlocked) {
+                    PermGatePage(vm, st)
+                } else if (!consentNeed && st.essentialWizard && settled && !otherDialog && !blockShown && !st.importing) {
+                    WizardPage(vm, st)
+                } else when (page) {
                     "tts" -> SubPage(tr("文字转语音"), { goBack(page) }, underScroll = true) { TtsPage(vm, st) }
                     "file" -> SubPage(tr("文件变声"), { goBack(page) }, underScroll = true) { FilePage(vm, st) }
         "cover" -> SubPage(tr("歌曲翻唱"), { goBack(page) }, underScroll = true) { CoverPage(vm, st) }
@@ -492,54 +505,10 @@ fun V2App(vm: MainViewModel) {
                 LinearProgressIndicator(progress = st.importDone.toFloat() / st.importTotal.coerceAtLeast(1))
             }
         }
-        // 首启同意弹窗：等导入弹窗、更新弹窗都结束再弹（启动后稍等一下，让启动时的更新检查先出结果）
-        val updShow by com.taocrypt.micmask.update.Updater.dialog.collectAsStateWithLifecycle()
-        val updForced by com.taocrypt.micmask.update.Updater.forced.collectAsStateWithLifecycle()
-        var consentNeed by remember { mutableStateOf(com.taocrypt.micmask.BeaconHub.consentNeeded(ctx)) }
-        var settled by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); settled = true }
-        val otherDialog = st.importing || updShow || updForced != null
-        // 阻断公告（停服维护）优先于同意弹窗与其他公告；变声中不打断，停止后再弹（期间不能开始新的变声，见 MainViewModel.toggleLive）
-        val blockShown = BeaconBlockDialog(blocked = !settled || otherDialog || st.liveOn)
         BeaconConsentDialog(show = consentNeed && settled && !otherDialog && !blockShown) { consentNeed = false }
         // dialog 公告：同意之后、变声中不弹
         BeaconNoticeDialogs(blocked = !settled || consentNeed || otherDialog || st.liveOn || blockShown)
-        if (st.essentialWizard && !consentNeed && settled && !otherDialog && !blockShown && !st.importing) {
-            val bz = com.taocrypt.micmask.BenchLocalizer
-            WindowDialog(show = true, title = tr("下载必需模型"), onDismissRequest = { vm.dismissEssentialWizard() }) {
-                Column {
-                    LaunchedEffect(st.wizardPhase) { if (st.wizardPhase == 2) vm.startWizardBenchIfNeeded() }
-                    when (st.wizardPhase) {
-                        1 -> {
-                            Text(tr("正在下载 {0}", st.dlName), fontSize = 14.sp)
-                            LinearProgressIndicator(progress = st.dlProgress, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-                        }
-                        2 -> {
-                            if (st.wizardModelsReady) Text(tr("模型已就绪，可直接测速"), Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = Summary)
-                            Text(tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"), fontSize = 14.sp)
-                            Text(bz.localize(st.liveMsg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
-                            top.yukonga.miuix.kmp.basic.TextButton(tr("跳过测速（用自动档）"), onClick = { vm.skipWizardBench() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                        }
-                        3 -> {
-                            Text(tr("都设置好了"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text(tr("必需模型已就绪，测速结果已应用。现在可以开始变声了。"), Modifier.padding(top = 8.dp), fontSize = 14.sp)
-                            if (st.wizardError.isNotEmpty()) Text(st.wizardError, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
-                            if (st.liveBench.isNotEmpty()) Text(bz.localize(st.liveBench, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
-                            top.yukonga.miuix.kmp.basic.TextButton(tr("完成"), onClick = { vm.finishEssentialWizard() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
-                        }
-                        else -> {
-                            Text(tr("变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。"), fontSize = 14.sp)
-                            Text(tr("· HuBERT（内容特征）117 MB\n· RMVPE（音调）94 MB\n· ATRI 合成器（实时变声）80 MB\n· 句级合成器 + 检索索引 75 MB"), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
-                            if (st.wizardError.isNotEmpty()) Text(st.wizardError, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
-                            top.yukonga.miuix.kmp.basic.TextButton(tr("现在下载"), onClick = { vm.downloadEssentialModels() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
-                            top.yukonga.miuix.kmp.basic.TextButton(tr("稍后再说"), onClick = { vm.dismissEssentialWizard() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                        }
-                    }
-                }
-            }
-        }
+
     }
     }
 }

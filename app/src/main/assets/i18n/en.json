@@ -2387,5 +2387,9 @@
   "解码超时": "Decode timed out",
   "编码超时": "Encode timed out",
   "歌曲太长（最长 10 分钟）": "Song too long (max 10 min)",
-  "模型已就绪，可直接测速": "Models already downloaded, running the benchmark directly"
+  "模型已就绪，可直接测速": "Models already downloaded, running the benchmark directly",
+  "需要先授权 Shizuku 或 ROOT": "Authorize Shizuku or ROOT first",
+  "变声要把声音送进其他应用的麦克风，必须先有 Shizuku（或 ROOT）权限。没有授权就没办法继续，授权后即可使用。": "Voice changing sends your voice into other apps' microphones, which requires Shizuku (or ROOT) permission. Nothing can continue until it is granted; once granted you are good to go.",
+  "步骤：安装并启动 Shizuku（可用无线调试启动），回到这里点「授权 Shizuku」并允许。": "Steps: install and start Shizuku (wireless debugging works), then come back here, tap Authorize Shizuku and allow it.",
+  "下载 Shizuku": "Download Shizuku"
 }
