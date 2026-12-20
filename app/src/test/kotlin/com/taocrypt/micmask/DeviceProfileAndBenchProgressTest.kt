@@ -27,6 +27,7 @@ class DeviceProfileAndBenchProgressTest {
         check(recHigh.tier == 0) { "mid/high should default auto tier: $recHigh" }
         check(recHigh.vocoder == "auto") { "mediatek should keep auto for NPU/NEON probing: $recHigh" }
         check(recHigh.pinBigCores) { "4 big cores should allow pin: $recHigh" }
+        check(recHigh.hubertNpu) { "strong MTK balanced should try HuBERT/RMVPE NPU at live load: $recHigh" }
 
         val weak = DeviceProfile.Spec(
             manufacturer = "Generic",
@@ -62,6 +63,7 @@ class DeviceProfileAndBenchProgressTest {
         check(lat.protect == 0.5f) { "latency protect off: $lat" }
         check(lat.gateDb == -55f) { "latency gate -55: $lat" }
         check(lat.useFcpeIfReady) { "latency FCPE when ready: $lat" }
+        check(lat.hubertNpu) { "latency MTK strong should enable HuBERT/RMVPE NPU attempt: $lat" }
         check(lat.schedMode == RvcSched.PR3) { "MTK sched PR3: $lat" }
 
         val qua = DeviceProfile.recommend(dimensity, DeviceProfile.Preset.QUALITY)
@@ -72,6 +74,7 @@ class DeviceProfileAndBenchProgressTest {
         check(!qua.fusedNeon) { "quality keeps separate NEON path: $qua" }
         check(qua.phaseLock) { "quality phaseLock on strong device: $qua" }
         check(!qua.useFcpeIfReady) { "quality keeps RMVPE: $qua" }
+        check(!qua.hubertNpu) { "quality keeps deterministic CPU feature path: $qua" }
 
         // Inti benchmark menang (Tier Pro + NPU + utas 4/4 + fused + index on) harus dipertahankan
         // oleh preset, tetapi parameter di luar cacheKey (backlog/ADPF/gate/protect/phaseLock) mengikuti preset.

@@ -96,6 +96,16 @@ object DeviceProfile {
      *   (bila fp16 didukung) + index lebih rendah agar beban rendah dan antrean tidak menumpuk.
      * - Untuk preset Kualitas, pakai tier otomatis + NEON fp16 (lebih dekat ke fp32) + index 0.45
      *   + backlog 3 blok (kompres senyap dulu sebelum buang suara) + phaseLock opsional.
+     *
+     * NPU: jalur NPU (HuBERT/RMVPE) TIDAK diukur kalibrasi PR #3 — configureTrial memaksa
+     * vokoder ORT/NEON dan hubWant=false selama trial. NPU fitur dicoba engine saat live load
+     * bila pref ai_hubert_npu aktif, dengan verifikasi vs CPU dan fallback otomatis ke CPU bila
+     * tidak tersedia/gagal (di MT6878: HuBERT NPU tidak tersedia, RMVPE pitch NPU jalan).
+     * Karena itu preset Latensi/Seimbang pada perangkat kuat MediaTek/Qualcomm menyalakan
+     * hubertNpu (bit ini ikut identitas cache, jadi profil per preset tetap terpisah);
+     * preset Kualitas sengaja tetap CPU deterministik. Vokoder NPU (synth) tidak bisa
+     * dibenchmark PR #3 (backend profil hanya ORT/NEON) — tetap manual via Pengaturan>
+     * Lanjutan, dan di Dimensity hanya aktif bila vokoder disetel "NPU" (auto tidak mencoba).
      */
     fun recommend(
         spec: Spec,
@@ -136,7 +146,7 @@ object DeviceProfile {
                 backlogMode = RvcBacklog.CAP_1_5,
                 adpfTight = true,
                 npuGreyNeon = true,
-                hubertNpu = isQcom && strong,
+                hubertNpu = (isMtk || isQcom) && strong,
                 fusedNeon = spec.fp16,
                 indexRate = 0.0f,
                 protect = 0.5f,
@@ -174,7 +184,7 @@ object DeviceProfile {
                 backlogMode = if (pr3) RvcBacklog.CAP_3 else RvcBacklog.CAP_1_5,
                 adpfTight = pr3,
                 npuGreyNeon = true,
-                hubertNpu = false,
+                hubertNpu = (isMtk || isQcom) && strong,
                 fusedNeon = spec.fp16 && strong,
                 indexRate = 0.25f,
                 protect = 0.33f,
