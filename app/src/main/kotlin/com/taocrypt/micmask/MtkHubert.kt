@@ -220,6 +220,37 @@ object MtkHubert {
             val sa = shp(a); val sb = shp(b)
             return op(BMM, intArrayOf(a, b), intArrayOf(sa[0], sa[1], if (adjY) sb[1] else sb[2]), 101) { fb -> fb.startTable(3); fb.addBoolean(1, adjY, false); fb.endTable() }
         }
+        /**
+         * mtknpu9：mean lewat DEPTHWISE_CONV_2D (kernel = panjang waktu, stride = panjang waktu, bobot 1).
+         * Mengapa: NPU MediaTek salah menghitung MEAN pada sumbu bukan-terakhir untuk tensor 4D besar
+         * （uji perangkat MT6878: GroupNorm dengan MEAN menghasilkan inf di 69% elemen, sedangkan depthwise
+         * memberi hasil normal). Dipakai untuk semua normalisasi HuBERT yang menormalkan sepanjang waktu.
+         */
+        private fun dwMean(x: Int, len: Int, p: String): Int {
+            val c = shp(x)[3]
+            val w = g.floats("${p}_w", intArrayOf(1, 1, len, c), len * c) { bb -> repeat(len * c) { bb.putFloat(1f) } }
+            val b = g.fl("${p}_b", FloatArray(c))
+            val sum = op(4, intArrayOf(x, w, b), intArrayOf(1, 1, 1, c), 2) { fb ->
+                fb.startTable(5); fb.addByte(0, 1.toByte(), 0); fb.addInt(1, len, 0); fb.addInt(2, 1, 0); fb.endTable()
+            }
+            return mul(sum, scalar("${p}_inv", 1f / len))
+        }
+
+        /** Normalisasi sepanjang sumbu waktu untuk [T,C] atau [1,1,T,C], memakai dwMean (tanpa op MEAN). */
+        fun normTime(x: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
+            val sh = shp(x)
+            val four = sh.size == 4
+            val len = if (four) sh[2] else sh[0]
+            val c = if (four) sh[3] else sh[1]
+            val x4 = if (four) x else reshape(x, intArrayOf(1, 1, len, c))
+            val m = dwMean(x4, len, "${p}_m")
+            val d = sub(x4, m)
+            val v = dwMean(mul(d, d), len, "${p}_v")
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            val y = add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
+            return if (four) y else reshape(y, intArrayOf(len, c))
+        }
+
         /** (x - mean) / sqrt(var + eps) · γ + β，沿 ax 归一化 */
         fun norm(x: Int, ax: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
             val d = sub(x, mean(x, ax)); val v = mean(mul(d, d), ax)
@@ -243,7 +274,7 @@ object MtkHubert {
                 x = b.conv(x, co, 2, 1, null, "c0") { bb -> for (oo in 0 until co) for (j in 0 until 2) for (p in 0 until 5) bb.putFloat(w[oo * 10 + j * 5 + p]) }
                 val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
                 val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
-                x = b.norm(x, 2, gm, bt, "gn")
+                x = b.normTime(x, gm, bt, "gn")
             } else {
                 val st = o.node("/feature_extractor/conv_layers.$i/conv_layers.$i.0/Conv").let { 2 }   // 1–6 层都是 stride 2
                 x = b.conv(x, co, k, st, null, "c$i") { bb -> for (oo in 0 until co) for (kk in 0 until k) for (ii in 0 until ci) bb.putFloat(w[(oo * ci + ii) * k + kk]) }
@@ -253,7 +284,7 @@ object MtkHubert {
         val tt = b.shp(x)[2]; val c = b.shp(x)[3]
         require(tt == 50 && c == 512) { "特征提取输出 ${b.shp(x).toList()} 不是 [1,1,50,512]" }
         x = b.reshape(x, intArrayOf(tt, c))
-        x = b.norm(x, 1, o.f32("hubert.layer_norm.weight"), o.f32("hubert.layer_norm.bias"), "ln0")
+        x = b.normTime(x, o.f32("hubert.layer_norm.weight"), o.f32("hubert.layer_norm.bias"), "ln0")
         x = b.fc(x, lin(o, "/post_extract_proj"), 1f, "proj")
         val d = 768
         // pos_conv：分组 16、k=128、两侧各补 64，去掉最后一帧
@@ -268,7 +299,7 @@ object MtkHubert {
         }
         val pc = b.slice(b.concat(parts, 3), intArrayOf(0, 0, 0, 0), intArrayOf(1, 1, tt, d))
         x = b.add(x, b.reshape(b.gelu(pc), intArrayOf(tt, d)))
-        x = b.norm(x, 1, o.f32("hubert.encoder.layer_norm.weight"), o.f32("hubert.encoder.layer_norm.bias"), "lnE")
+        x = b.normTime(x, o.f32("hubert.encoder.layer_norm.weight"), o.f32("hubert.encoder.layer_norm.bias"), "lnE")
         val h = 12; val dh = 64; val sc = 1f / kotlin.math.sqrt(dh.toFloat())
         fun heads(y: Int) = b.transpose(b.reshape(y, intArrayOf(tt, h, dh)), intArrayOf(1, 0, 2))
         for (l in 0 until (if (v1) 9 else 12)) {
@@ -279,9 +310,9 @@ object MtkHubert {
             val a = b.softmax(b.bmm(q, k, true))
             val ctx = b.reshape(b.transpose(b.bmm(a, v, false), intArrayOf(1, 0, 2)), intArrayOf(tt, d))
             x = b.add(x, b.fc(ctx, lin(o, "$p/self_attn", "Gemm_MatMul", "Gemm_Add"), 1f, "o$l"))
-            x = b.norm(x, 1, o.f32(pre + "self_attn_layer_norm.weight"), o.f32(pre + "self_attn_layer_norm.bias"), "ln${l}a")
+            x = b.normTime(x, o.f32(pre + "self_attn_layer_norm.weight"), o.f32(pre + "self_attn_layer_norm.bias"), "ln${l}a")
             val f = b.fc(b.gelu(b.fc(x, lin(o, "$p/fc1"), 1f, "f1_$l")), lin(o, "$p/fc2"), 1f, "f2_$l")
-            x = b.norm(b.add(x, f), 1, o.f32(pre + "final_layer_norm.weight"), o.f32(pre + "final_layer_norm.bias"), "ln${l}b")
+            x = b.normTime(b.add(x, f), o.f32(pre + "final_layer_norm.weight"), o.f32(pre + "final_layer_norm.bias"), "ln${l}b")
         }
         if (v1) {
             val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj 形状 ${wt.dims.toList()}" }
@@ -327,7 +358,7 @@ object MtkHubert {
      * 打开天玑 NPU 版 HuBERT。dim = 256（v1）或 768（v2）；samples = 校验用的 16320 采样输入；ref = CPU 版输出（同布局）。
      * 文件放在 hubert 文件旁：<stem>.mtkhub2_v1|v2_（mtkhub2：修 int32_data 零点后改名，旧失败记录自动作废）<VERSION>.tflite / .cache/ / .json
      */
-    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub2_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
+    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub3_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
 
     /** 这个维度已编译（缓存完整）且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场编译） */
     fun ready(src: File, dim: Int): Boolean {
