@@ -18,14 +18,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Cache Android SDK (platform-tools, NDK, CMake)
+      - name: Cache Android SDK subsets (platform-tools, NDK, CMake, platform, build-tools)
         id: android-sdk-cache
         uses: actions/cache@v4
         with:
-          path: /usr/local/lib/android/sdk
-          key: android-sdk-${{ runner.os }}-ndk28-cmake322-v1
+          path: |
+            /usr/local/lib/android/sdk/platform-tools
+            /usr/local/lib/android/sdk/ndk
+            /usr/local/lib/android/sdk/cmake
+            /usr/local/lib/android/sdk/cmdline-tools
+            /usr/local/lib/android/sdk/platforms/android-37.0
+            /usr/local/lib/android/sdk/build-tools/37.0.0
+            /usr/local/lib/android/sdk/licenses
+          key: android-sdk-${{ runner.os }}-ndk28-cmake322-v2
           restore-keys: |
-            android-sdk-${{ runner.os }}-
+            android-sdk-${{ runner.os }}-ndk28-cmake322-v
       - uses: android-actions/setup-android@v3
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         with:
