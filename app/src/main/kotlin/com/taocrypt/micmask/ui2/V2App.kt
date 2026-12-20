@@ -277,6 +277,15 @@ fun V2App(vm: MainViewModel) {
         BackHandler(enabled = navStack.isNotEmpty()) { goBack() }
 
         LaunchedEffect(Unit) { vm.initFx() }
+        // 首启同意弹窗：等导入弹窗、更新弹窗都结束再弹（启动后稍等一下，让启动时的更新检查先出结果）
+        val updShow by com.taocrypt.micmask.update.Updater.dialog.collectAsStateWithLifecycle()
+        val updForced by com.taocrypt.micmask.update.Updater.forced.collectAsStateWithLifecycle()
+        var consentNeed by remember { mutableStateOf(com.taocrypt.micmask.BeaconHub.consentNeeded(ctx)) }
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); settled = true }
+        val otherDialog = st.importing || updShow || updForced != null
+        // 阻断公告（停服维护）优先于同意弹窗与其他公告；变声中不打断，停止后再弹（期间不能开始新的变声，见 MainViewModel.toggleLive）
+        val blockShown = BeaconBlockDialog(blocked = !settled || otherDialog || st.liveOn)
         // 子页面：从右侧推入 + 主页轻微后退变暗；返回时反向（仿 MIUI 页面转场）
         AnimatedContent(
             targetState = navStack,
@@ -296,15 +305,6 @@ fun V2App(vm: MainViewModel) {
             label = "sub",
         ) { stack ->
             val page = stack.lastOrNull()
-        // 首启同意弹窗：等导入弹窗、更新弹窗都结束再弹（启动后稍等一下，让启动时的更新检查先出结果）
-        val updShow by com.taocrypt.micmask.update.Updater.dialog.collectAsStateWithLifecycle()
-        val updForced by com.taocrypt.micmask.update.Updater.forced.collectAsStateWithLifecycle()
-        var consentNeed by remember { mutableStateOf(com.taocrypt.micmask.BeaconHub.consentNeeded(ctx)) }
-        var settled by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); settled = true }
-        val otherDialog = st.importing || updShow || updForced != null
-        // 阻断公告（停服维护）优先于同意弹窗与其他公告；变声中不打断，停止后再弹（期间不能开始新的变声，见 MainViewModel.toggleLive）
-        val blockShown = BeaconBlockDialog(blocked = !settled || otherDialog || st.liveOn)
             Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
                 if (!consentNeed && st.permBlocked) {
                     PermGatePage(vm, st)
