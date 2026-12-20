@@ -1,6 +1,7 @@
 > **Fork notice (MicMask Plus):** this repository is a personal fork of MicMask with an
 > Indonesian UI, Shizuku-required mode, preset model repositories, and a first-run setup
-> wizard. See [README.md](README.md) (Indonesian) for the fork's own documentation.
+> wizard. See [README.md](README.md) (English) and [README.id.md](README.id.md)
+> (Bahasa Indonesia) for the fork's own documentation.
 > The document below is the upstream English README, kept as-is.
 
 # MicMask
