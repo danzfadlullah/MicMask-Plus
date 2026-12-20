@@ -96,6 +96,30 @@ class DeviceProfileAndBenchProgressTest {
     }
 
     @Test
+    fun presetCacheIdentitiesAreDistinct() {
+        // Task 19: benchmark berjalan per preset; identitas cache PR #3 (RvcCalSettings)
+        // ketiga preset harus berbeda agar profil terkalibrasi tidak saling menimpa.
+        fun vocBits(r: DeviceProfile.Recommendation): Int {
+            val voc = when (r.vocoder) { "ort" -> 1; "neon16" -> 2; "npu" -> 3; else -> 0 }
+            return voc or (if (r.hubertNpu) 4 else 0) or (if (r.fusedNeon) 16 else 0)
+        }
+        fun keyOf(r: DeviceProfile.Recommendation): String =
+            RvcCalSettings.of(r.tier, r.featThreads, r.synThreads, r.pinBigCores, r.indexRate, vocBits(r))
+
+        val dimensity = DeviceProfile.Spec(
+            manufacturer = "Infinix", model = "X6857", socModel = "MT6878",
+            vendor = DeviceProfile.Vendor.MEDIATEK, cores = 8, bigCores = 4,
+            totalRamMb = 8192L, fp16 = true, androidRelease = "16",
+        )
+        val keys = DeviceProfile.Preset.values().map { p ->
+            p to keyOf(DeviceProfile.recommend(dimensity, p, fcpeReady = true))
+        }
+        val distinct = keys.map { it.second }.toSet()
+        check(distinct.size == 3) { "ketiga preset harus punya identitas cache berbeda: $keys" }
+        keys.forEach { (p, k) -> println("preset $p cacheKey=$k") }
+    }
+
+    @Test
     fun benchmarkProgressMonotonicAndRoundTrip() {
         val stages = listOf(
             "anchors" to (0 to 3),

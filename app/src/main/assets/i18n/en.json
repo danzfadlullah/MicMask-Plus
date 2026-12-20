@@ -2410,5 +2410,6 @@
   "低延迟预设：自动档位、关闭检索、积压 1.5 块优先压缩静音，怕卡顿和延迟高时选这个": "Low-latency preset: auto tier, index off, 1.5-block backlog compresses silence first. Pick this if stutter or high latency worries you",
   "均衡预设：自动档位、适中检索与积压处理，兼顾延迟与音质": "Balanced preset: auto tier, moderate index and backlog handling, a balance of latency and quality",
   "高质量预设：自动档位、较高检索、积压 3 块保住完整句子，音质优先，延迟略高": "High-quality preset: auto tier, higher index, 3-block backlog keeps full sentences. Quality first, latency slightly higher",
-  "已应用预设：{0}（{1} · {2}）": "Preset applied: {0} ({1} · {2})"
+  "已应用预设：{0}（{1} · {2}）": "Preset applied: {0} ({1} · {2})",
+  "下载完成后会自动测速（约 3–6 分钟），会依次测试均衡、低延迟和高质量三组设置，测完直接采用你选的那组。": "After downloading, the benchmark runs automatically (about 3-6 minutes), testing the Balanced, Low-latency and High-quality presets in turn; the group you pick is applied directly."
 }

@@ -2410,5 +2410,6 @@
  "低延迟预设：自动档位、关闭检索、积压 1.5 块优先压缩静音，怕卡顿和延迟高时选这个": "Preset latensi rendah: tier otomatis, indeks mati, backlog 1,5 blok mengompres senyap dulu. Pilih ini kalau khawatir patah-patah atau latensi tinggi",
  "均衡预设：自动档位、适中检索与积压处理，兼顾延迟与音质": "Preset seimbang: tier otomatis, indeks sedang dan penanganan backlog seimbang, antara latensi dan kualitas",
  "高质量预设：自动档位、较高检索、积压 3 块保住完整句子，音质优先，延迟略高": "Preset kualitas tinggi: tier otomatis, indeks lebih tinggi, backlog 3 blok menjaga kalimat utuh. Kualitas diutamakan, latensi sedikit lebih tinggi",
- "已应用预设：{0}（{1} · {2}）": "Preset diterapkan: {0} ({1} · {2})"
+ "已应用预设：{0}（{1} · {2}）": "Preset diterapkan: {0} ({1} · {2})",
+ "下载完成后会自动测速（约 3–6 分钟），会依次测试均衡、低延迟和高质量三组设置，测完直接采用你选的那组。": "Setelah unduhan selesai, tes performa jalan otomatis (sekitar 3–6 menit), menguji preset Seimbang, Latensi rendah, dan Kualitas tinggi bergantian; grup yang kamu pilih langsung diterapkan."
 }

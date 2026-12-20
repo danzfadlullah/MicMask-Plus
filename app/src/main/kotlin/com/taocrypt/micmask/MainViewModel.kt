@@ -3210,6 +3210,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // fork: orkestrasi benchmark per-preset di wizard (Task 19) — tiap preset dikalibrasi
+    // dengan setelannya sendiri agar profil cache PR #3 terpisah per preset, tidak tumpang tindih.
+    private var wizardBenchJob: kotlinx.coroutines.Job? = null
+    private var wizardBenchStarted = false
+    private var wizardPerPreset = false
+    private var wizardBenchPresetIndex = 0
+    private var wizardBenchPreset: DeviceProfile.Preset = DeviceProfile.Preset.BALANCED
+    private val presetBenchOk = mutableMapOf<DeviceProfile.Preset, Boolean>()
+    private val presetBenchSummary = mutableMapOf<DeviceProfile.Preset, String>()
+
     private suspend fun awaitWizardBench(): Boolean {
         val t0 = System.currentTimeMillis()
         var sawActive = false
@@ -3223,7 +3233,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val snap = BenchmarkProgress.parse(raw)
                 if (snap != null) {
                     val stage = BenchmarkProgress.stageLabel(snap) { k, args -> tr(k, *args) }
-                    _state.value = _state.value.copy(wizardBenchProgress = snap.progress, wizardBenchStage = stage)
+                    if (wizardPerPreset) {
+                        val overall = ((wizardBenchPresetIndex + snap.progress) / 3f).coerceIn(0f, 1f)
+                        _state.value = _state.value.copy(
+                            wizardBenchProgress = overall,
+                            wizardBenchStage = presetDisplayName(wizardBenchPreset) + " · " + stage,
+                        )
+                    } else {
+                        _state.value = _state.value.copy(wizardBenchProgress = snap.progress, wizardBenchStage = stage)
+                    }
                 }
             } else if (s.benchTuning && s.wizardBenchProgress < 0.7f) {
                 _state.value = _state.value.copy(wizardBenchProgress = 0.7f, wizardBenchStage = s.liveMsg)
@@ -3302,11 +3320,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return tr("已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}", tierName, rec.vocoder, rec.featThreads, rec.synThreads)
     }
 
+    private fun wizardBenchNoWinner(): Boolean =
+        _state.value.benchDialog?.contains("没有配置同时通过") == true ||
+            _state.value.liveBench.startsWith("失败") ||
+            _state.value.liveBench.startsWith("Gagal:") ||
+            _state.value.liveBench.startsWith("Failed:")
+
     /**
      * fork: pengguna memilih preset di halaman selesai wizard (0 均衡 / 1 低延迟 / 2 高质量).
-     * Jika benchmark menang dan memenuhi target mixer, inti cache PR #3 dipertahankan
-     * (tier/vocoder/utas/pin/flag/index bucket); jika di bawah target atau tanpa pemenang,
-     * preset Latensi mengganti inti penuh agar antrean tidak menumpuk seperti Tier Pro 0.25s.
+     *
+     * Jalur PR #3 per-preset (Task 19): tiap preset sudah dikalibrasi dengan setelannya sendiri
+     * pada runWizardBenchPerPreset, jadi preset diterapkan penuh apa adanya — kuncinya cocok
+     * persis dengan profil cache shell milik preset itu, tidak ada inti yang perlu dipertahankan.
+     * Jalur lama (benchmark tunggal non-PR #3): inti benchmark dipertahankan bila menang & memenuhi
+     * target mixer; bila di bawah target atau tanpa pemenang, preset mengganti inti penuh.
      */
     fun applyWizardPreset(presetIdx: Int) {
         val preset = when (presetIdx) {
@@ -3316,14 +3343,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val spec = DeviceProfile.detect(ctx)
         val presetRec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
-        val benchText = (_state.value.benchDialog.orEmpty() + "\n" + _state.value.liveBench)
-        val belowTarget = benchText.contains("仍未达标") || benchText.contains("未达标")
-        val preserveCore = _state.value.wizardBenchOk && !belowTarget
-        val rec = DeviceProfile.mergeForPreset(if (preserveCore) currentCoreFromPrefs() else null, presetRec)
+        val perPresetCalibrated = CpuPin.mediaTek && aiSchedPr3() && presetBenchOk.containsKey(preset)
+        val rec = if (perPresetCalibrated) {
+            presetRec
+        } else {
+            val benchText = (_state.value.benchDialog.orEmpty() + "\n" + _state.value.liveBench)
+            val belowTarget = benchText.contains("仍未达标") || benchText.contains("未达标")
+            val preserveCore = _state.value.wizardBenchOk && !belowTarget
+            DeviceProfile.mergeForPreset(if (preserveCore) currentCoreFromPrefs() else null, presetRec)
+        }
         applyRecommendation(rec)
         val tierName = tierDisplayName(rec.tier)
         val summary = tr("已应用预设：{0}（{1} · {2}）", presetDisplayName(preset), tierName, rec.vocoder)
-        _state.value = _state.value.copy(wizardPreset = preset.ordinal, wizardPresetSummary = summary)
+        val benchSummary = presetBenchSummary[preset]
+        _state.value = _state.value.copy(
+            wizardPreset = preset.ordinal,
+            wizardPresetSummary = summary,
+            liveBench = benchSummary ?: _state.value.liveBench,
+        )
     }
 
     fun skipWizardBench() {
@@ -3356,12 +3393,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** fork: 向导测速阶段入口 —— 跑现有测速（runLiveBench 内部按调度选 calibrateVoice），完成切到总结 */
     /** fork: wizard terlihat di fase bench -> mulai bench (sekali saja) */
     fun startWizardBenchIfNeeded() {
-        if (_state.value.liveBenching || _state.value.benchTuning) return
+        if (wizardBenchStarted || _state.value.liveBenching || _state.value.benchTuning) return
         beginWizardBench()
     }
 
-    /** fork: wizard ditutup/dilewati/selesai -> hentikan bench (calibrate job + thread tune) */
+    /** fork: wizard ditutup/dilewati/selesai -> hentikan bench (loop per-preset + calibrate job + thread tune) */
     fun stopWizardBench() {
+        wizardBenchJob?.cancel()
+        wizardBenchJob = null
+        wizardBenchStarted = false
+        wizardPerPreset = false
         threadTune.cancel()
         benchJob?.cancel()
         benchJob = null
@@ -3371,31 +3412,96 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun beginWizardBench() {
+        wizardBenchStarted = true
         val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
         _state.value = _state.value.copy(wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "", wizardBenchOk = false, wizardPresetSummary = "")
-        runLiveBench()
-        viewModelScope.launch {
-            val benchDone = awaitWizardBench()
-            if (!_state.value.essentialWizard) return@launch
-            val noWinner = _state.value.benchDialog?.contains("没有配置同时通过") == true ||
-                _state.value.liveBench.startsWith("失败") ||
-                _state.value.liveBench.startsWith("Gagal:") ||
-                _state.value.liveBench.startsWith("Failed:")
-            val ok = benchDone && !noWinner
-            val note = when {
-                !ok -> applyDeviceRecommendationFallback()
-                else -> _state.value.wizardError
+        presetBenchOk.clear()
+        presetBenchSummary.clear()
+        if (CpuPin.mediaTek && aiSchedPr3()) {
+            wizardPerPreset = true
+            wizardBenchJob = viewModelScope.launch { runWizardBenchPerPreset() }
+        } else {
+            wizardPerPreset = false
+            runLiveBench()
+            wizardBenchJob = viewModelScope.launch {
+                val benchDone = awaitWizardBench()
+                if (!_state.value.essentialWizard) return@launch
+                val ok = benchDone && !wizardBenchNoWinner()
+                val note = when {
+                    !ok -> applyDeviceRecommendationFallback()
+                    else -> _state.value.wizardError
+                }
+                _state.value = _state.value.copy(
+                    wizardPhase = 3,
+                    wizardError = note,
+                    wizardBenchOk = ok,
+                    wizardPresetSummary = if (ok) _state.value.wizardPresetSummary else note,
+                )
+                wizardBenchStarted = false
             }
-            _state.value = _state.value.copy(
-                wizardPhase = 3,
-                wizardError = note,
-                wizardBenchOk = ok,
-                wizardPresetSummary = if (ok) _state.value.wizardPresetSummary else note,
-            )
         }
     }
 
+    /**
+     * fork (Task 19): benchmark PR #3 dijalankan untuk SETIAP preset secara berurutan.
+     * Tiap giliran: terapkan rekomendasi preset itu dulu (tier/vocoder/utas/pin/index bucket/
+     * flag ikut identitas cache RvcCalSettings), baru kalibrasi — profil pemenang tersimpan
+     * di shell di bawah kunci preset tersebut. Urutan: Seimbang → Latensi rendah → Kualitas tinggi.
+     * Selesai: preset Seimbang diterapkan sebagai pilihan awal (sudah terkalibrasi di gilirannya);
+     * pengguna bebas mengganti preset di halaman selesai tanpa tumpang tindih kunci.
+     * Dilewati/ditutup di tengah: stopWizardBench membatalkan job ini; preset yang belum
+     * dikalibrasi tidak punya entri di presetBenchOk sehingga applyWizardPreset jatuh ke
+     * rekomendasi perangkat penuh.
+     */
+    private suspend fun runWizardBenchPerPreset() {
+        val spec = DeviceProfile.detect(ctx)
+        val presets = listOf(
+            DeviceProfile.Preset.BALANCED,
+            DeviceProfile.Preset.LATENCY,
+            DeviceProfile.Preset.QUALITY,
+        )
+        for ((idx, preset) in presets.withIndex()) {
+            if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
+            wizardBenchPresetIndex = idx
+            wizardBenchPreset = preset
+            val rec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
+            applyRecommendation(rec)
+            _state.value = _state.value.copy(
+                wizardPreset = preset.ordinal,
+                wizardBenchProgress = idx / 3f,
+                wizardBenchStage = presetDisplayName(preset) + " · " + tr("准备测速…"),
+            )
+            runLiveBench()
+            val done = awaitWizardBench()
+            if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
+            val ok = done && !wizardBenchNoWinner()
+            presetBenchOk[preset] = ok
+            if (_state.value.liveBench.isNotEmpty()) presetBenchSummary[preset] = _state.value.liveBench
+            L.i("fork: wizard preset $preset selesai ok=$ok done=$done ringkasan=${_state.value.liveBench.take(60)}")
+        }
+        if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
+        wizardPerPreset = false
+        val balRec = DeviceProfile.recommend(spec, DeviceProfile.Preset.BALANCED, fcpeReady = FcpeStore.ready(ctx))
+        applyRecommendation(balRec)
+        val balOk = presetBenchOk[DeviceProfile.Preset.BALANCED] == true
+        val note = if (balOk) "" else tr(
+            "已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}",
+            tierDisplayName(balRec.tier), balRec.vocoder, balRec.featThreads, balRec.synThreads,
+        )
+        _state.value = _state.value.copy(
+            wizardPhase = 3,
+            wizardError = note,
+            wizardBenchOk = balOk,
+            wizardPreset = DeviceProfile.Preset.BALANCED.ordinal,
+            wizardPresetSummary = if (balOk) _state.value.wizardPresetSummary else note,
+            liveBench = presetBenchSummary[DeviceProfile.Preset.BALANCED] ?: _state.value.liveBench,
+        )
+        wizardBenchStarted = false
+    }
+
     fun openEssentialWizard() {
+        wizardBenchStarted = false
+        wizardPerPreset = false
         val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
         val phase = EssentialWizard.initialPhase(ready)
         val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))

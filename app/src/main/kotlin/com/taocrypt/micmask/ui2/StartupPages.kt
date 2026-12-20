@@ -180,7 +180,8 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Text(
-                            tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"),
+                            if (com.taocrypt.micmask.CpuPin.mediaTek) tr("下载完成后会自动测速（约 3–6 分钟），会依次测试均衡、低延迟和高质量三组设置，测完直接采用你选的那组。")
+                            else tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
