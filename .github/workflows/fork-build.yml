@@ -18,9 +18,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Cache Android SDK (platform-tools, NDK, CMake)
+        id: android-sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk
+          key: android-sdk-${{ runner.os }}-ndk28-cmake322-v1
+          restore-keys: |
+            android-sdk-${{ runner.os }}-
       - uses: android-actions/setup-android@v3
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         with:
           packages: 'platform-tools ndk;28.2.13676358 cmake;3.22.1'
+      - name: Set Android SDK env (cache-hit path skips setup-android)
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
       - name: Stable debug keystore (from secret)
         env:
           KEYSTORE_B64: ${{ secrets.MICMASK_DEBUG_KEYSTORE }}
@@ -35,7 +48,7 @@ jobs:
           fi
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK + unit tests
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --parallel --build-cache :app:assembleDebug :app:testDebugUnitTest
       - name: APK identity (best effort)
         run: |
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
@@ -44,10 +57,10 @@ jobs:
           if [ -n "$AA" ]; then
             "$AA" manifest print "$APK" 2>/dev/null | grep -oE 'package="[^"]+"|android:versionName="[^"]+"' | head -4 || true
           else
-          SA=$(find "$ANDROID_HOME" -name apksigner -type f 2>/dev/null | head -1)
-          if [ -n "$SA" ]; then "$SA" verify --print-certs "$APK" 2>/dev/null | grep -i "SHA-256" | head -1 || true; fi
             echo "apkanalyzer tidak tersedia; identitas diverifikasi di device"
           fi
+          SA=$(find "$ANDROID_HOME" -name apksigner -type f 2>/dev/null | head -1)
+          if [ -n "$SA" ]; then "$SA" verify --print-certs "$APK" 2>/dev/null | grep -i "SHA-256" | head -1 || true; fi
       - name: Publish APK as rolling release (kuota artifact account penuh)
         env:
           GH_TOKEN: ${{ github.token }}
