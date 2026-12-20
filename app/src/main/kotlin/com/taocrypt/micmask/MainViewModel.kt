@@ -343,7 +343,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .map { RepoEntry(it.optString("url"), it.optString("name"), it.optBoolean("on", true)) }.filter { it.url.isNotBlank() }
             } }
             val l = sp.getString("repoUrls", null)?.split('\n') ?: listOf(sp.getString("repoUrl", null).orEmpty())
-            return l.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { RepoEntry(it) }
+            val legacy = l.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { RepoEntry(it) }
+            // fork: belum pernah mengatur repo -> semai repo resmi + repo backup fork
+            return PresetRepos.seeded(legacy)
         }
         /**
          * 无障碍**自动**触发时的外放时长（秒）。
