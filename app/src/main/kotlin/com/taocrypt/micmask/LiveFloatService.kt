@@ -623,12 +623,12 @@ class LiveFloatService : Service() {
         sfxStop = stopWrap; sfxRow.addView(stopWrap)
         // 按分组展示：每组一个小标题 + 一行横向滚动
         st.sounds.filter { it.pack !in st.packsOff }.groupBy { it.pack }.forEach { (pack, list) ->
-            val title = when (pack) { SoundBoard.PACK_FX -> tr("预设音效"); SoundBoard.PACK_LOCAL -> tr("本地音频"); else -> pack }
+            val title = when (pack) { SoundBoard.PACK_FX -> tr("预设音效"); SoundBoard.PACK_LOCAL -> tr("本地音频"); else -> PresetSfxNames.displayName(pack, I18n.indonesian) }
             sfxRow.addView(TextView(this).apply { text = "▍$title"; setTextColor(0xFFBBBBBB.toInt()); textSize = 10.5f * ps; setPadding(0, sdp(4), 0, sdp(3)) })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             list.forEach { so ->
-                val c = chip(so.name, 0x33FFFFFF, onLong = { vm()?.playSoundSpeaker(so.id) }) { vm()?.playSound(so.id) }
-                sfxChips[so.id] = c to so.name; row.addView(c)
+                val c = chip(PresetSfxNames.displayName(so.name, I18n.indonesian), 0x33FFFFFF, onLong = { vm()?.playSoundSpeaker(so.id) }) { vm()?.playSound(so.id) }
+                sfxChips[so.id] = c to PresetSfxNames.displayName(so.name, I18n.indonesian); row.addView(c)
             }
             val hs = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
             sfxScrolls[pack] = hs

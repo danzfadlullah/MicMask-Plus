@@ -801,7 +801,7 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
             }
             if (ai) Text(tr("音色 {0}", if (st.liveVoice.isEmpty()) tr("未安装") else vm.voiceLabel(st.liveVoice)) +
                 (if (st.voicePending.isNotEmpty()) " · " + tr("正在切换到 {0}…", vm.voiceLabel(st.voicePending))
-                 else if (st.liveBench.isNotEmpty()) " · ${st.liveBench}" else ""), fontSize = 13.sp, color = fg2, maxLines = 2)
+                 else if (st.liveBench.isNotEmpty()) " · ${com.taocrypt.micmask.BenchLocalizer.localize(st.liveBench, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian)}" else ""), fontSize = 13.sp, color = fg2, maxLines = 2)
             // rt-overload：NPU 声码器校验在灰区没通过（摘要里带「NPU 校验 … 未过」）时单独提示一行
             if (ai && st.voicePending.isEmpty() && st.liveBench.contains("NPU 校验")) Text(
                 if (st.liveBench.contains("音质可能下降")) tr("该音色的 NPU 声码器校验未通过，已改用 CPU 整图声码器，音质可能下降。可以在「高级」里把声码器设为 NEON fp16 试试")
@@ -839,11 +839,11 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
                     val warn = st.liveMsg.lines().filter { it.startsWith("⚠") }
                     warn.forEach { Text(it, fontSize = 12.sp, color = fg2) }
                     FoldContent(open) {
-                        Text(st.livePerfDetail, fontSize = 12.sp, color = fg2)
-                        Text(st.liveMsg.lines().first(), fontSize = 11.sp, color = fg2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(com.taocrypt.micmask.BenchLocalizer.localize(st.livePerfDetail, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), fontSize = 12.sp, color = fg2)
+                        Text(com.taocrypt.micmask.BenchLocalizer.localize(st.liveMsg.lines().first(), com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), fontSize = 11.sp, color = fg2, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            } else if (st.liveMsg.isNotEmpty() && (mine || !st.liveOn)) Text(st.liveMsg, fontSize = 12.sp, color = fg2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else if (st.liveMsg.isNotEmpty() && (mine || !st.liveOn)) Text(com.taocrypt.micmask.BenchLocalizer.localize(st.liveMsg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), fontSize = 12.sp, color = fg2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Button(
                 onClick = { vm.startMode(mode) },
                 enabled = !otherMode && !st.liveBenching,
@@ -1840,7 +1840,7 @@ private fun ImportRow(vm: MainViewModel, st: UiState) {
         TextButton(tr("导入模型"), onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
         st.benchDialog?.let { msg ->
             top.yukonga.miuix.kmp.window.WindowDialog(show = true, title = tr("性能测试结果"), onDismissRequest = { vm.dismissBenchDialog() }) {
-                Text(msg, fontSize = 14.sp)
+                Text(com.taocrypt.micmask.BenchLocalizer.localize(msg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), fontSize = 14.sp)
                 top.yukonga.miuix.kmp.basic.TextButton(tr("知道了"), onClick = { vm.dismissBenchDialog() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
             }
