@@ -46,6 +46,7 @@ object HubertGraph {
         includePos: Boolean = true,
         featLayers: Int = 7,
         normMode: NormMode = NormMode.AXIS2,
+        featParts: Int = 3,
     ): Built {
         val o = OnnxFile(src)
         val g = Tflite.G()
@@ -61,15 +62,20 @@ object HubertGraph {
             if (i == 0) {
                 require(ci == 1 && k == 10) { "conv0 ${t.dims.toList()} bukan [512,1,10]" }
                 x = b.conv(x, co, 2, 1, null, "c0") { bb -> for (oo in 0 until co) for (j in 0 until 2) for (p in 0 until 5) bb.putFloat(w[oo * 10 + j * 5 + p]) }
-                val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
-                val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
-                x = if (normMode == NormMode.TRANSPOSE) b.normOverTime(x, gm, bt, "gn") else b.norm(x, 2, gm, bt, "gn")
+                if (featParts >= 2) {
+                    val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
+                    val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
+                    x = if (normMode == NormMode.TRANSPOSE) b.normOverTime(x, gm, bt, "gn") else b.norm(x, 2, gm, bt, "gn")
+                }
+                if (featParts >= 3) x = b.gelu(x)
             } else {
                 x = b.conv(x, co, k, 2, null, "c$i") { bb -> for (oo in 0 until co) for (kk in 0 until k) for (ii in 0 until ci) bb.putFloat(w[(oo * ci + ii) * k + kk]) }
+                x = b.gelu(x)
             }
-            x = b.gelu(x)
         }
-        if (featLayers < 7) return Built(g, listOf(x), listOf("feat$featLayers${b.shp(x).toList()}"))
+        if (featLayers < 7 || !includeProj) {
+            return Built(g, listOf(x), listOf("feat${featLayers}p${featParts}${b.shp(x).toList()}"))
+        }
         val tt = b.shp(x)[2]; val c = b.shp(x)[3]
         require(tt == FRAMES && c == 512) { "feature extractor ${b.shp(x).toList()} bukan [1,1,50,512]" }
         mark(x, "feat[1,1,50,512]")

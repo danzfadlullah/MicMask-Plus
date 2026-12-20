@@ -224,36 +224,29 @@ class MainActivity : Activity() {
     private var firstBadStage = ""
 
     private fun bisect() {
-        log("=== Bisect feature extractor (prefix) ===")
+        log("=== Bisect feature extractor (conv / GroupNorm / GELU) ===")
         val input = FloatArray(HubertGraph.N_IN) { (sin(it * 0.01) * 0.1).toFloat() }
         val src = ModelSource.target(this)
-        for (n in listOf(1, 2, 4, 7)) {
-            val built = HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false, featLayers = n)
-            runTahap("feat$n", built, input)
-        }
-        runTahap(
-            "feat7_transpose",
-            HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false, featLayers = 7, normMode = HubertGraph.NormMode.TRANSPOSE),
+        fun feat(tag: String, layers: Int = 1, parts: Int = 3, variant: HubertGraph.Variant = HubertGraph.Variant.EXACT,
+                 norm: HubertGraph.NormMode = HubertGraph.NormMode.AXIS2, proj: Boolean = false, pos: Boolean = false) = runTahap(
+            tag,
+            HubertGraph.build(src, variant, stageOutputs = false, featLayers = layers, featParts = parts, normMode = norm, includeProj = proj, includePos = pos),
             input,
         )
+        // lapisan pertama, dipecah
+        feat("feat1_conv", parts = 1)
+        feat("feat1_conv_gn", parts = 2)
+        feat("feat1_conv_gn_gelu", parts = 3)
+        // varian untuk menghindari skalar rank-0 / bentuk norm 4D
+        feat("feat1_r1", parts = 3, variant = HubertGraph.Variant.EXACT_R1)
+        feat("feat1_rsqrt", parts = 3, variant = HubertGraph.Variant.NORM_RSQRT)
+        feat("feat1_transpose", parts = 3, norm = HubertGraph.NormMode.TRANSPOSE)
+        // feature extractor utuh (tanpa proj/pos)
+        feat("feat4_only", layers = 4)
+        feat("feat7_only", layers = 7)
         log("=== Tahap lanjutan ===")
-        data class Stage(val label: String, val layers: Int, val proj: Boolean, val pos: Boolean)
-        val stages = listOf(
-            Stage("proj", 0, true, false),
-            Stage("pos", 0, true, true),
-            Stage("layer0", 1, true, true),
-            Stage("layer3", 4, true, true),
-            Stage("layer7", 8, true, true),
-            Stage("layer11", 12, true, true),
-        )
-        for (st in stages) {
-            runTahap(
-                st.label,
-                HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false,
-                    maxLayers = st.layers, includeProj = st.proj, includePos = st.pos),
-                input,
-            )
-        }
+        feat("proj", layers = 7, proj = true)
+        feat("pos", layers = 7, proj = true, pos = true)
         log(if (firstBadStage.isNotEmpty()) "Tahap pertama yang menyimpang: $firstBadStage" else "Semua tahap lolos (NaN tidak tereproduksi)")
     }
 
