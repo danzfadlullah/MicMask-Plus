@@ -2406,5 +2406,6 @@
  "跳过测试": "Lewati tes",
  "选择路径": "Pilih jalur",
  "下载完成后会自动测试 ORT、NEON 和 NPU 三条声码器路径（约 1 分钟），测完会标出推荐路径，你再自己选。": "Setelah unduhan selesai, jalur vokoder ORT, NEON, dan NPU dites otomatis (sekitar 1 menit). Jalur rekomendasi ditandai; sisanya kamu pilih sendiri.",
- "必需模型已就绪。选一条声码器路径就能开始变声。": "Model penting sudah siap. Pilih satu jalur vokoder untuk mulai ubah suara."
+ "必需模型已就绪。选一条声码器路径就能开始变声。": "Model penting sudah siap. Pilih satu jalur vokoder untuk mulai ubah suara.",
+ "Ketuk salah satu jalur di atas dulu, baru tekan Selesai. Rekomendasi hanya saran.": "Ketuk salah satu jalur di atas dulu, baru tekan Selesai. Rekomendasi cuma saran."
 }

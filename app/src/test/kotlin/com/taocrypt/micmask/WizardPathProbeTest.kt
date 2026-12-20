@@ -29,6 +29,16 @@ class WizardPathProbeTest {
     }
 
     @Test
+    fun finishRequiresRealChoiceUnlessNoPathMeasured() {
+        val measured = { c: Int -> mapOf(1 to 344, 2 to 369, 3 to 232)[c] ?: -1 }
+        check(!WizardPathProbe.canFinish(0, measured)) { "belum memilih, jalur terukur -> belum boleh selesai" }
+        check(WizardPathProbe.canFinish(1, measured)) { "sudah memilih ORT" }
+        check(WizardPathProbe.canFinish(3, measured)) { "sudah memilih NPU" }
+        val none = { _: Int -> -1 }
+        check(WizardPathProbe.canFinish(0, none)) { "tes dilewati / semua gagal -> boleh selesai" }
+    }
+
+    @Test
     fun recommendFastestWithFivePercentRule() {
         fun r(code: Int, syn: Int, avail: Boolean = true) =
             code to WizardPathProbe.Result(code, avail, if (avail) syn else -1, 170, WizardPathProbe.expectedKind(code))

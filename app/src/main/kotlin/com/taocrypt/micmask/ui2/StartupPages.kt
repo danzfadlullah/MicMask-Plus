@@ -271,6 +271,14 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             textAlign = TextAlign.Center,
                             color = MiuixTheme.colorScheme.primary,
                         )
+                        val anyPath = st.wizardPathMsOrt >= 0 || st.wizardPathMsNeon >= 0 || st.wizardPathMsNpu >= 0
+                        if (anyPath && st.wizardPathChoice == 0) Text(
+                            tr("Ketuk salah satu jalur di atas dulu, baru tekan Selesai. Rekomendasi hanya saran."),
+                            Modifier.padding(top = 8.dp),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
                         if (st.wizardPathNote.isNotEmpty()) Text(
                             st.wizardPathNote,
                             Modifier.padding(top = 8.dp),
@@ -282,6 +290,9 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         TextButton(
                             tr("完成"),
                             onClick = { vm.finishEssentialWizard() },
+                            enabled = com.taocrypt.micmask.WizardPathProbe.canFinish(st.wizardPathChoice) { code ->
+                                when (code) { 1 -> st.wizardPathMsOrt; 2 -> st.wizardPathMsNeon; else -> st.wizardPathMsNpu }
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )

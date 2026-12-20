@@ -3241,6 +3241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (code !in 1..3 || pathMs(code) < 0) return
         setAiVocoder(code)
         commitAiTune()
+        L.i("fork: wizard memilih jalur ${pathName(code)} (ai_vocoder=${prefs.getString("ai_vocoder", "auto")})")
         _state.value = _state.value.copy(
             wizardPathChoice = code,
             wizardPathNote = tr("已选择路径：{0}", pathName(code)),
@@ -3347,7 +3348,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wizardBenchProgress = 1f,
             wizardBenchStage = tr("测速完成"),
             wizardRecommendedPath = rec,
-            wizardPathChoice = rec,
+            // Tidak ada pra-pemilihan: chip hanya terisi setelah pengguna benar-benar mengetuk
+            // (applyWizardPath). Sebelumnya diisi rec sehingga chip tampak terpilih padahal
+            // preferensi ai_vocoder belum ditulis (laporan pengguna 20 Des).
+            wizardPathChoice = 0,
         )
         wizardBenchStarted = false
     }

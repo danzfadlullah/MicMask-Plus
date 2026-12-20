@@ -103,4 +103,11 @@ object WizardPathProbe {
         if (best.code != 1 && ort != null && best.synMs * 100 >= ort.synMs * 95) return 1
         return best.code
     }
+
+    /**
+     * fork: boleh menekan "Selesai"? Sudah benar-benar memilih jalur, atau memang tidak ada
+     * jalur terukur sama sekali (tes dilewati / semua gagal) — supaya pengguna tidak lolos
+     * tanpa memilih saat rekomendasi hanya label.
+     */
+    fun canFinish(choice: Int, ms: (Int) -> Int): Boolean = choice in 1..3 || (1..3).all { ms(it) < 0 }
 }

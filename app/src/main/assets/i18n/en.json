@@ -2406,5 +2406,6 @@
   "跳过测试": "Skip test",
   "选择路径": "Choose a path",
   "下载完成后会自动测试 ORT、NEON 和 NPU 三条声码器路径（约 1 分钟），测完会标出推荐路径，你再自己选。": "After downloading, the ORT, NEON and NPU vocoder paths are tested automatically (about 1 minute). The recommended path is marked; you choose the rest yourself.",
-  "必需模型已就绪。选一条声码器路径就能开始变声。": "Essential models are ready. Pick a vocoder path to start voice changing."
+  "必需模型已就绪。选一条声码器路径就能开始变声。": "Essential models are ready. Pick a vocoder path to start voice changing.",
+  "Ketuk salah satu jalur di atas dulu, baru tekan Selesai. Rekomendasi hanya saran.": "Tap one of the paths above first, then press Done. The recommendation is only a suggestion."
 }
