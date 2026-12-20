@@ -9,7 +9,7 @@ under the same GPL-3.0 (see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md)).
 > lag behind in this fork — for the latest official version, using upstream directly is always the
 > safe choice.
 
-Indonesian version: [README.id.md](README.id.md) · Upstream English README: [README.en.md](README.en.md)
+Indonesian version: [README.id.md](README.id.md) · Upstream English README: [README.en.md](README.en.md) · 上游中文 README：[README.zh.md](README.zh.md)
 
 ## What changed from upstream
 

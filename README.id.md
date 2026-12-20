@@ -1,6 +1,6 @@
 # MicMask Plus
 
-[English](README.md) | Bahasa Indonesia
+[English](README.md) | Bahasa Indonesia | [中文（上游）](README.zh.md)
 
 Fork pribadi dari [MicMask](https://github.com/Taocrypt/MicMask) (voice changer Android real-time
 berbasis RVC), dirombak untuk pemakaian pribadi di perangkat MediaTek Dimensity 7300 dengan
