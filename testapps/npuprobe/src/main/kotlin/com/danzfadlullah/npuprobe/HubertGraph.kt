@@ -20,6 +20,7 @@ object HubertGraph {
         AXIS2("norm axis=2 (seperti aplikasi)"),
         TRANSPOSE("norm transpose [C,T] axis=1"),
         DEPTHWISE("mean lewat depthwise conv"),
+        BMM("mean lewat BATCH_MATMUL"),
     }
 
     enum class Variant(val label: String) {
@@ -69,6 +70,7 @@ object HubertGraph {
                     x = when (normMode) {
                         NormMode.TRANSPOSE -> b.normOverTime(x, gm, bt, "gn")
                         NormMode.DEPTHWISE -> b.normDepthwise(x, gm, bt, "gn")
+                        NormMode.BMM -> b.normBmm(x, gm, bt, "gn")
                         else -> b.norm(x, 2, gm, bt, "gn")
                     }
                 }
@@ -235,6 +237,24 @@ object HubertGraph {
             val m = dwMean(x, len, "${p}_m")
             val d = sub(x, m)
             val v = dwMean(mul(d, d), len, "${p}_v")
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
+        }
+
+        /** Mean sepanjang waktu lewat BATCH_MATMUL vektor satu [1,1,T] × [1,T,C] → [1,1,C], lalu × 1/T. */
+        private fun bmmMean(x4: Int, len: Int, p: String): Int {
+            val c = shp(x4)[3]
+            val ones = g.fl("${p}_ones", FloatArray(len) { 1f }, intArrayOf(1, len))
+            val m = bmm(reshape(ones, intArrayOf(1, 1, len)), reshape(x4, intArrayOf(1, len, c)), false)
+            return mul(reshape(m, intArrayOf(1, 1, 1, c)), scalar("${p}_inv", 1f / len))
+        }
+
+        /** GroupNorm versi matmul: mean/var via BMM (akumulasi lebih presisi daripada depthwise kernel panjang). */
+        fun normBmm(x: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
+            val len = shp(x)[2]
+            val m = bmmMean(x, len, "${p}_m")
+            val d = sub(x, m)
+            val v = bmmMean(mul(d, d), len, "${p}_v")
             val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
             return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
         }
