@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Model hubert_dyn8.onnx diunduh dari backup models-v1 (HTTPS) bila tidak dipilih manual -->
+    <application android:label="MicMask NPU Probe" android:extractNativeLibs="true"
+        android:theme="@android:style/Theme.DeviceDefault">
+        <!-- LiteRT + MediaTek NeuroPilot: pustaka vendor sistem (semua required=false, sama dengan
+             testapps/perftest dan AAR litert-npu-runtime-mediatek 2.4.2) -->
+        <uses-native-library android:name="libneuron_sys_util.mtk.so" android:required="false" />
+        <uses-native-library android:name="libneuronusdk_adapter.mtk.so" android:required="false" />
+        <uses-native-library android:name="libneuronusdk_adapter.9.mtk.so" android:required="false" />
+        <uses-native-library android:name="libneuron_adapter_mgvi.so" android:required="false" />
+        <uses-native-library android:name="libapuwareutils_v2.mtk.so" android:required="false" />
+        <uses-native-library android:name="libapuwareutils.mtk.so" android:required="false" />
+        <uses-native-library android:name="libapuwareapusys_v2.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop_mtk_nn.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop_mtk_cv.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_runtime_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_engine_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_pattern_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop25_mtk_nn.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop25_mtk_cv.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_runtime_25_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_engine_25_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_pattern_25_pub.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_config.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpup30_mtk_nn.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpup30_mtk_cv.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_runtime_30.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_engine_30.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpu_pattern_30.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop30_mtk_nn.mtk.so" android:required="false" />
+        <uses-native-library android:name="libmvpuop30_mtk_cv.mtk.so" android:required="false" />
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+    <queries><intent><action android:name="android.intent.action.SEND" /></intent></queries>
+</manifest>

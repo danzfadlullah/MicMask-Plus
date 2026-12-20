@@ -27,3 +27,6 @@ include(":perftest")
 project(":perftest").projectDir = file("testapps/perftest")
 include(":audiodiag")
 project(":audiodiag").projectDir = file("testapps/audiodiag")
+// probe HuBERT NPU (Task 22): aplikasi uji terpisah untuk mencari penyebab NaN di NPU MediaTek
+include(":npuprobe")
+project(":npuprobe").projectDir = file("testapps/npuprobe")
