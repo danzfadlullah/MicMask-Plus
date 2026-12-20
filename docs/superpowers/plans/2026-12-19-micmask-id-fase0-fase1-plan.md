@@ -447,3 +447,8 @@ Steps:
 1. RED: EssentialWizardTest (shouldShow cases) gagal compile di CI.
 2. Implementasi orkestrasi + UI + key; CI hijau (build + semua unit test, termasuk konsistensi i18n).
 3. Verifikasi device digabung Task 11: fresh install → wizard muncul setelah consent → unduh → benchmark → ringkasan → Selesai; jalankan ulang app, wizard tidak muncul lagi.
+- Tambahan (20 Des): tombol di Pengaturan → Tappearancea di bawah pilihan bahasa
+  ("Jalankan panduan awal lagi") untuk membuka wizard yang sama kapan pun
+  (`openEssentialWizard()` me-reset fase ke intro; unduh bersifat idempotent — hanya
+  yang kurang yang diambil; benchmark selalu dijalankan ulang dan diterapkan).
+  Verifikasi Task 11 menyertakan membuka wizard dari Pengaturan.
