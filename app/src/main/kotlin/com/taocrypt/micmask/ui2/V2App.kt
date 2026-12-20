@@ -514,6 +514,7 @@ fun V2App(vm: MainViewModel) {
                             LinearProgressIndicator(progress = st.dlProgress, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
                         }
                         2 -> {
+                            if (st.wizardModelsReady) Text(tr("模型已就绪，可直接测速"), Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = Summary)
                             Text(tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"), fontSize = 14.sp)
                             Text(bz.localize(st.liveMsg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
                             top.yukonga.miuix.kmp.basic.TextButton(tr("跳过测速（用自动档）"), onClick = { vm.skipWizardBench() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))

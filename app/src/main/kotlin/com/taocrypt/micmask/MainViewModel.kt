@@ -176,6 +176,8 @@ data class UiState(
     val wizardPhase: Int = 0,
     /** fork 向导错误提示（空 = 无） */
     val wizardError: String = "",
+    /** fork 向导：打开时模型就已就绪（直接进测速阶段） */
+    val wizardModelsReady: Boolean = false,
     /** fork cover lagu：已导入歌曲（空 = 未导入） */
     val coverName: String = "",
     val coverDurationSec: Float = 0f,
@@ -543,8 +545,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repos = loadRepos(ctx), repoUrl = loadRepos(ctx).firstOrNull { it.on }?.url ?: DEFAULT_REPO)
         refreshModels()
         runCatching {
-            if (EssentialWizard.shouldShow(ModelStore.status(ctx).ready, prefs.getBoolean("essential_wizard_done", false))) {
-                _state.value = _state.value.copy(essentialWizard = true)
+            val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
+            if (EssentialWizard.shouldShow(ready, prefs.getBoolean("essential_wizard_done", false))) {
+                val phase = EssentialWizard.initialPhase(ready)
+                _state.value = _state.value.copy(essentialWizard = true, wizardPhase = phase, wizardModelsReady = ready)
+                if (phase == 2) beginWizardBench()
             }
         }
         migrateRoutingOnce()
@@ -3176,13 +3181,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshModels()
             if (!_state.value.essentialWizard) return@launch
-            _state.value = _state.value.copy(wizardPhase = 2)
-            runLiveBench()
-            val benchDone = awaitWizardBench()
-            if (_state.value.essentialWizard) _state.value = _state.value.copy(
-                wizardPhase = 3,
-                wizardError = if (benchDone) _state.value.wizardError else tr("测速没跑完，已用自动档"),
-            )
+            _state.value = _state.value.copy(wizardPhase = 2, wizardModelsReady = false)
+            beginWizardBench()
         }
     }
 
@@ -3214,8 +3214,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         toast(tr("必需模型已就绪，开始变声吧"))
     }
 
+    /** fork: 向导测速阶段入口 —— 跑现有测速（runLiveBench 内部按调度选 calibrateVoice），完成切到总结 */
+    private fun beginWizardBench() {
+        runLiveBench()
+        viewModelScope.launch {
+            val benchDone = awaitWizardBench()
+            if (!_state.value.essentialWizard) return@launch
+            _state.value = _state.value.copy(
+                wizardPhase = 3,
+                wizardError = if (benchDone) _state.value.wizardError else tr("测速没跑完，已用自动档"),
+            )
+        }
+    }
+
     fun openEssentialWizard() {
-        _state.value = _state.value.copy(essentialWizard = true, wizardPhase = 0, wizardError = "")
+        val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
+        val phase = EssentialWizard.initialPhase(ready)
+        _state.value = _state.value.copy(essentialWizard = true, wizardPhase = phase, wizardError = "", wizardModelsReady = ready)
+        if (phase == 2) beginWizardBench()
     }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */
     val magiskAlphaRisk = androidx.compose.runtime.mutableStateOf(false)

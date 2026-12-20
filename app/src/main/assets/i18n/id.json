@@ -2386,5 +2386,6 @@
  "sha256 不符：{0}": "SHA-256 tidak cocok: {0}",
  "解码超时": "Dekode kehabisan waktu",
  "编码超时": "Enkode kehabisan waktu",
- "歌曲太长（最长 10 分钟）": "Lagu terlalu panjang (maksimal 10 menit)"
+ "歌曲太长（最长 10 分钟）": "Lagu terlalu panjang (maksimal 10 menit)",
+ "模型已就绪，可直接测速": "Model sudah terunduh, aman ya — langsung tes kecepatan"
 }
