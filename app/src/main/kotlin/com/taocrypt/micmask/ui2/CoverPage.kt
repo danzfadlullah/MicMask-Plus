@@ -20,13 +20,19 @@ import com.taocrypt.micmask.MainViewModel
 import com.taocrypt.micmask.UiState
 import com.taocrypt.micmask.tr
 import com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer
+import androidx.compose.foundation.layout.PaddingValues
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+private val CoverPagePad = PaddingValues(horizontal = 12.dp)
+
+private val CoverSummary @Composable get() = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
 /** fork: 歌曲翻唱页 —— 导入歌曲 → 自动分离人声 → 换声 → 与伴奏混音 → 导出 WAV/MP3 */
 @Composable
@@ -38,14 +44,14 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
     val sepModelThere = remember(st.coverStage) { CoverModel.file(ctx).exists() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ChromeTopSpacer()
-        Card(Modifier.fillMaxWidth().padding(PagePad)) {
+        Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
             Column(Modifier.padding(14.dp)) {
                 Text(tr("选择一首歌（mp3/wav）"), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (st.coverName.isNotEmpty()) {
-                    Text("♪ ${st.coverName} · ${"%.0f".format(st.coverDurationSec)}s", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Summary)
+                    Text("♪ ${st.coverName} · ${"%.0f".format(st.coverDurationSec)}s", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                 }
                 if (!sepModelThere) {
-                    Text(tr("还没下载分离模型，开始时会自动下好"), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Summary)
+                    Text(tr("还没下载分离模型，开始时会自动下好"), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                 }
                 TextButton(tr("选择歌曲"), onClick = { picker.launch(arrayOf("audio/*")) },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -53,18 +59,18 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
             }
         }
         if (st.coverWarnLow && st.coverEstSec > 0f) {
-            Card(Modifier.fillMaxWidth().padding(PagePad)) {
+            Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
                 Text(
                     tr("预计需要约 {0} 分钟，设备性能可能吃力", ceil(st.coverEstSec / 60.0).toInt().toString()),
                     Modifier.padding(14.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.error
                 )
             }
         }
-        Card(Modifier.fillMaxWidth().padding(PagePad)) {
+        Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
             Column(Modifier.padding(14.dp)) {
                 Row {
                     Text(tr("人声音量"), Modifier.weight(1f), fontSize = 14.sp)
-                    Text("%+.0f dB".format(st.coverVocGainDb), fontSize = 14.sp, color = Summary)
+                    Text("%+.0f dB".format(st.coverVocGainDb), fontSize = 14.sp, color = CoverSummary)
                 }
                 Slider(
                     value = st.coverVocGainDb,
@@ -73,7 +79,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
                 )
                 Row(Modifier.padding(top = 10.dp)) {
                     Text(tr("伴奏音量"), Modifier.weight(1f), fontSize = 14.sp)
-                    Text("%+.0f dB".format(st.coverInstGainDb), fontSize = 14.sp, color = Summary)
+                    Text("%+.0f dB".format(st.coverInstGainDb), fontSize = 14.sp, color = CoverSummary)
                 }
                 Slider(
                     value = st.coverInstGainDb,
@@ -83,23 +89,23 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
             }
         }
         if (st.coverStage > 0 || st.coverDone) {
-            Card(Modifier.fillMaxWidth().padding(PagePad)) {
+            Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
                 Column(Modifier.padding(14.dp)) {
                     Text(tr("分离人声"), fontSize = 14.sp)
                     LinearProgressIndicator(progress = st.coverSepProgress, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     if (st.coverEstSec > 0f) {
-                        Text(tr("预计总耗时约 {0} 秒", st.coverEstSec.toInt().toString()), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Summary)
+                        Text(tr("预计总耗时约 {0} 秒", st.coverEstSec.toInt().toString()), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                     }
                     Text(tr("转换人声"), Modifier.padding(top = 12.dp), fontSize = 14.sp)
                     LinearProgressIndicator(progress = st.progress, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                    Text(tr("混合伴奏") + if (st.coverDone) " ✓" else "…", Modifier.padding(top = 12.dp), fontSize = 14.sp, color = Summary)
+                    Text(tr("混合伴奏") + if (st.coverDone) " ✓" else "…", Modifier.padding(top = 12.dp), fontSize = 14.sp, color = CoverSummary)
                 }
             }
         }
         if (st.coverError.isNotEmpty()) {
-            Text(st.coverError, Modifier.padding(PagePad), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+            Text(st.coverError, Modifier.padding(CoverPagePad), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
         }
-        Card(Modifier.fillMaxWidth().padding(PagePad)) {
+        Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
             Column(Modifier.padding(14.dp)) {
                 if (st.coverStage == 0 && !st.coverDone) {
                     top.yukonga.miuix.kmp.basic.TextButton(
