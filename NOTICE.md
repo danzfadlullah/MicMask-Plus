@@ -325,3 +325,9 @@ VB-CABLE A+B、C+D 不可分发，MicMask 不附带。VB-CABLE 不是 GPL 软件
 ## RVC 性能测试人声
 
 `core/src/main/resources/micmask/bench-speech.wav` 取自 John F. Kennedy 于 1961 年 1 月 20 日发表的就职演说录音，由 John F. Kennedy Presidential Library and Museum 收藏。音频来源页将录音标为美国联邦政府公共领域作品。节选原录音的 94.300 至 100.300 秒，重采样为 48 kHz 单声道 PCM16，首尾各淡化 5 ms 供循环回放。[录音来源与权利说明](https://commons.wikimedia.org/wiki/File:JFK_inaugural_address.ogg)
+
+## Fork 新增组件（MicMask Plus）
+
+本 fork（更名 MicMask Plus，见上「名称与图标」一节）在上游基础上增加了：完整印尼语界面、强制 Shizuku 模式、预置模型仓库、首次运行向导（含自动测速）、实验功能警告弹窗、纯文本日志导出、歌曲翻唱（人声分离+转换+混音）。既有组件的许可不变。
+
+歌曲翻唱的人声分离模型为 UVR MDX-Net 的 `Kim_Vocal_2.onnx`，由 app 在用户设备上直接从社区镜像下载（Hugging Face `aaatmy/uvr-mdx-net-onnx`，与 UVR 官方发布资产逐字节相同），并校验 sha256 后使用；本仓库不分发该 weights。UVR 核心开发者 Anjok07、aufr33（UVR GUI 代码 MIT，并请第三方使用者遵循 MIT 许可并致谢）；Kim_Vocal_2 由 KimberleyJensen 训练，其声明可自由使用（含商业用途）；MDX-Net 架构与训练代码来自 kuielab（Woosung Choi、Minseok Kim 等，MIT，https://github.com/kuielab/mdx-net）。镜面文件的参数与校验和见 https://huggingface.co/aaatmy/uvr-mdx-net-onnx 。
