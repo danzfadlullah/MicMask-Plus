@@ -175,12 +175,13 @@ class MainActivity : Activity() {
     private fun runAll() {
         bg {
             info()
-            opTests()
             bisect()
+            opTests()
             full(HubertGraph.Variant.EXACT)
             full(HubertGraph.Variant.EXACT_R1)
             full(HubertGraph.Variant.GELU_TANH)
             full(HubertGraph.Variant.NORM_RSQRT)
+            clearAllCaches()
             log("=== Semua uji selesai ===")
         }
     }
@@ -220,53 +221,63 @@ class MainActivity : Activity() {
         }
     }
 
+    private var firstBadStage = ""
+
     private fun bisect() {
-        log("=== Bisect tahap HuBERT (per graf kecil) ===")
+        log("=== Bisect feature extractor (prefix) ===")
+        val input = FloatArray(HubertGraph.N_IN) { (sin(it * 0.01) * 0.1).toFloat() }
+        val src = ModelSource.target(this)
+        for (n in listOf(1, 2, 4, 7)) {
+            val built = HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false, featLayers = n)
+            runTahap("feat$n", built, input)
+        }
+        runTahap(
+            "feat7_transpose",
+            HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false, featLayers = 7, normMode = HubertGraph.NormMode.TRANSPOSE),
+            input,
+        )
+        log("=== Tahap lanjutan ===")
         data class Stage(val label: String, val layers: Int, val proj: Boolean, val pos: Boolean)
         val stages = listOf(
-            Stage("feat[1,1,50,512]", 0, false, false),
-            Stage("proj[50,768]", 0, true, false),
-            Stage("pos[50,768]", 0, true, true),
+            Stage("proj", 0, true, false),
+            Stage("pos", 0, true, true),
             Stage("layer0", 1, true, true),
-            Stage("layer1", 2, true, true),
             Stage("layer3", 4, true, true),
             Stage("layer7", 8, true, true),
             Stage("layer11", 12, true, true),
         )
-        val input = FloatArray(HubertGraph.N_IN) { (sin(it * 0.01) * 0.1).toFloat() }
-        var firstBad = ""
         for (st in stages) {
-            val built = HubertGraph.build(
-                ModelSource.target(this), HubertGraph.Variant.EXACT, stageOutputs = false,
-                maxLayers = st.layers, includeProj = st.proj, includePos = st.pos,
+            runTahap(
+                st.label,
+                HubertGraph.build(src, HubertGraph.Variant.EXACT, stageOutputs = false,
+                    maxLayers = st.layers, includeProj = st.proj, includePos = st.pos),
+                input,
             )
-            val f = tmpTflite("stage_${st.label.substringBefore('[')}")
-            log("--- ${st.label}: ${built.g.ops.size} operator")
-            Tflite.write(built.g, built.outputs, f, "stage")
-            val npu = runner.run(f, listOf(input), npu = true, tag = "stage_${st.label}")
-            if (!npu.ok) log("  NPU gagal: ${npu.err}")
-            val a = npu.arrays.firstOrNull()
-            if (a != null) {
-                log("  NPU: n=${a.size} NaN=${ProbeMath.nanCount(a)} inf=${ProbeMath.infCount(a)} " +
-                    "maxAbs=${"%.1f".format(ProbeMath.finiteMaxAbs(a))} >60000=${ProbeMath.nearFp16Limit(a)} (${"%.0f".format(npu.ms)}ms)")
-            }
-            val cpu = runner.run(f, listOf(input), npu = false, tag = "stage_${st.label}")
-            val c = if (cpu.ok) cpu.arrays.firstOrNull() else null
-            if (c != null) {
-                log("  CPU: maxAbs=${"%.1f".format(ProbeMath.finiteMaxAbs(c))} · vs NPU cos=${"%.4f".format(ProbeMath.cosine(a ?: FloatArray(0), c))}")
-            } else {
-                log("  CPU gagal (${cpu.err?.take(90) ?: "?"}), perbandingan dilewati")
-            }
-            if (firstBad.isEmpty() && a != null) {
-                val bad = ProbeMath.nanCount(a) > 0 || ProbeMath.infCount(a) > 0 ||
-                    (c != null && ProbeMath.cosine(a, c) < 0.9)
-                if (bad) firstBad = st.label
-            }
-            f.delete()
-            // cache kompilasi NPU/CPU per tahap bisa ratusan MB: hapus supaya penyimpanan tidak penuh
-            clearCache("stage_${st.label}")
         }
-        log(if (firstBad.isNotEmpty()) "Tahap pertama yang menyimpang: $firstBad" else "Semua tahap lolos (NaN tidak tereproduksi)")
+        log(if (firstBadStage.isNotEmpty()) "Tahap pertama yang menyimpang: $firstBadStage" else "Semua tahap lolos (NaN tidak tereproduksi)")
+    }
+
+    /** Jalankan satu graf tahap: NPU dulu, lalu CPU (bila bisa) sebagai pembanding. */
+    private fun runTahap(label: String, built: HubertGraph.Built, input: FloatArray) {
+        val f = tmpTflite("stage_$label")
+        log("--- $label: ${built.g.ops.size} operator (${built.g.ts.size} tensor)")
+        Tflite.write(built.g, built.outputs, f, "stage")
+        val npu = runner.run(f, listOf(input), npu = true, tag = "stage_$label")
+        val a = npu.arrays.firstOrNull()
+        if (!npu.ok) log("  NPU gagal: ${npu.err?.take(140)}")
+        if (a != null) log("  NPU: n=${a.size} NaN=${ProbeMath.nanCount(a)} inf=${ProbeMath.infCount(a)} " +
+            "maxAbs=${"%.1f".format(ProbeMath.finiteMaxAbs(a))} >60000=${ProbeMath.nearFp16Limit(a)} (${"%.0f".format(npu.ms)}ms)")
+        val cpu = runner.run(f, listOf(input), npu = false, tag = "stage_$label")
+        val c = if (cpu.ok) cpu.arrays.firstOrNull() else null
+        if (c != null) log("  CPU: NaN=${ProbeMath.nanCount(c)} inf=${ProbeMath.infCount(c)} " +
+            "maxAbs=${"%.1f".format(ProbeMath.finiteMaxAbs(c))} · cos(NPU,CPU)=${"%.4f".format(ProbeMath.cosine(a ?: FloatArray(0), c))}")
+        else log("  CPU gagal (${cpu.err?.take(90) ?: "?"})")
+        if (firstBadStage.isEmpty() && a != null) {
+            val bad = ProbeMath.nanCount(a) > 0 || ProbeMath.infCount(a) > 0 ||
+                (c != null && ProbeMath.cosine(a, c) < 0.9)
+            if (bad) firstBadStage = label
+        }
+        f.delete()
     }
 
     private fun full(variant: HubertGraph.Variant) {
@@ -291,12 +302,13 @@ class MainActivity : Activity() {
             if (c != null) log(ProbeMath.describe("NPU vs CPU", a, c))
         }
         f.delete()
-        clearCache("full_${variant.name}")
     }
 
-    /** Hapus cache kompilasi LiteRT untuk satu tag (npu_/cpu_) agar tidak menumpuk. */
-    private fun clearCache(tag: String) {
-        runCatching { java.io.File(cacheDir, "npu_$tag").deleteRecursively() }
-        runCatching { java.io.File(cacheDir, "cpu_$tag").deleteRecursively() }
+    /** Bersihkan semua cache kompilasi LiteRT setelah satu sesi uji (bisa ratusan MB per graf). */
+    private fun clearAllCaches() {
+        runCatching {
+            cacheDir.listFiles()?.filter { it.isDirectory && (it.name.startsWith("npu_") || it.name.startsWith("cpu_")) }
+                ?.forEach { it.deleteRecursively() }
+        }
     }
 }

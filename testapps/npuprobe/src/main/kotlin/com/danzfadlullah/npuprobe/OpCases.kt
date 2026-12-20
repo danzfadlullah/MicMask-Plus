@@ -141,6 +141,28 @@ object OpCases {
             }) { ins -> ins[0].copyOf() }
         }
 
+        // 8. GroupNorm 4D ala HuBERT: norm per kanal atas sumbu waktu, input [1,1,16,64]
+        run {
+            val shape = intArrayOf(1, 1, 16, 64); val x = wave(16 * 64, 53)
+            val gamma = FloatArray(64) { 1f + 0.01f * (it % 5) }
+            val beta = FloatArray(64) { 0.002f * it }
+            cases += Case("groupnorm4d", listOf(x), listOf(shape), { b -> b.norm(b.g.input("x", shape), 2, gamma, beta, "gn") }) { ins ->
+                val src = ins[0]
+                val out = FloatArray(src.size)
+                for (ch in 0 until 64) {
+                    var m = 0.0
+                    for (t in 0 until 16) m += src[t * 64 + ch]
+                    m /= 16
+                    var v = 0.0
+                    for (t in 0 until 16) { val d = src[t * 64 + ch] - m; v += d * d }
+                    v /= 16
+                    val den = sqrt(v + 1e-5)
+                    for (t in 0 until 16) out[t * 64 + ch] = ((src[t * 64 + ch] - m) / den * gamma[ch] + beta[ch]).toFloat()
+                }
+                out
+            }
+        }
+
         return cases
     }
 }

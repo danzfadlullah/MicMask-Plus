@@ -15,6 +15,12 @@ object HubertGraph {
     const val DIM = 768
     const val CHECK_COS = 0.95
 
+    /** Cara menormalkan feature extractor: seperti aplikasi (MEAN axis=2 pada 4D) atau transpose ke [C,T] lalu norm axis=1. */
+    enum class NormMode(val label: String) {
+        AXIS2("norm axis=2 (seperti aplikasi)"),
+        TRANSPOSE("norm transpose [C,T] axis=1"),
+    }
+
     enum class Variant(val label: String) {
         EXACT("exact: GELU erf, skalar rank-0"),
         EXACT_R1("exact + skalar rank-1"),
@@ -38,15 +44,17 @@ object HubertGraph {
         maxLayers: Int = -1,
         includeProj: Boolean = true,
         includePos: Boolean = true,
+        featLayers: Int = 7,
+        normMode: NormMode = NormMode.AXIS2,
     ): Built {
         val o = OnnxFile(src)
         val g = Tflite.G()
-        val b = B(g, variant)
+        val b = B(g, variant, normMode)
         val outs = ArrayList<Int>(); val labels = ArrayList<String>()
         fun mark(x: Int, label: String) { if (stageOutputs) { outs += x; labels += label } }
 
         var x = g.input("source", intArrayOf(1, 1, N_IN / 5, 5))
-        for (i in 0 until 7) {
+        for (i in 0 until featLayers.coerceIn(1, 7)) {
             val wn = "hubert.feature_extractor.conv_layers.$i.0.weight"
             val t = o.init(wn); val co = t.dims[0]; val ci = t.dims[1]; val k = t.dims[2]
             val w = o.f32(wn)
@@ -55,12 +63,13 @@ object HubertGraph {
                 x = b.conv(x, co, 2, 1, null, "c0") { bb -> for (oo in 0 until co) for (j in 0 until 2) for (p in 0 until 5) bb.putFloat(w[oo * 10 + j * 5 + p]) }
                 val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
                 val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
-                x = b.norm(x, 2, gm, bt, "gn")
+                x = if (normMode == NormMode.TRANSPOSE) b.normOverTime(x, gm, bt, "gn") else b.norm(x, 2, gm, bt, "gn")
             } else {
                 x = b.conv(x, co, k, 2, null, "c$i") { bb -> for (oo in 0 until co) for (kk in 0 until k) for (ii in 0 until ci) bb.putFloat(w[(oo * ci + ii) * k + kk]) }
             }
             x = b.gelu(x)
         }
+        if (featLayers < 7) return Built(g, listOf(x), listOf("feat$featLayers${b.shp(x).toList()}"))
         val tt = b.shp(x)[2]; val c = b.shp(x)[3]
         require(tt == FRAMES && c == 512) { "feature extractor ${b.shp(x).toList()} bukan [1,1,50,512]" }
         mark(x, "feat[1,1,50,512]")
@@ -117,7 +126,7 @@ object HubertGraph {
         return Built(g, all, allLabels)
     }
 
-    class B(val g: Tflite.G, private val v: Variant = Variant.EXACT) {
+    class B(val g: Tflite.G, private val v: Variant = Variant.EXACT, private val normMode: NormMode = NormMode.AXIS2) {
         fun shp(x: Int) = g.ts[x].shape
         private fun scalar(p: String, value: Float): Int =
             if (v == Variant.EXACT_R1) g.floats(p, intArrayOf(1), 1) { it.putFloat(value) } else g.scalar(p, value)
@@ -197,6 +206,15 @@ object HubertGraph {
             return op(Tflite.BATCH_MATMUL, intArrayOf(a, b), intArrayOf(sa[0], sa[1], if (adjY) sb[1] else sb[2]), Tflite.OPT_BMM) { fb ->
                 fb.startTable(3); fb.addBoolean(1, adjY, false); fb.endTable()
             }
+        }
+
+        /** Norm per kanal atas sumbu waktu untuk [1,1,T,C]: reshape [T,C] → transpose [C,T] → norm axis=1 → balik. */
+        fun normOverTime(x: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
+            val sh = shp(x); val t = sh[2]; val ch = sh[3]
+            val x2 = reshape(x, intArrayOf(t, ch))
+            val xt = transpose(x2, intArrayOf(1, 0))
+            val n = norm(xt, 1, gamma, beta, p)
+            return reshape(transpose(n, intArrayOf(1, 0)), intArrayOf(1, 1, t, ch))
         }
 
         /** (x - mean) / sqrt(var + eps) · γ + β */
