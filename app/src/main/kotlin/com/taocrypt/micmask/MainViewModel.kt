@@ -549,7 +549,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (EssentialWizard.shouldShow(ready, prefs.getBoolean("essential_wizard_done", false))) {
                 val phase = EssentialWizard.initialPhase(ready)
                 _state.value = _state.value.copy(essentialWizard = true, wizardPhase = phase, wizardModelsReady = ready)
-                if (phase == 2) beginWizardBench()
             }
         }
         migrateRoutingOnce()
@@ -3200,21 +3199,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun skipWizardBench() {
+        stopWizardBench()
         _state.value = _state.value.copy(wizardPhase = 3, wizardError = tr("测速没跑完，已用自动档"))
     }
 
     fun dismissEssentialWizard() {
+        stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
         _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "")
     }
 
     fun finishEssentialWizard() {
+        stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
         _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", benchDialog = null)
         toast(tr("必需模型已就绪，开始变声吧"))
     }
 
     /** fork: 向导测速阶段入口 —— 跑现有测速（runLiveBench 内部按调度选 calibrateVoice），完成切到总结 */
+    /** fork: wizard terlihat di fase bench -> mulai bench (sekali saja) */
+    fun startWizardBenchIfNeeded() {
+        if (_state.value.liveBenching || _state.value.benchTuning) return
+        beginWizardBench()
+    }
+
+    /** fork: wizard ditutup/dilewati/selesai -> hentikan bench (calibrate job + thread tune) */
+    fun stopWizardBench() {
+        threadTune.cancel()
+        benchJob?.cancel()
+        benchJob = null
+        if (_state.value.liveBenching || _state.value.benchTuning) {
+            _state.value = _state.value.copy(liveBenching = false, benchTuning = false)
+        }
+    }
+
     private fun beginWizardBench() {
         runLiveBench()
         viewModelScope.launch {
@@ -3231,7 +3249,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
         val phase = EssentialWizard.initialPhase(ready)
         _state.value = _state.value.copy(essentialWizard = true, wizardPhase = phase, wizardError = "", wizardModelsReady = ready)
-        if (phase == 2) beginWizardBench()
     }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */
     val magiskAlphaRisk = androidx.compose.runtime.mutableStateOf(false)
@@ -3319,7 +3336,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = st.copy(liveBenching = true, liveMsg = if (clear) tr("正在清除测速配置…") else if (CpuPin.mediaTek && aiSchedPr3()) tr("正在用内置人声测速，中断后 30 分钟内再点「性能测试」可接着测")
             else tr("正在用内置人声测速，中断后 30 分钟内再点「CPU／NEON 实验测速」可接着测"))
         syncTune()
-        viewModelScope.launch {
+        benchJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val names = ModelStore.liveNames(ctx)
@@ -3341,6 +3358,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 2.1.1：性能测试的线程寻优在后台跑（主测速一完成就弹结果），寻优中点开始变声 = 停掉寻优、测完手上这组后自动开始 */
     private val threadTune = BenchThreadTune()
+    private var benchJob: kotlinx.coroutines.Job? = null
 
     fun runLiveBench() {
         // 天玑走 PR #3 调度时「性能测试」= 联合测速；改成 27 版调度后回到 alpha.27 的测速

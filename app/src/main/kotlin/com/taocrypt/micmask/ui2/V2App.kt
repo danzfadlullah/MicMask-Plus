@@ -508,6 +508,7 @@ fun V2App(vm: MainViewModel) {
             val bz = com.taocrypt.micmask.BenchLocalizer
             WindowDialog(show = true, title = tr("下载必需模型"), onDismissRequest = { vm.dismissEssentialWizard() }) {
                 Column {
+                    LaunchedEffect(st.wizardPhase) { if (st.wizardPhase == 2) vm.startWizardBenchIfNeeded() }
                     when (st.wizardPhase) {
                         1 -> {
                             Text(tr("正在下载 {0}", st.dlName), fontSize = 14.sp)
