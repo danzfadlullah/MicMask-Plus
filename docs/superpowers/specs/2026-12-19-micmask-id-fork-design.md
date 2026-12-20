@@ -204,3 +204,15 @@ satu tap harmless dengan izin user. Protokol Fase 1-3 diperbarui (scan semua lay
 3. Mekanisme log: **patch fork ekspor plain-text ke Downloads** (mekanisme utama) + user menambahkan
    `logcat` ke allowlist host **bila mudah** (bonus: log live, nol diff fork).
 4. App target: tidak diisi user; dipilih saat uji inject di Fase 0.
+
+
+---
+
+## 附录：2026-12-20 修订 — 公开备份分发（知情决定）
+
+Spec §4 原定「不分发版权材料（模型、角色资产）」，§8 风险 8 记录了 ATRI 声音的版权归属。
+2026-12-20，用户在被明确告知 GitHub 公开分发 ATRI 模型资产存在被投诉下架的可能、且公开后无法真正「收回」已下载副本之后，**明确选择**将本 fork 仓库改为公开，并把 7 个必需模型（与上游 CNB 公开发布的文件逐字节相同、sha256 一致）存为本仓库 release `models-v1` 资产，作为 CNB 不可用时的备用下载源；同时把该仓库加入 app 的预置模型仓库列表（顺序：官方 CNB 在前，本仓库在后）。
+
+风险接受与缓解：仅限个人 fork 与个人使用场景，README 与 release 说明均标注版权归属（ANIPLEX.EXE/Frontwing）与禁止再分发/商用；完整性由 sha256+大小校验保证。此修订不改变 GPL-3.0 义务：代码仍开源，NOTICE 完整保留（另新增 fork 国际化改造说明）；本仓库不包含用户个人音色（如 Furina 权重从未入仓）。
+
+🔍 后续若权利人投诉或用户改变决定：删除 release `models-v1` 资产并把仓库改回私有即可，app 端预置仓库以 CNB 官方为首，失去备份源不影响主流程。
