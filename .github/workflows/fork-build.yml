@@ -49,16 +49,17 @@ jobs:
             mkdir -p ~/.android
             printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
             chmod 600 ~/.android/debug.keystore
-            echo "debug keystore restored from secret (stable signature across builds)"
+            printf 'storeFile=%s/.android/debug.keystore\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n' "$HOME" > signing.properties
+            echo "debug keystore restored from secret (stable signature across builds); signing.properties written"
           else
             echo "no secret keystore; using ephemeral runner keystore"
           fi
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK + unit tests
-        run: ./gradlew --no-daemon --parallel --build-cache :app:assembleDebug :app:testDebugUnitTest
+        run: ./gradlew --no-daemon --parallel --build-cache :app:assembleRelease :app:testDebugUnitTest -PsigningProps=signing.properties
       - name: APK identity (best effort)
         run: |
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          APK=$(ls app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
           ls -la "$APK"
           AA=$(find "$ANDROID_HOME" -name apkanalyzer -type f 2>/dev/null | head -1)
           if [ -n "$AA" ]; then
@@ -73,4 +74,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view dev-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete dev-build -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
-          gh release create dev-build -R "$GITHUB_REPOSITORY" app/build/outputs/apk/debug/*.apk --prerelease --title "dev-build (rolling)" --notes "Debug APK terakhir dari workflow_dispatch; ditimpa tiap build."
+          gh release create dev-build -R "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk --prerelease --title "dev-build (rolling)" --notes "Debug APK terakhir dari workflow_dispatch; ditimpa tiap build."
