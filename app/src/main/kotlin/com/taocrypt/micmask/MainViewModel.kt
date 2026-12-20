@@ -1127,8 +1127,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // fork cover lagu: 内存中的音频缓冲（不进 StateFlow）
     private var coverMixL: FloatArray? = null
     private var coverMixR: FloatArray? = null
-    private var coverOutL: FloatArray? = null
-    private var coverOutR: FloatArray? = null
+    private var coverVocL: FloatArray? = null
+    private var coverVocR: FloatArray? = null
+    private var coverConv44: FloatArray? = null
     @Volatile private var coverCancel = false
     private class CoverCancelled : RuntimeException("cover cancelled")
     private var clipEngineVoice: String? = null
@@ -3177,21 +3178,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!_state.value.essentialWizard) return@launch
             _state.value = _state.value.copy(wizardPhase = 2)
             runLiveBench()
-            awaitWizardBench()
-            if (_state.value.essentialWizard) _state.value = _state.value.copy(wizardPhase = 3)
+            val benchDone = awaitWizardBench()
+            if (_state.value.essentialWizard) _state.value = _state.value.copy(
+                wizardPhase = 3,
+                wizardError = if (benchDone) _state.value.wizardError else tr("测速没跑完，已用自动档"),
+            )
         }
     }
 
-    private suspend fun awaitWizardBench() {
+    private suspend fun awaitWizardBench(): Boolean {
         val t0 = System.currentTimeMillis()
         var sawActive = false
         while (System.currentTimeMillis() - t0 < 300_000) {
             val s = _state.value
             if (s.liveBenching || s.benchTuning) sawActive = true
-            if (sawActive && !s.liveBenching && !s.benchTuning) return
-            if (!sawActive && s.benchDialog != null) return
+            if (sawActive && !s.liveBenching && !s.benchTuning) return true
+            if (!sawActive && s.benchDialog != null) return true
             kotlinx.coroutines.delay(500)
         }
+        return false
     }
 
     fun skipWizardBench() {
@@ -3653,13 +3658,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pickCoverSong(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val probed = AudioIo.probeDurationSec(ctx, uri)
+                if (probed != null && probed > 600f) {
+                    _state.value = _state.value.copy(coverError = tr("歌曲太长（最长 10 分钟）"))
+                    return@launch
+                }
                 val st = CoverAudio.decodeStereo44100(ctx, uri)
+                if (st.durationSec > 600f) {
+                    _state.value = _state.value.copy(coverError = tr("歌曲太长（最长 10 分钟）"))
+                    return@launch
+                }
                 val am = ctx.getSystemService(android.app.ActivityManager::class.java)
                 val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
                 val cores = Runtime.getRuntime().availableProcessors()
                 val warn = cores < 8 || mi.totalMem < 6L * 1024 * 1024 * 1024 || st.durationSec > 360f
                 coverMixL = st.l; coverMixR = st.r
-                coverOutL = null; coverOutR = null
+                coverVocL = null; coverVocR = null; coverConv44 = null
                 _state.value = _state.value.copy(
                     coverName = st.name, coverDurationSec = st.durationSec,
                     coverEstSec = st.durationSec * 0.5f, coverWarnLow = warn,
@@ -3748,10 +3762,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val conv = convertSegmented(pre, cfg)
                 if (coverCancel) throw CoverCancelled()
                 _state.value = _state.value.copy(coverStage = 3, coverSepProgress = 0.95f)
-                val (instL, instR) = MdxSeparator.instrumental(mixL, mixR, vocL, vocR)
-                val voc44 = micmask.core.Resampler.convert(conv, 40000, 44100)
-                val (ml, mr) = CoverAudio.mixCover(instL, instR, voc44, voc44, s.coverVocGainDb, s.coverInstGainDb)
-                coverOutL = ml; coverOutR = mr
+                coverVocL = vocL; coverVocR = vocR
+                coverConv44 = micmask.core.Resampler.convert(conv, 40000, 44100)
                 _state.value = _state.value.copy(coverStage = 0, coverDone = true, coverSepProgress = 1f)
                 toast(tr("Cover 制作完成"))
             } catch (t: CoverCancelled) {
@@ -3766,10 +3778,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** fork: 导出 cover 结果（WAV 无损 / MP3 320k）到输出目录并复制到 Music */
     fun exportCover(mp3: Boolean) {
-        val l = coverOutL ?: return
-        val r = coverOutR ?: return
+        val mixL = coverMixL ?: return
+        val mixR = coverMixR ?: return
+        val vocL = coverVocL ?: return
+        val vocR = coverVocR ?: return
+        val conv44 = coverConv44 ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val (instL, instR) = MdxSeparator.instrumental(mixL, mixR, vocL, vocR)
+                val (l, r) = CoverAudio.mixCover(instL, instR, conv44, conv44, _state.value.coverVocGainDb, _state.value.coverInstGainDb)
                 val stamp = java.text.SimpleDateFormat("MMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
                 val voice = _state.value.liveVoice.ifBlank { "cover" }
                 val f = java.io.File(AudioIo.outputDir(ctx), "cover_${voice}_$stamp." + if (mp3) "mp3" else "wav")

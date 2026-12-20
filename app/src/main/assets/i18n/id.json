@@ -474,7 +474,7 @@
  "未安装": "Belum terpasang",
  "未开始变声": "Ubah suara belum mulai",
  "未授权": "Belum diizinkan",
- "未授权 Shizuku：当前为录播模式，在变声页按住按钮录一句": "Shizuku belum diizinkan, jadi ini mode rekam lalu putar. Tahan tombol di halaman ubah suara buat rekam satu kalimat.",
+ "未授权 Shizuku：当前为录播模式，在变声页按住按钮录一句": "Shizuku belum diizinkan, izinkan dulu di Pengaturan ya",
  "未授权 Shizuku：设为待发送后，在变声页用悬浮球外放": "Shizuku belum diizinkan. Setelah disetel siap kirim, putar dari speaker pakai bola melayang di halaman ubah suara.",
  "未测": "Belum dites",
  "未知": "Tidak diketahui",
@@ -2374,5 +2374,17 @@
  "保存 WAV（无损）": "Simpan WAV (tanpa hilang)",
  "这台手机没有 MP3 编码器，请改用 WAV": "HP ini tidak punya encoder MP3, pakai WAV saja ya",
  "还没下载分离模型，开始时会自动下好": "Model pemisah belum diunduh, nanti otomatis terunduh saat mulai",
- "Cover 制作完成": "Cover selesai dibuat"
+ "Cover 制作完成": "Cover selesai dibuat",
+ "选择歌曲": "Pilih lagu",
+ "必需模型已就绪，开始变声吧": "Model penting siap, yuk mulai ubah suara",
+ "找不到 data chunk": "Bagian data tidak ditemukan",
+ "fmt 信息不合法": "Info fmt tidak valid",
+ "不支持的位深：{0}": "Kedalaman bit tidak didukung: {0}",
+ "HTTP {0} 无重定向地址": "HTTP {0}: tidak ada alamat pengalihan",
+ "HTTP {0}：{1}": "HTTP {0}: {1}",
+ "下载大小不符：{0} != {1}": "Ukuran unduhan tidak cocok: {0} != {1}",
+ "sha256 不符：{0}": "SHA-256 tidak cocok: {0}",
+ "解码超时": "Dekode kehabisan waktu",
+ "编码超时": "Enkode kehabisan waktu",
+ "歌曲太长（最长 10 分钟）": "Lagu terlalu panjang (maksimal 10 menit)"
 }

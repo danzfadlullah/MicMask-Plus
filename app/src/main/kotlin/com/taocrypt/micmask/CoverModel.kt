@@ -59,12 +59,12 @@ object CoverModel {
                 val code = conn!!.responseCode
                 if (code in 300..399) {
                     val loc = conn!!.getHeaderField("Location")
-                        ?: throw IllegalStateException("HTTP $code 无重定向地址")
+                        ?: throw IllegalStateException(tr("HTTP {0} 无重定向地址", code))
                     conn!!.disconnect()
                     u = URL(u, loc)
                     return@repeat
                 }
-                if (code != 200) throw IllegalStateException("HTTP $code：$u")
+                if (code != 200) throw IllegalStateException(tr("HTTP {0}：{1}", code, u.toString()))
                 conn!!.inputStream.use { ins ->
                     part.outputStream().use { out ->
                         val buf = ByteArray(1 shl 16)
@@ -78,14 +78,14 @@ object CoverModel {
                         }
                     }
                 }
-                if (part.length() != SIZE) throw IllegalStateException("下载大小不符：${part.length()} != $SIZE")
+                if (part.length() != SIZE) throw IllegalStateException(tr("下载大小不符：{0} != {1}", part.length(), SIZE))
                 val sha = sha256(part)
-                if (sha != SHA256) throw IllegalStateException("sha256 不符：$sha")
+                if (sha != SHA256) throw IllegalStateException(tr("sha256 不符：{0}", sha))
                 if (dst.exists()) dst.delete()
-                check(part.renameTo(dst)) { "改名失败" }
+                check(part.renameTo(dst)) { tr("改名失败") }
                 return dst
             }
-            throw IllegalStateException("重定向次数过多")
+            throw IllegalStateException(tr("重定向次数过多"))
         } finally {
             conn?.disconnect()
             val ok = dst.isFile && dst.length() == SIZE

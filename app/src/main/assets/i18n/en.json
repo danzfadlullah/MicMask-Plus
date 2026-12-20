@@ -474,7 +474,7 @@
   "未安装": "Not installed",
   "未开始变声": "Voice changing not started",
   "未授权": "Not authorized",
-  "未授权 Shizuku：当前为录播模式，在变声页按住按钮录一句": "Shizuku not authorized: record-and-play mode. Hold the button on the Voice Changing page to record a line",
+  "未授权 Shizuku：当前为录播模式，在变声页按住按钮录一句": "Shizuku not authorized — authorize Shizuku in Settings first",
   "未授权 Shizuku：设为待发送后，在变声页用悬浮球外放": "Shizuku not authorized: after setting as pending, play it via the floating ball on the Voice Changing page",
   "未测": "Not tested",
   "未知": "Unknown",
@@ -2374,5 +2374,17 @@
   "保存 WAV（无损）": "Save WAV (lossless)",
   "这台手机没有 MP3 编码器，请改用 WAV": "This phone has no MP3 encoder — use WAV instead",
   "还没下载分离模型，开始时会自动下好": "Separation model not downloaded yet — it downloads automatically when you start",
-  "Cover 制作完成": "Cover finished"
+  "Cover 制作完成": "Cover finished",
+  "选择歌曲": "Choose a song",
+  "必需模型已就绪，开始变声吧": "Essential models ready — you can start voice changing",
+  "找不到 data chunk": "data chunk not found",
+  "fmt 信息不合法": "Invalid fmt info",
+  "不支持的位深：{0}": "Unsupported bit depth: {0}",
+  "HTTP {0} 无重定向地址": "HTTP {0}: no redirect location",
+  "HTTP {0}：{1}": "HTTP {0}: {1}",
+  "下载大小不符：{0} != {1}": "Download size mismatch: {0} != {1}",
+  "sha256 不符：{0}": "SHA-256 mismatch: {0}",
+  "解码超时": "Decode timed out",
+  "编码超时": "Encode timed out",
+  "歌曲太长（最长 10 分钟）": "Song too long (max 10 min)"
 }

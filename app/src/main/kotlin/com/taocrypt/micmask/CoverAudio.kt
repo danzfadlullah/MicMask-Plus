@@ -135,7 +135,7 @@ object CoverAudio {
             }
             bits == 32 -> bb.getInt().toFloat() / 2147483648f
             bits == 8 -> ((bb.get().toInt() and 0xFF) - 128).toFloat() / 128f
-            else -> throw IllegalArgumentException(tr("不支持的位深: $bits"))
+            else -> throw IllegalArgumentException(tr("不支持的位深：{0}", bits))
         }
         for (f in 0 until frames) {
             var acc0 = 0f; var acc1 = 0f
@@ -170,12 +170,15 @@ object CoverAudio {
         val codec = MediaCodec.createDecoderByType(mime)
         codec.configure(format, null, null, 0)
         codec.start()
+        val deadline = System.currentTimeMillis() + 180_000
+        try {
         var shorts = ShortArray(1 shl 18)
         var nShorts = 0
         val info = MediaCodec.BufferInfo()
         var sawInputEos = false
         var sawOutputEos = false
         while (!sawOutputEos) {
+            if (System.currentTimeMillis() > deadline) throw IllegalStateException(tr("解码超时"))
             if (!sawInputEos) {
                 val inIdx = codec.dequeueInputBuffer(10_000)
                 if (inIdx >= 0) {
@@ -208,8 +211,11 @@ object CoverAudio {
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) sawOutputEos = true
             }
         }
-        codec.stop(); codec.release()
-        extractor.release()
+        } finally {
+            runCatching { codec.stop() }
+            codec.release()
+            extractor.release()
+        }
         val frames = nShorts / channels
         val l = FloatArray(frames); val r = FloatArray(frames)
         for (f in 0 until frames) {
@@ -265,6 +271,8 @@ object CoverAudio {
         }
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()
+        val encDeadline = System.currentTimeMillis() + 600_000
+        try {
         dst.parentFile?.mkdirs()
         dst.outputStream().use { out ->
             val info = MediaCodec.BufferInfo()
@@ -273,6 +281,7 @@ object CoverAudio {
             var sawEos = false
             val chunkFrames = 1024
             while (!sawEos) {
+                if (System.currentTimeMillis() > encDeadline) throw IllegalStateException(tr("编码超时"))
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
@@ -309,6 +318,9 @@ object CoverAudio {
                 }
             }
         }
-        codec.stop(); codec.release()
+        } finally {
+            runCatching { codec.stop() }
+            codec.release()
+        }
     }
 }
