@@ -25,6 +25,8 @@ object DeviceProfile {
 
     enum class Vendor { MEDIATEK, QUALCOMM, OTHER }
 
+    enum class Preset { BALANCED, LATENCY, QUALITY }
+
     data class Recommendation(
         /** 0 = otomatis, 1 = standar 0.3s, 2 = hemat daya 0.5s, 3 = pro 0.25s */
         val tier: Int,
@@ -33,6 +35,20 @@ object DeviceProfile {
         val pinBigCores: Boolean,
         val featThreads: Int,
         val synThreads: Int,
+        /** RvcSched: 0 = auto, 1 = A27, 2 = PR3 */
+        val schedMode: Int = RvcSched.AUTO,
+        /** RvcBacklog: 0 = off, 1 = 1.5 blok, 2 = 3 blok */
+        val backlogMode: Int = RvcBacklog.CAP_3,
+        val adpfTight: Boolean = true,
+        val npuGreyNeon: Boolean = true,
+        val hubertNpu: Boolean = false,
+        val fusedNeon: Boolean = false,
+        val indexRate: Float = 0.3f,
+        val protect: Float = 0.33f,
+        val gateDb: Float = LiveRvc.GATE_DB,
+        val phaseLock: Boolean = false,
+        val useFcpeIfReady: Boolean = false,
+        val preset: Preset = Preset.BALANCED,
     )
 
     fun detect(ctx: Context): Spec {
@@ -70,20 +86,29 @@ object DeviceProfile {
         )
     }
 
-    /** Rekomendasi aman berbasis kelas perangkat saat tidak ada pemenang benchmark atau user melewati benchmark. */
-    fun recommend(spec: Spec): Recommendation {
+    /**
+     * Rekomendasi profil lengkap (dasar + lanjutan + eksperimental) berdasarkan kelas perangkat
+     * dan preset pilihan pengguna ([Preset.LATENCY], [Preset.BALANCED], [Preset.QUALITY]).
+     *
+     * Catatan penting untuk MT6878 / Dimensity kelas menengah (dari uji nyata 20 Des):
+     * - Tier pro (0.25s) memicu antre input >40 detik karena Fitur+Sintesis melebihi budget 250ms.
+     * - Untuk preset Latensi, pakai blok 300ms/auto + backlog 1.5 blok + ADPF tight + fused NEON
+     *   (bila fp16 didukung) + index lebih rendah agar beban rendah dan antrean tidak menumpuk.
+     * - Untuk preset Kualitas, pakai tier otomatis + NEON fp16 (lebih dekat ke fp32) + index 0.45
+     *   + backlog 3 blok (kompres senyap dulu sebelum buang suara) + phaseLock opsional.
+     */
+    fun recommend(
+        spec: Spec,
+        preset: Preset = Preset.BALANCED,
+        fcpeReady: Boolean = false,
+    ): Recommendation {
         val ramGb = spec.totalRamMb / 1024L
         val strong = spec.cores >= 8 && (spec.totalRamMb == 0L || ramGb >= 6L)
         val weak = spec.cores <= 4 || (spec.totalRamMb in 1L..3583L)
-        val tier = when {
-            weak -> 2 // hemat daya 0.5s
-            else -> 0 // otomatis (aman untuk mid-range hingga flagship)
-        }
-        val vocoder = when {
-            strong && spec.vendor == Vendor.MEDIATEK -> "auto"
-            spec.fp16 -> "neon16"
-            else -> "auto"
-        }
+        val isMtk = spec.vendor == Vendor.MEDIATEK
+        val isQcom = spec.vendor == Vendor.QUALCOMM
+        val pr3 = isMtk
+        val schedMode = if (isMtk) RvcSched.PR3 else RvcSched.AUTO
         val pin = spec.bigCores >= 2
         val feat = when {
             spec.bigCores >= 4 -> 3
@@ -95,12 +120,94 @@ object DeviceProfile {
             spec.cores >= 6 -> 3
             else -> 2
         }
-        return Recommendation(
-            tier = tier,
-            vocoder = vocoder,
-            pinBigCores = pin,
-            featThreads = feat,
-            synThreads = syn,
+        val defaultVoc = when {
+            spec.fp16 -> "neon16"
+            strong && isMtk -> "auto"
+            else -> "auto"
+        }
+        return when (preset) {
+            Preset.LATENCY -> Recommendation(
+                tier = if (weak) 2 else 0, // jangan paksa Pro 0.25s agar tidak overload antrean
+                vocoder = if (isMtk && strong && spec.fp16) "neon16" else defaultVoc,
+                pinBigCores = pin,
+                featThreads = if (isMtk && spec.bigCores >= 4) 3 else feat,
+                synThreads = if (isMtk && spec.bigCores >= 4) 3 else syn,
+                schedMode = schedMode,
+                backlogMode = RvcBacklog.CAP_1_5,
+                adpfTight = true,
+                npuGreyNeon = true,
+                hubertNpu = isQcom && strong,
+                fusedNeon = spec.fp16,
+                indexRate = 0.0f,
+                protect = 0.5f,
+                gateDb = -55f,
+                phaseLock = false,
+                useFcpeIfReady = fcpeReady,
+                preset = Preset.LATENCY,
+            )
+            Preset.QUALITY -> Recommendation(
+                tier = if (weak) 2 else 0,
+                vocoder = if (spec.fp16) "neon16" else "auto",
+                pinBigCores = pin,
+                featThreads = feat,
+                synThreads = syn,
+                schedMode = schedMode,
+                backlogMode = if (pr3) RvcBacklog.CAP_3 else RvcBacklog.CAP_3,
+                adpfTight = pr3,
+                npuGreyNeon = true,
+                hubertNpu = false,
+                fusedNeon = false,
+                indexRate = 0.45f,
+                protect = 0.33f,
+                gateDb = LiveRvc.GATE_DB,
+                phaseLock = strong,
+                useFcpeIfReady = false,
+                preset = Preset.QUALITY,
+            )
+            Preset.BALANCED -> Recommendation(
+                tier = if (weak) 2 else 0,
+                vocoder = if (strong && isMtk) "auto" else defaultVoc,
+                pinBigCores = pin,
+                featThreads = feat,
+                synThreads = syn,
+                schedMode = schedMode,
+                backlogMode = if (pr3) RvcBacklog.CAP_3 else RvcBacklog.CAP_1_5,
+                adpfTight = pr3,
+                npuGreyNeon = true,
+                hubertNpu = false,
+                fusedNeon = spec.fp16 && strong,
+                indexRate = 0.25f,
+                protect = 0.33f,
+                gateDb = LiveRvc.GATE_DB,
+                phaseLock = false,
+                useFcpeIfReady = false,
+                preset = Preset.BALANCED,
+            )
+        }
+    }
+
+    /**
+     * Gabungkan preset pilihan pengguna dengan inti yang sudah ditentukan benchmark PR #3.
+     *
+     * Inti benchmark (tier, vocoder, pin, utas, bit fused/HuBERT, dan bucket index on/off)
+     * ikut [RvcCalSettings.of] sehingga mengubahnya akan membatalkan profil cache shell.
+     * Saat benchmark menang dan memenuhi target, inti itu dipertahankan; preset hanya
+     * mengubah parameter lanjutan di luar identitas cache (backlog, ADPF, gerbang,
+     * protect, phaseLock, dan nilai index di dalam bucket yang sama).
+     * [benchCore] null berarti tidak ada inti benchmark yang perlu dipertahankan.
+     */
+    fun mergeForPreset(benchCore: Recommendation?, presetRec: Recommendation): Recommendation {
+        if (benchCore == null) return presetRec
+        val sameIndexBucket = (presetRec.indexRate > 0.01f) == (benchCore.indexRate > 0.01f)
+        return presetRec.copy(
+            tier = benchCore.tier,
+            vocoder = benchCore.vocoder,
+            pinBigCores = benchCore.pinBigCores,
+            featThreads = benchCore.featThreads,
+            synThreads = benchCore.synThreads,
+            hubertNpu = benchCore.hubertNpu,
+            fusedNeon = benchCore.fusedNeon,
+            indexRate = if (sameIndexBucket) presetRec.indexRate else benchCore.indexRate,
         )
     }
 

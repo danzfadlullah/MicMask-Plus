@@ -184,11 +184,21 @@ data class UiState(
     val wizardBenchProgress: Float = -1f,
     /** fork 向导：测速当前阶段说明 */
     val wizardBenchStage: String = "",
+    /** fork 向导：本次测速是否产生了可用且达标的配置（决定 preset 是否保留 benchmark 核心） */
+    val wizardBenchOk: Boolean = false,
+    /** fork 向导：测速完成后用户选择的预设（0 均衡 1 低延迟 2 高音质） */
+    val wizardPreset: Int = 0,
+    /** fork 向导：当前预设应用后的中文/本地化摘要 */
+    val wizardPresetSummary: String = "",
     /** fork: 当前没有 Shizuku/ROOT 权限（启动门阻断中） */
     val permBlocked: Boolean = false,
     /** fork cover lagu：已导入歌曲（空 = 未导入） */
     val coverName: String = "",
     val coverDurationSec: Float = 0f,
+    /** fork cover：正在解码/导入歌曲 */
+    val coverImporting: Boolean = false,
+    /** fork cover：歌曲已解码就绪，可开始制作 */
+    val coverReady: Boolean = false,
     /** fork cover 阶段：0 空闲 1 分离中（含模型下载） 2 转换中 3 混音中 */
     val coverStage: Int = 0,
     /** fork cover 分离进度 0..1（模型下载占前 15%，真实 chunk 进度） */
@@ -3228,25 +3238,92 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    /** fork: terapkan rekomendasi kelas perangkat jika benchmark dilewati atau tidak menghasilkan pemenang. */
-    private fun applyDeviceRecommendationFallback(): String {
-        val spec = DeviceProfile.detect(ctx)
-        val rec = DeviceProfile.recommend(spec)
-        prefs.edit()
-            .putInt("ai_tier", rec.tier)
-            .putString("ai_vocoder", rec.vocoder)
-            .putBoolean("ai_pin", rec.pinBigCores)
-            .putInt("ai_feat_th", rec.featThreads)
-            .putInt("ai_syn_th", rec.synThreads)
-            .apply()
-        setAiTune(tier = rec.tier, feat = rec.featThreads, syn = rec.synThreads)
-        val inj = com.taocrypt.micmask.inject.MicInjector
-        inj.tuneVoc = aiTuneVoc()
-        inj.tunePin = rec.pinBigCores
+    private fun vocoderStringToInt(s: String): Int = when (s) {
+        "ort" -> 1; "neon16" -> 2; "npu" -> 3; else -> 0
+    }
+
+    private fun tierDisplayName(tier: Int): String = when (tier) {
+        2 -> tr("省电档"); 1 -> tr("标准档"); 3 -> tr("高级档"); else -> tr("自动档")
+    }
+
+    private fun presetDisplayName(preset: DeviceProfile.Preset): String = when (preset) {
+        DeviceProfile.Preset.LATENCY -> tr("低延迟")
+        DeviceProfile.Preset.QUALITY -> tr("高质量")
+        DeviceProfile.Preset.BALANCED -> tr("均衡")
+    }
+
+    /** Inti yang sedang terpasang di prefs (untuk dipertahankan saat preset diterapkan pasca-benchmark menang). */
+    private fun currentCoreFromPrefs(): DeviceProfile.Recommendation {
+        val voc = when (aiVocoder()) { 1 -> "ort"; 2 -> "neon16"; 3 -> "npu"; else -> "auto" }
+        return DeviceProfile.Recommendation(
+            tier = _state.value.aiTier,
+            vocoder = voc,
+            pinBigCores = aiPin(),
+            featThreads = _state.value.aiFeatTh,
+            synThreads = _state.value.aiSynTh,
+            hubertNpu = aiHubNpu(),
+            fusedNeon = aiFusedNeon(),
+            indexRate = aiIndex(),
+        )
+    }
+
+    /**
+     * Terapkan rekomendasi lengkap (dasar + lanjutan + eksperimental) ke prefs & MicInjector.
+     * Urutan penting: mode调度 dulu (menentukan default backlog/ADPF), lalu backlog/ADPF/grey,
+     * baru vocoder/flag, index/protect/phaseLock/FCPE, terakhir tier+gerbang+utas via setAiTune.
+     */
+    private fun applyRecommendation(rec: DeviceProfile.Recommendation) {
+        setAiSchedMode(rec.schedMode)
+        setAiBacklog(rec.backlogMode)
+        setAiAdpfTight(rec.adpfTight)
+        setAiNpuGrey(rec.npuGreyNeon)
+        setAiPin(rec.pinBigCores)
+        setAiVocoder(vocoderStringToInt(rec.vocoder))
+        setAiHubNpu(rec.hubertNpu)
+        setAiFusedNeon(rec.fusedNeon)
+        setAiIndex(rec.indexRate)
+        setAiProtect(rec.protect)
+        setAiPhaseLock(rec.phaseLock)
+        if (rec.useFcpeIfReady && FcpeStore.ready(ctx)) setAiF0(true)
+        setAiTune(tier = rec.tier, gate = rec.gateDb, feat = rec.featThreads, syn = rec.synThreads)
+        prefs.edit().putInt("wizard_preset", rec.preset.ordinal).apply()
+        syncTune()
         commitAiTune()
-        val tierName = when (rec.tier) { 2 -> tr("省电档"); 1 -> tr("标准档"); 3 -> tr("高级档"); else -> tr("自动档") }
-        L.i("fork: 已按设备配置应用默认推荐 ${DeviceProfile.formatSummary(spec)} -> tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads}")
+        L.i("fork: 已应用推荐配置 preset=${rec.preset} tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads} sched=${rec.schedMode} backlog=${rec.backlogMode} adpf=${rec.adpfTight} grey=${rec.npuGreyNeon} hub=${rec.hubertNpu} fused=${rec.fusedNeon} idx=${rec.indexRate} protect=${rec.protect} gate=${rec.gateDb} phase=${rec.phaseLock} fcpe=${rec.useFcpeIfReady}")
+    }
+
+    /** fork: terapkan rekomendasi kelas perangkat jika benchmark dilewati atau tidak menghasilkan pemenang. */
+    private fun applyDeviceRecommendationFallback(preset: DeviceProfile.Preset = DeviceProfile.Preset.BALANCED): String {
+        val spec = DeviceProfile.detect(ctx)
+        val rec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
+        applyRecommendation(rec)
+        val tierName = tierDisplayName(rec.tier)
+        L.i("fork: 已按设备配置应用默认推荐 ${DeviceProfile.formatSummary(spec)} -> preset=$preset tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads}")
         return tr("已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}", tierName, rec.vocoder, rec.featThreads, rec.synThreads)
+    }
+
+    /**
+     * fork: pengguna memilih preset di halaman selesai wizard (0 均衡 / 1 低延迟 / 2 高质量).
+     * Jika benchmark menang dan memenuhi target mixer, inti cache PR #3 dipertahankan
+     * (tier/vocoder/utas/pin/flag/index bucket); jika di bawah target atau tanpa pemenang,
+     * preset Latensi mengganti inti penuh agar antrean tidak menumpuk seperti Tier Pro 0.25s.
+     */
+    fun applyWizardPreset(presetIdx: Int) {
+        val preset = when (presetIdx) {
+            1 -> DeviceProfile.Preset.LATENCY
+            2 -> DeviceProfile.Preset.QUALITY
+            else -> DeviceProfile.Preset.BALANCED
+        }
+        val spec = DeviceProfile.detect(ctx)
+        val presetRec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
+        val benchText = (_state.value.benchDialog.orEmpty() + "\n" + _state.value.liveBench)
+        val belowTarget = benchText.contains("仍未达标") || benchText.contains("未达标")
+        val preserveCore = _state.value.wizardBenchOk && !belowTarget
+        val rec = DeviceProfile.mergeForPreset(if (preserveCore) currentCoreFromPrefs() else null, presetRec)
+        applyRecommendation(rec)
+        val tierName = tierDisplayName(rec.tier)
+        val summary = tr("已应用预设：{0}（{1} · {2}）", presetDisplayName(preset), tierName, rec.vocoder)
+        _state.value = _state.value.copy(wizardPreset = preset.ordinal, wizardPresetSummary = summary)
     }
 
     fun skipWizardBench() {
@@ -3257,19 +3334,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wizardBenchProgress = 1f,
             wizardBenchStage = tr("已跳过"),
             wizardError = note,
+            wizardBenchOk = false,
+            wizardPreset = 0,
+            wizardPresetSummary = note,
         )
     }
 
     fun dismissEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "")
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardBenchOk = false, wizardPresetSummary = "")
     }
 
     fun finishEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", benchDialog = null)
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardBenchOk = false, wizardPresetSummary = "", benchDialog = null)
         toast(tr("必需模型已就绪，开始变声吧"))
     }
 
@@ -3292,7 +3372,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun beginWizardBench() {
         val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
-        _state.value = _state.value.copy(wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "")
+        _state.value = _state.value.copy(wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "", wizardBenchOk = false, wizardPresetSummary = "")
         runLiveBench()
         viewModelScope.launch {
             val benchDone = awaitWizardBench()
@@ -3301,13 +3381,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value.liveBench.startsWith("失败") ||
                 _state.value.liveBench.startsWith("Gagal:") ||
                 _state.value.liveBench.startsWith("Failed:")
+            val ok = benchDone && !noWinner
             val note = when {
-                !benchDone || noWinner -> applyDeviceRecommendationFallback()
+                !ok -> applyDeviceRecommendationFallback()
                 else -> _state.value.wizardError
             }
             _state.value = _state.value.copy(
                 wizardPhase = 3,
                 wizardError = note,
+                wizardBenchOk = ok,
+                wizardPresetSummary = if (ok) _state.value.wizardPresetSummary else note,
             )
         }
     }
@@ -3324,6 +3407,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wizardDeviceInfo = dev,
             wizardBenchProgress = -1f,
             wizardBenchStage = "",
+            wizardBenchOk = false,
+            wizardPreset = 0,
+            wizardPresetSummary = "",
         )
     }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */
@@ -3771,18 +3857,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** fork: 导入 cover 歌曲并估算（时长 + 设备警告） */
+    /** fork: 导入 cover 歌曲并估算（时长 + 设备警告）。先回填文件名/时长让界面立刻有反应，再后台解码。 */
     fun pickCoverSong(uri: android.net.Uri) {
+        if (_state.value.coverImporting) return
         viewModelScope.launch(Dispatchers.IO) {
+            _state.value = _state.value.copy(
+                coverImporting = true, coverReady = false,
+                coverStage = 0, coverSepProgress = 0f, coverDone = false, coverError = "",
+            )
             try {
+                val pickedName = AudioIo.displayName(ctx, uri)
                 val probed = AudioIo.probeDurationSec(ctx, uri)
+                if (probed != null) {
+                    _state.value = _state.value.copy(coverName = pickedName, coverDurationSec = probed)
+                } else {
+                    _state.value = _state.value.copy(coverName = pickedName)
+                }
                 if (probed != null && probed > 600f) {
-                    _state.value = _state.value.copy(coverError = tr("歌曲太长（最长 10 分钟）"))
+                    _state.value = _state.value.copy(
+                        coverImporting = false, coverReady = false,
+                        coverError = tr("歌曲太长（最长 10 分钟）"),
+                    )
                     return@launch
                 }
                 val st = CoverAudio.decodeStereo44100(ctx, uri)
                 if (st.durationSec > 600f) {
-                    _state.value = _state.value.copy(coverError = tr("歌曲太长（最长 10 分钟）"))
+                    _state.value = _state.value.copy(
+                        coverImporting = false, coverReady = false,
+                        coverName = st.name, coverDurationSec = st.durationSec,
+                        coverError = tr("歌曲太长（最长 10 分钟）"),
+                    )
                     return@launch
                 }
                 val am = ctx.getSystemService(android.app.ActivityManager::class.java)
@@ -3795,10 +3899,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     coverName = st.name, coverDurationSec = st.durationSec,
                     coverEstSec = st.durationSec * 0.5f, coverWarnLow = warn,
                     coverStage = 0, coverSepProgress = 0f, coverDone = false, coverError = "",
+                    coverImporting = false, coverReady = true,
                 )
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 L.e("cover 导入失败", t)
-                _state.value = _state.value.copy(coverError = tr("转换失败：{0}", t.message))
+                _state.value = _state.value.copy(
+                    coverImporting = false, coverReady = false,
+                    coverError = tr("转换失败：{0}", t.message),
+                )
             }
         }
     }

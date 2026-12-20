@@ -2401,5 +2401,14 @@
   "初筛完成，准备优化线程…": "Screening done, preparing thread tuning...",
   "已跳过": "Skipped",
   "已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}": "Applied recommended settings for this device: {0} · {1} · threads {2}/{3}",
-  "自动档": "Auto tier"
+  "自动档": "Auto tier",
+  "正在导入歌曲…": "Importing song...",
+  "选择预设": "Choose a preset",
+  "低延迟": "Low latency",
+  "均衡": "Balanced",
+  "高质量": "High quality",
+  "低延迟预设：自动档位、关闭检索、积压 1.5 块优先压缩静音，怕卡顿和延迟高时选这个": "Low-latency preset: auto tier, index off, 1.5-block backlog compresses silence first. Pick this if stutter or high latency worries you",
+  "均衡预设：自动档位、适中检索与积压处理，兼顾延迟与音质": "Balanced preset: auto tier, moderate index and backlog handling, a balance of latency and quality",
+  "高质量预设：自动档位、较高检索、积压 3 块保住完整句子，音质优先，延迟略高": "High-quality preset: auto tier, higher index, 3-block backlog keeps full sentences. Quality first, latency slightly higher",
+  "已应用预设：{0}（{1} · {2}）": "Preset applied: {0} ({1} · {2})"
 }

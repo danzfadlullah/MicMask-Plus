@@ -53,7 +53,12 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
                 if (!sepModelThere) {
                     Text(tr("还没下载分离模型，开始时会自动下好"), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                 }
+                if (st.coverImporting) {
+                    Text(tr("正在导入歌曲…"), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = CoverSummary)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
                 TextButton(tr("选择歌曲"), onClick = { picker.launch(arrayOf("audio/*")) },
+                    enabled = !st.coverImporting,
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
             }
@@ -111,7 +116,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
                     top.yukonga.miuix.kmp.basic.TextButton(
                         tr("开始制作"),
                         onClick = { vm.startCover() },
-                        enabled = st.coverName.isNotEmpty(),
+                        enabled = st.coverReady && !st.coverImporting,
                         modifier = Modifier.fillMaxWidth(),
                         colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
                     )

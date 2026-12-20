@@ -45,6 +45,57 @@ class DeviceProfileAndBenchProgressTest {
     }
 
     @Test
+    fun presetLatencyQualityAndMergePreservesBenchmarkCore() {
+        val dimensity = DeviceProfile.Spec(
+            manufacturer = "Infinix", model = "X6857", socModel = "MT6878",
+            vendor = DeviceProfile.Vendor.MEDIATEK, cores = 8, bigCores = 4,
+            totalRamMb = 8192L, fp16 = true, androidRelease = "16",
+        )
+        val lat = DeviceProfile.recommend(dimensity, DeviceProfile.Preset.LATENCY, fcpeReady = true)
+        check(lat.tier == 0) { "latency must not force Pro 0.25s on MT6878: $lat" }
+        check(lat.vocoder == "neon16") { "latency MTK fp16 should use NEON: $lat" }
+        check(lat.featThreads == 3 && lat.synThreads == 3) { "latency threads balanced 3/3: $lat" }
+        check(lat.backlogMode == RvcBacklog.CAP_1_5) { "latency backlog 1.5: $lat" }
+        check(lat.adpfTight) { "latency ADPF tight: $lat" }
+        check(lat.fusedNeon) { "latency fused NEON when fp16: $lat" }
+        check(lat.indexRate == 0.0f) { "latency index off: $lat" }
+        check(lat.protect == 0.5f) { "latency protect off: $lat" }
+        check(lat.gateDb == -55f) { "latency gate -55: $lat" }
+        check(lat.useFcpeIfReady) { "latency FCPE when ready: $lat" }
+        check(lat.schedMode == RvcSched.PR3) { "MTK sched PR3: $lat" }
+
+        val qua = DeviceProfile.recommend(dimensity, DeviceProfile.Preset.QUALITY)
+        check(qua.tier == 0) { "quality auto tier: $qua" }
+        check(qua.vocoder == "neon16") { "quality NEON fp16: $qua" }
+        check(qua.backlogMode == RvcBacklog.CAP_3) { "quality backlog 3: $qua" }
+        check(qua.indexRate == 0.45f) { "quality index 0.45: $qua" }
+        check(!qua.fusedNeon) { "quality keeps separate NEON path: $qua" }
+        check(qua.phaseLock) { "quality phaseLock on strong device: $qua" }
+        check(!qua.useFcpeIfReady) { "quality keeps RMVPE: $qua" }
+
+        // Inti benchmark menang (Tier Pro + NPU + utas 4/4 + fused + index on) harus dipertahankan
+        // oleh preset, tetapi parameter di luar cacheKey (backlog/ADPF/gate/protect/phaseLock) mengikuti preset.
+        val benchCore = DeviceProfile.Recommendation(
+            tier = 3, vocoder = "npu", pinBigCores = true, featThreads = 4, synThreads = 4,
+            hubertNpu = true, fusedNeon = true, indexRate = 0.3f,
+        )
+        val merged = DeviceProfile.mergeForPreset(benchCore, lat)
+        check(merged.tier == 3) { "merge preserves bench tier: $merged" }
+        check(merged.vocoder == "npu") { "merge preserves bench vocoder: $merged" }
+        check(merged.featThreads == 4 && merged.synThreads == 4) { "merge preserves bench threads: $merged" }
+        check(merged.pinBigCores) { "merge preserves bench pin: $merged" }
+        check(merged.hubertNpu && merged.fusedNeon) { "merge preserves bench NPU/fused flags: $merged" }
+        check(merged.indexRate == 0.3f) { "merge keeps index bucket on (0.3): $merged" }
+        check(merged.backlogMode == RvcBacklog.CAP_1_5) { "merge takes preset backlog: $merged" }
+        check(merged.gateDb == -55f && merged.protect == 0.5f) { "merge takes preset gate/protect: $merged" }
+        check(!merged.phaseLock) { "merge takes preset phaseLock: $merged" }
+        check(merged.preset == DeviceProfile.Preset.LATENCY) { "merge keeps chosen preset label: $merged" }
+
+        val noCore = DeviceProfile.mergeForPreset(null, lat)
+        check(noCore === lat) { "null bench core returns preset as-is" }
+    }
+
+    @Test
     fun benchmarkProgressMonotonicAndRoundTrip() {
         val stages = listOf(
             "anchors" to (0 to 3),

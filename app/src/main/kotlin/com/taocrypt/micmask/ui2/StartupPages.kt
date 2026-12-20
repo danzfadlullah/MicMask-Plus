@@ -1,7 +1,11 @@
 package com.taocrypt.micmask.ui2
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -231,6 +237,54 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            tr("选择预设"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                0 to tr("均衡"),
+                                1 to tr("低延迟"),
+                                2 to tr("高质量"),
+                            ).forEach { (idx, label) ->
+                                val on = st.wizardPreset == idx
+                                Box(
+                                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
+                                        .clickable { vm.applyWizardPreset(idx) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        label, fontSize = 13.sp, maxLines = 1,
+                                        color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            when (st.wizardPreset) {
+                                1 -> tr("低延迟预设：自动档位、关闭检索、积压 1.5 块优先压缩静音，怕卡顿和延迟高时选这个")
+                                2 -> tr("高质量预设：自动档位、较高检索、积压 3 块保住完整句子，音质优先，延迟略高")
+                                else -> tr("均衡预设：自动档位、适中检索与积压处理，兼顾延迟与音质")
+                            },
+                            Modifier.padding(top = 10.dp),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        if (st.wizardPresetSummary.isNotEmpty()) Text(
+                            st.wizardPresetSummary,
+                            Modifier.padding(top = 8.dp),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            color = MiuixTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.height(20.dp))
                         TextButton(
