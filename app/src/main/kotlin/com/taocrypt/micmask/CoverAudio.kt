@@ -300,8 +300,9 @@ object CoverAudio {
                     val ob = codec.getOutputBuffer(outIdx)!!
                     if (info.size > 0) {
                         ob.position(info.offset)
-                        ob.limit(info.offset + info.size)
-                        out.write(ob)
+                        val bytes = ByteArray(info.size)
+                        ob.get(bytes)
+                        out.write(bytes)
                     }
                     codec.releaseOutputBuffer(outIdx, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) sawEos = true
