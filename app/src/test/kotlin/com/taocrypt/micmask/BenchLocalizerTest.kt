@@ -42,6 +42,20 @@ class BenchLocalizerTest {
     }
 
     @Test
+    fun residualPerfFragments() {
+        // Fragmen verbatim dari builder LiveRvc (perfDetail 20-blok + serial + tier-drop reason)
+        val perf = "live 汇总(20块) 特征 p50=68 p95=90 max=120ms | 合成 p50=115 p95=140 max=180ms | 就绪到推送 p50=200 p95=260ms | 预算 500ms | 丢块累计 15 静音块累计 8 声纹压低累计 3 | 声码器 NPU 前半图 p50=40 声码器 p50=60 p95=80 max=100ms | 后端 NPU | 输入排队 p50=10 p95=20 max=30ms 等名额 max=40ms 积压处理 3块：静音压缩 120ms（累计 300ms）说话段丢弃 2 块/50ms（累计 5 块/80ms，说话段丢弃样本 1234，上限 147456） 在途满丢块累计 4 | 含输入排队 p50=210 p95=270ms | 大核MHz(当前/上限) 2600/2600 | ADPF 目标 300ms（开）"
+        val id = BenchLocalizer.localize(perf, english = false, indonesian = true)
+        assertNoHan(id, "perf id")
+        val serial = BenchLocalizer.localize("标准档：每步 300ms · 特征 68ms · 合成 115ms · 初筛估算负载 61% · 串行", english = false, indonesian = true)
+        assertNoHan(serial, "serial id")
+        check(serial.contains("serial")) { serial }
+        val drop = BenchLocalizer.localize("10 秒内累计至少三次丢块或输出断流（最近：丢块）", english = false, indonesian = true)
+        assertNoHan(drop, "drop id")
+        println("BenchLocalizer: residual fragments id passed.")
+    }
+
+    @Test
     fun englishAndZhPassthrough() {
         val zh = "省电档：每步 500ms · 特征 234ms · 合成 232ms · 初筛估算负载 47%"
         val en = BenchLocalizer.localize(zh, english = true, indonesian = false)
