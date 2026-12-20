@@ -429,3 +429,21 @@ Steps:
 3. Cek: nol bocor zh/en di alur utama, nol teks terpotong di 720px, popup eksperimental muncul saat mengaktifkan NR (screenshot dialog).
 4. Regression: live start + hold preview (suara berubah), file conversion 1×, ekspor log → .log plain-text ada di Download/MicMask.
 5. Ringkasan penerimaan vs design doc §6 ditulis ke `micmask-fork-baseline/`; Fase 0–1 ditutup; lanjut perencanaan Fase 2 (NPU, fokus HuBERT NPU yang tidak tersedia).
+
+### Task 14: Wizard first-run (unduh model esensial + benchmark otomatis), 20 Des 2026
+
+Keputusan user: wizard saat startup pertama mengunduh model-model esensial, lalu langsung
+menjalankan benchmark bawaan app dan menerapkan pengaturan optimal (tier/vokoder/utas) untuk
+perangkat pengguna, sebelum dipakai pertama kali.
+
+**Files:**
+- Create: `app/src/main/kotlin/com/taocrypt/micmask/EssentialWizard.kt` (keputusan tampil murni: belum siap && belum pernah ditampilkan)
+- Create: `app/src/test/kotlin/com/taocrypt/micmask/EssentialWizardTest.kt`
+- Modify: `MainViewModel.kt` (state `essentialWizard`, `wizardPhase` 0=intro 1=unduh 2=bench 3=selesai; `downloadEssentialModels()` orkestrasi unduh atri48+base lalu sentence model dengan progres gabungan; lalu `runLiveBench()` dan tunggu `liveBenching`/`benchTuning` selesai (timeout 300s); `dismissEssentialWizard()` / `finishEssentialWizard()` menulis pref `essential_wizard_done`; inisialisasi flag dari ModelStore.status + pref)
+- Modify: `ui2/V2App.kt` (dialog wizard sesudah consent dialog: intro+ukuran, progres unduh nyata (dlProgress/dlName), tahap benchmark (liveMsg), ringkasan selesai (liveBench ter-lokalisasi BenchLocalizer), tombol Lewati/Nanti; dialog bench mandiri ditekan selama wizard aktif dan dibersihkan saat selesai)
+- Modify: `assets/i18n/en.json` + `id.json` (key baru teks wizard)
+
+Steps:
+1. RED: EssentialWizardTest (shouldShow cases) gagal compile di CI.
+2. Implementasi orkestrasi + UI + key; CI hijau (build + semua unit test, termasuk konsistensi i18n).
+3. Verifikasi device digabung Task 11: fresh install → wizard muncul setelah consent → unduh → benchmark → ringkasan → Selesai; jalankan ulang app, wizard tidak muncul lagi.
