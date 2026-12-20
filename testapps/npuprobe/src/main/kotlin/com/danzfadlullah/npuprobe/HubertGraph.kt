@@ -49,10 +49,11 @@ object HubertGraph {
         featLayers: Int = 7,
         normMode: NormMode = NormMode.AXIS2,
         featParts: Int = 3,
+        eps: Float = 1e-5f,
     ): Built {
         val o = OnnxFile(src)
         val g = Tflite.G()
-        val b = B(g, variant, normMode)
+        val b = B(g, variant, normMode, eps)
         val outs = ArrayList<Int>(); val labels = ArrayList<String>()
         fun mark(x: Int, label: String) { if (stageOutputs) { outs += x; labels += label } }
 
@@ -139,7 +140,12 @@ object HubertGraph {
         return Built(g, all, allLabels)
     }
 
-    class B(val g: Tflite.G, private val v: Variant = Variant.EXACT, private val normMode: NormMode = NormMode.AXIS2) {
+    class B(
+        val g: Tflite.G,
+        private val v: Variant = Variant.EXACT,
+        private val normMode: NormMode = NormMode.AXIS2,
+        private val eps: Float = 1e-5f,
+    ) {
         fun shp(x: Int) = g.ts[x].shape
         private fun scalar(p: String, value: Float): Int =
             if (v == Variant.EXACT_R1) g.floats(p, intArrayOf(1), 1) { it.putFloat(value) } else g.scalar(p, value)
@@ -237,7 +243,7 @@ object HubertGraph {
             val m = dwMean(x, len, "${p}_m")
             val d = sub(x, m)
             val v = dwMean(mul(d, d), len, "${p}_v")
-            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", eps))))
             return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
         }
 
@@ -255,7 +261,7 @@ object HubertGraph {
             val m = bmmMean(x, len, "${p}_m")
             val d = sub(x, m)
             val v = bmmMean(mul(d, d), len, "${p}_v")
-            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", eps))))
             return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
         }
 
@@ -271,7 +277,7 @@ object HubertGraph {
         /** (x - mean) / sqrt(var + eps) · γ + β */
         fun norm(x: Int, ax: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
             val d = sub(x, mean(x, ax)); val variance = mean(mul(d, d), ax)
-            val den = add(variance, scalar("${p}_eps", 1e-5f))
+            val den = add(variance, scalar("${p}_eps", eps))
             val n = if (v == Variant.NORM_RSQRT) mul(d, op(76, intArrayOf(den), shp(den))) else div(d, sqrt(den))
             return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
         }

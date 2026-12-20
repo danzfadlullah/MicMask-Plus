@@ -228,9 +228,10 @@ class MainActivity : Activity() {
         val input = FloatArray(HubertGraph.N_IN) { (sin(it * 0.01) * 0.1).toFloat() }
         val src = ModelSource.target(this)
         fun feat(tag: String, layers: Int = 1, parts: Int = 3, variant: HubertGraph.Variant = HubertGraph.Variant.EXACT,
-                 norm: HubertGraph.NormMode = HubertGraph.NormMode.AXIS2, proj: Boolean = false, pos: Boolean = false) = runTahap(
+                 norm: HubertGraph.NormMode = HubertGraph.NormMode.AXIS2, proj: Boolean = false, pos: Boolean = false,
+                 eps: Float = 1e-5f) = runTahap(
             tag,
-            HubertGraph.build(src, variant, stageOutputs = false, featLayers = layers, featParts = parts, normMode = norm, includeProj = proj, includePos = pos),
+            HubertGraph.build(src, variant, stageOutputs = false, featLayers = layers, featParts = parts, normMode = norm, includeProj = proj, includePos = pos, eps = eps),
             input,
         )
         // lapisan pertama, dipecah
@@ -250,10 +251,39 @@ class MainActivity : Activity() {
         // feature extractor utuh (tanpa proj/pos)
         feat("feat4_only", layers = 4)
         feat("feat7_only", layers = 7)
+        // duga: varians sangat kecil + eps 1e-5 (subnormal fp16) di-flush ke 0 -> bagi nol
+        feat("feat1_eps1e3", parts = 3, eps = 1e-3f)
+        feat("feat1_eps1e2", parts = 3, eps = 1e-2f)
         log("=== Tahap lanjutan ===")
         feat("proj", layers = 7, proj = true)
         feat("pos", layers = 7, proj = true, pos = true)
         log(if (firstBadStage.isNotEmpty()) "Tahap pertama yang menyimpang: $firstBadStage" else "Semua tahap lolos (NaN tidak tereproduksi)")
+    }
+
+    /** Untuk keluaran 4D [1,1,T,C]: hitung jumlah kanal dengan varians ~0 (calon penyebab bagi nol). */
+    private fun channelVarStats(label: String, a: FloatArray): String? {
+        // bentuk T x C dideteksi dari panjang total; C = 512 atau 768 pada graf HuBERT
+        val c = when {
+            a.size % 512 == 0 -> 512
+            a.size % 768 == 0 -> 768
+            else -> return null
+        }
+        val t = a.size / c
+        if (t < 2) return null
+        var zero = 0; var tiny = 0
+        var minV = Double.MAX_VALUE; var maxV = 0.0
+        for (ch in 0 until c) {
+            var m = 0.0
+            for (i in 0 until t) m += a[i * c + ch].toDouble().takeIf { it.isFinite() } ?: 0.0
+            m /= t
+            var v = 0.0
+            for (i in 0 until t) { val d = (a[i * c + ch].takeIf { it.isFinite() }?.toDouble() ?: 0.0) - m; v += d * d }
+            v /= t
+            if (v == 0.0) zero++ else if (v < 1e-6) tiny++
+            if (v < minV) minV = v
+            if (v > maxV) maxV = v
+        }
+        return "kanal T=$t C=$c: varians==0 -> $zero, <1e-6 -> $tiny, min=${"%.3e".format(minV)}, max=${"%.3g".format(maxV)}"
     }
 
     /** Jalankan satu graf tahap: NPU dulu, lalu CPU (bila bisa) sebagai pembanding. */
@@ -266,6 +296,7 @@ class MainActivity : Activity() {
         if (!npu.ok) log("  NPU gagal: ${npu.err?.take(140)}")
         if (a != null) log("  NPU: n=${a.size} NaN=${ProbeMath.nanCount(a)} inf=${ProbeMath.infCount(a)} " +
             "maxAbs=${"%.1f".format(ProbeMath.finiteMaxAbs(a))} >60000=${ProbeMath.nearFp16Limit(a)} (${"%.0f".format(npu.ms)}ms)")
+        if (a != null) channelVarStats(label, a)?.let { log("  $it") }
         val cpu = runner.run(f, listOf(input), npu = false, tag = "stage_$label")
         val c = if (cpu.ok) cpu.arrays.firstOrNull() else null
         if (c != null) log("  CPU: NaN=${ProbeMath.nanCount(c)} inf=${ProbeMath.infCount(c)} " +
