@@ -56,6 +56,25 @@ class BenchLocalizerTest {
     }
 
     @Test
+    fun calibrateResultFragments() {
+        // Teks verbatim dari builder hasil kalibrasi RvcTuner (jalur Dimensity/PR #3)
+        val noWinner = "本次没有配置同时通过连续出声和积压测量，保留原配置。有效初筛 16 组，完成人声回放 0 组。"
+        val id1 = BenchLocalizer.localize(noWinner, english = false, indonesian = true)
+        assertNoHan(id1, "calibrate no-winner id")
+        check(id1.contains("Penyaringan awal valid 16 grup")) { id1 }
+        val winner = "本音色测速结果\nprof\n块就绪到推送 p50/p95 200/260 ms，输出排队 p95 300 ms\n本轮人声回放（常规起播）待混音积压 p95 100 ms（目标 < 500 ms，达到目标）\n回放吞吐 1.234×，丢块 5，模拟播放断流 2\n有效初筛 16 组，完成人声回放 3 组。端到端延迟待外部录音测量。"
+        val id2 = BenchLocalizer.localize(winner, english = false, indonesian = true)
+        assertNoHan(id2, "calibrate winner id")
+        check(id2.contains("target tercapai")) { id2 }
+        val startup = "按本次实测写入节拍模拟起播。后半段 12 块，常规首读距首块 40 ms，读空 1 次。候选首块观察 30 ms，首读距首块 35 ms，读空 0 次。后半段及全段通过连续性与余量检查。"
+        val id3 = BenchLocalizer.localize(startup, english = false, indonesian = true)
+        assertNoHan(id3, "startup report id")
+        val fail = BenchLocalizer.localize("失败：还没授权 Shizuku", english = false, indonesian = true)
+        check(fail.contains("Gagal:")) { fail }
+        println("BenchLocalizer: calibrate fragments id passed.")
+    }
+
+    @Test
     fun englishAndZhPassthrough() {
         val zh = "省电档：每步 500ms · 特征 234ms · 合成 232ms · 初筛估算负载 47%"
         val en = BenchLocalizer.localize(zh, english = true, indonesian = false)
