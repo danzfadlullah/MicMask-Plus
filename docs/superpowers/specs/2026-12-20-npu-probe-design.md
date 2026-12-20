@@ -73,3 +73,16 @@ verifikasi cosine, perbaikannya disalin ke `MtkHubert.kt` di aplikasi utama.
 - Ukuran graf mini dan nilai input uji ditentukan pelaksana.
 - Langkah CI: menambah `:npuprobe:assembleRelease` di job build dan menyalin APK-nya ke
   release berjalan; tidak mengubah langkah aplikasi utama.
+
+## Revisi 2 (permintaan pengguna, 20 Des)
+
+Supaya sesederhana mungkin:
+
+- **Satu tombol utama saja.** Label berubah sesuai keadaan: "Model belum ada, unduh atau impor dulu"
+  saat model belum siap; "Mulai uji" saat siap.
+- **Model wajib ada dulu**, seperti MicMask meminta model esensial: menekan tombol saat model belum
+  ada membuka dialog dua pilihan (Unduh 117 MB dari backup `models-v1`, atau Impor file).
+- **Satu tombol menjalankan semua uji berurutan**: info perangkat, uji operator, bisect tahap, lalu
+  graf penuh dengan empat varian (exact, exact + skalar rank-1, GELU tanh, LayerNorm RSQRT).
+- **Log tersimpan otomatis ke folder Download** setiap tahap selesai (dan sekali di akhir dengan
+  Toast berisi path); tidak ada tombol bagikan/bersihkan.
