@@ -55,8 +55,8 @@ jobs:
             echo "no secret keystore; using ephemeral runner keystore"
           fi
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build APKs + unit tests (app + probe NPU)
-        run: ./gradlew --no-daemon --parallel --build-cache :app:assembleRelease :app:testDebugUnitTest :npuprobe:assembleRelease :npuprobe:testDebugUnitTest -PsigningProps=signing.properties
+      - name: Build debug APK + unit tests
+        run: ./gradlew --no-daemon --parallel --build-cache :app:assembleRelease :app:testDebugUnitTest -PsigningProps=signing.properties
       - name: APK identity (best effort)
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1)
@@ -73,8 +73,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p publish
-          cp app/build/outputs/apk/release/*.apk publish/app-release.apk
-          cp testapps/npuprobe/build/outputs/apk/release/*.apk publish/npuprobe-release.apk
           gh release view dev-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete dev-build -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
-          gh release create dev-build -R "$GITHUB_REPOSITORY" publish/app-release.apk publish/npuprobe-release.apk --prerelease --title "dev-build (rolling)" --notes "APK terakhir dari workflow_dispatch (MicMask + probe NPU); ditimpa tiap build."
+          gh release create dev-build -R "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk --prerelease --title "dev-build (rolling)" --notes "Debug APK terakhir dari workflow_dispatch; ditimpa tiap build."
