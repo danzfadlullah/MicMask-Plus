@@ -171,9 +171,9 @@ object CoverAudio {
         codec.configure(format, null, null, 0)
         codec.start()
         val deadline = System.currentTimeMillis() + 180_000
-        try {
         var shorts = ShortArray(1 shl 18)
         var nShorts = 0
+        try {
         val info = MediaCodec.BufferInfo()
         var sawInputEos = false
         var sawOutputEos = false
