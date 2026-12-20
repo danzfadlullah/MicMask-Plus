@@ -27,6 +27,16 @@ object ProbeMath {
         return if (i == 0) Double.NaN else acc / (i / d)
     }
 
+    /** Nilai absolut terbesar yang finite (mengabaikan NaN/inf), -1 bila tidak ada. */
+    fun finiteMaxAbs(x: FloatArray): Double {
+        var m = -1.0
+        for (v in x) if (v.isFinite()) { val a = abs(v.toDouble()); if (a > m) m = a }
+        return m
+    }
+
+    /** Jumlah elemen yang mendekati/melewati batas fp16 (65504); petunjuk overflow saat NPU berhitung fp16. */
+    fun nearFp16Limit(x: FloatArray, limit: Float = 60000f): Int = x.count { it.isFinite() && abs(it) > limit }
+
     fun maxAbsDiff(a: FloatArray, b: FloatArray): Double {
         val n = minOf(a.size, b.size)
         var m = 0.0

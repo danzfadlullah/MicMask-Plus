@@ -24,8 +24,21 @@ object HubertGraph {
 
     class Built(val g: Tflite.G, val outputs: List<Int>, val labels: List<String>)
 
-    /** Bangun graf v2 (768) atau v1 (256, 9 lapisan + final_proj). */
-    fun build(src: File, variant: Variant = Variant.EXACT, stageOutputs: Boolean = true, v1: Boolean = false): Built {
+    /**
+     * Bangun graf v2 (768) atau v1 (256, 9 lapisan + final_proj).
+     * [maxLayers] >= 0 membatasi jumlah lapisan transformer; [includeProj]/[includePos] false
+     * memotong graf setelah feature extractor / setelah proj, supaya tiap tahap bisa diuji
+     * sendiri (graf lebih kecil, CPU bisa mengompilasi, dan NaN bisa dilacak per tahap).
+     */
+    fun build(
+        src: File,
+        variant: Variant = Variant.EXACT,
+        stageOutputs: Boolean = true,
+        v1: Boolean = false,
+        maxLayers: Int = -1,
+        includeProj: Boolean = true,
+        includePos: Boolean = true,
+    ): Built {
         val o = OnnxFile(src)
         val g = Tflite.G()
         val b = B(g, variant)
@@ -51,10 +64,12 @@ object HubertGraph {
         val tt = b.shp(x)[2]; val c = b.shp(x)[3]
         require(tt == FRAMES && c == 512) { "feature extractor ${b.shp(x).toList()} bukan [1,1,50,512]" }
         mark(x, "feat[1,1,50,512]")
+        if (!includeProj) return Built(g, listOf(x), listOf("feat[1,1,50,512]"))
         x = b.reshape(x, intArrayOf(tt, c))
         x = b.norm(x, 1, o.f32("hubert.layer_norm.weight"), o.f32("hubert.layer_norm.bias"), "ln0")
         x = b.fc(x, linOf(o, "/post_extract_proj"), 1f, "proj")
         mark(x, "proj[50,768]")
+        if (!includePos) return Built(g, listOf(x), listOf("proj[50,768]"))
         val d = 768
         val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv ${pt.dims.toList()}" }
         val pw = o.f32("hubert.encoder.pos_conv.0.weight"); val pb = o.f32("hubert.encoder.pos_conv.0.bias")
@@ -72,7 +87,7 @@ object HubertGraph {
 
         val h = 12; val dh = 64; val sc = 1f / kotlin.math.sqrt(dh.toFloat())
         fun heads(y: Int) = b.transpose(b.reshape(y, intArrayOf(tt, h, dh)), intArrayOf(1, 0, 2))
-        val layers = if (v1) 9 else 12
+        val layers = if (maxLayers >= 0) maxLayers else if (v1) 9 else 12
         for (l in 0 until layers) {
             val p = "/encoder/layers.$l"; val pre = "hubert.encoder.layers.$l."
             val q = heads(b.fc(x, linOf(o, "$p/self_attn", "MatMul", "Add"), sc, "q$l"))
@@ -91,9 +106,14 @@ object HubertGraph {
             val w = o.f32("final_proj_wT")
             x = b.fcDense(x, FloatArray(256 * 768) { val oo = it / 768; val ii = it % 768; w[ii * 256 + oo] }, 256, o.f32("final_proj_b"), "fproj")
         }
-        mark(x, if (v1) "out[50,256]" else "out[50,768]")
+        val lastLabel = when {
+            v1 -> "out[50,256]"
+            layers == 0 -> "pos[50,768]"
+            else -> "layer${layers - 1}[50,768]"
+        }
+        mark(x, lastLabel)
         val all = if (stageOutputs) outs.distinct() else listOf(x)
-        val allLabels = if (stageOutputs) labels else listOf(if (v1) "out[50,256]" else "out[50,768]")
+        val allLabels = if (stageOutputs) labels else listOf(lastLabel)
         return Built(g, all, allLabels)
     }
 
