@@ -18,7 +18,7 @@ class CoverAudioTest {
         // vokal +6 dB (~x2): 0.5+1.6=2.1 -> peak tetap 0.95, rasio terhadap inst berubah
         val (m2, _) = CoverAudio.mixCover(instL, instR, vocL, vocR, vocGainDb = 6f, instGainDb = 0f)
         check(abs(m2[0] - 0.95f) < 1e-5f) { "peak +6dB tetap 0.95: ${m2[0]}" }
-        check(m2[1] / m2[0] < ml[1] / ml[0] * 0.9f) { "vokal +6dB harus dominan: ${m2[1] / m2[0]} vs ${ml[1] / ml[0]}" }
+        check(abs(m2[1] / m2[0]) < abs(ml[1] / ml[0]) * 0.9f) { "vokal +6dB harus dominan: ${m2[1] / m2[0]} vs ${ml[1] / ml[0]}" }
         // hening tetap hening (tanpa pembagian nol)
         val (sil, _) = CoverAudio.mixCover(FloatArray(3), FloatArray(3), FloatArray(3), FloatArray(3), 0f, 0f)
         check(sil.all { it == 0f }) { "hening harus tetap hening" }
