@@ -452,3 +452,33 @@ Steps:
   (`openEssentialWizard()` me-reset fase ke intro; unduh bersifat idempotent — hanya
   yang kurang yang diambil; benchmark selalu dijalankan ulang dan diterapkan).
   Verifikasi Task 11 menyertakan membuka wizard dari Pengaturan.
+
+### Task 15: Cover lagu (pisah vokal on-device → ubah suara → campur), 20 Des 2026
+
+Keputusan user: alur otomatis di HP — masukkan lagu (impor lokal; YouTube langsung = fase lanjutan),
+app memisahkan vokal (MDX-Net), mengubah vokal (engine file VC existing), mencampur dengan
+instrumental hasil separasi, ekspor WAV. Progres nyata per tahap; estimasi waktu adaptif +
+peringatan perangkat lemah sebelum mulai.
+
+Model separasi: `Kim_Vocal_2.onnx` (UVR MDX-Net, mirror HF `aaatmy/uvr-mdx-net-onnx`, MIT —
+kredit Anjok07/aufr33 UVR + KimberleyJensen; arsitektur kuielab MIT). 66.759.214 byte,
+sha256 `ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b`.
+Parameter: sr 44100 stereo, n_fft 7680, hop 1024, dim_f 3072, dim_t 256, compensate 1.009,
+input `[1,4,3072,256]`. Diunduh app langsung dari HF resolve URL + verifikasi sha256
+(fork tidak mendistribusikan ulang weights; kredit ditambah di NOTICE.md fork).
+
+Steps:
+1. 15a FFT/STFT murni (`MdxStft.kt`): FFT mixed-radix 7680 (2^9·3·5), STFT center reflect-pad
+   Hann periodic, iSTFT WOLA. Test JVM: roundtrip identitas, framing 256 frame/chunk.
+2. 15b `MdxSeparator`: plan chunk UVR (chunk=hop*(dim_t-1), trim=n_fft/2, overlap 0.25,
+   zero 3 bin pertama, window hanning + divider, instrumental = mix − vokal*compensate),
+   progres per chunk + callback untuk chunk pertama (estimasi). Test: model identitas →
+   output ≈ input; plan math.
+3. 15c Pipeline di VM: decode stereo 44.1k → separasi → mono 16k → engine file VC existing →
+   resample 48k→44.1k vokal hasil → campur (gain vokal/instrumental, soft-clip, peak 0.95) →
+   WAV ekspor. Downloader model cover (progres + sha256) ke filesDir/cover/.
+4. 15d UI: kartu "Cover lagu" di halaman Voice; halaman: impor lagu, info durasi,
+   dialog estimasi/peringatan (core/RAM/durasi), progres 3 tahap nyata, slider gain,
+   putar hasil, simpan WAV, bagikan.
+5. 15e Key en/id baru + NOTICE fork (kredit model). CI hijau tiap sub-step.
+6. Verifikasi device (user): lagu sampel 30 dtk dulu (waktu + kualitas pisah), lalu lagu penuh.
