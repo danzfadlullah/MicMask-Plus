@@ -221,40 +221,21 @@ object MtkHubert {
             return op(BMM, intArrayOf(a, b), intArrayOf(sa[0], sa[1], if (adjY) sb[1] else sb[2]), 101) { fb -> fb.startTable(3); fb.addBoolean(1, adjY, false); fb.endTable() }
         }
         /**
-         * mtknpu9：mean lewat DEPTHWISE_CONV_2D (kernel = panjang waktu, stride = panjang waktu, bobot 1).
-         * Mengapa: NPU MediaTek salah menghitung MEAN pada sumbu bukan-terakhir untuk tensor 4D besar
-         * （uji perangkat MT6878: GroupNorm dengan MEAN menghasilkan inf di 69% elemen, sedangkan depthwise
-         * memberi hasil normal). Dipakai untuk semua normalisasi HuBERT yang menormalkan sepanjang waktu.
+         * mtknpu9：normalisasi sepanjang sumbu waktu untuk [T,C] atau [1,1,T,C].
+         * Akar masalah NaN/inf HuBERT NPU MT6878 (dibuktikan lewat aplikasi probe): operator MEAN
+         * sebenarnya benar, tetapi eps 1e-5 berada di bawah batas normal fp16 (6.1e-5) sehingga
+         * di-flush NPU menjadi 0; kanal dengan varians sangat kecil lalu dibagi nol dan menghasilkan
+         * inf. Dengan eps 1e-3 hasil NPU identik dengan CPU (cosine 1.0000) dan tanpa inf.
          */
-        private fun dwMean(x: Int, len: Int, p: String): Int {
-            val c = shp(x)[3]
-            val w = g.floats("${p}_w", intArrayOf(1, 1, len, c), len * c) { bb -> repeat(len * c) { bb.putFloat(1f) } }
-            val b = fl("${p}_b", FloatArray(c))
-            val sum = op(4, intArrayOf(x, w, b), intArrayOf(1, 1, 1, c), 2) { fb ->
-                fb.startTable(5); fb.addByte(0, 1.toByte(), 0); fb.addInt(1, len, 0); fb.addInt(2, 1, 0); fb.endTable()
-            }
-            return mul(sum, scalar("${p}_inv", 1f / len))
-        }
-
-        /** Normalisasi sepanjang sumbu waktu untuk [T,C] atau [1,1,T,C], memakai dwMean (tanpa op MEAN). */
         fun normTime(x: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
-            val sh = shp(x)
-            val four = sh.size == 4
-            val len = if (four) sh[2] else sh[0]
-            val c = if (four) sh[3] else sh[1]
-            val x4 = if (four) x else reshape(x, intArrayOf(1, 1, len, c))
-            val m = dwMean(x4, len, "${p}_m")
-            val d = sub(x4, m)
-            val v = dwMean(mul(d, d), len, "${p}_v")
-            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
-            val y = add(mul(n, fl("${p}_g", gamma)), fl("${p}_b", beta))
-            return if (four) y else reshape(y, intArrayOf(len, c))
+            val ax = if (shp(x).size == 4) 2 else 1
+            return norm(x, ax, gamma, beta, p)
         }
 
         /** (x - mean) / sqrt(var + eps) · γ + β，沿 ax 归一化 */
         fun norm(x: Int, ax: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
             val d = sub(x, mean(x, ax)); val v = mean(mul(d, d), ax)
-            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-3f))))
             return add(mul(n, fl("${p}_g", gamma)), fl("${p}_b", beta))
         }
     }
@@ -358,7 +339,7 @@ object MtkHubert {
      * 打开天玑 NPU 版 HuBERT。dim = 256（v1）或 768（v2）；samples = 校验用的 16320 采样输入；ref = CPU 版输出（同布局）。
      * 文件放在 hubert 文件旁：<stem>.mtkhub2_v1|v2_（mtkhub2：修 int32_data 零点后改名，旧失败记录自动作废）<VERSION>.tflite / .cache/ / .json
      */
-    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub3_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
+    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub4_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
 
     /** 这个维度已编译（缓存完整）且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场编译） */
     fun ready(src: File, dim: Int): Boolean {
