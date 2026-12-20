@@ -241,6 +241,8 @@ class MainActivity : Activity() {
         feat("feat1_r1", parts = 3, variant = HubertGraph.Variant.EXACT_R1)
         feat("feat1_rsqrt", parts = 3, variant = HubertGraph.Variant.NORM_RSQRT)
         feat("feat1_transpose", parts = 3, norm = HubertGraph.NormMode.TRANSPOSE)
+        feat("feat1_depthwise", parts = 3, norm = HubertGraph.NormMode.DEPTHWISE)
+        feat("feat1_gn_only_depthwise", parts = 2, norm = HubertGraph.NormMode.DEPTHWISE)
         // feature extractor utuh (tanpa proj/pos)
         feat("feat4_only", layers = 4)
         feat("feat7_only", layers = 7)

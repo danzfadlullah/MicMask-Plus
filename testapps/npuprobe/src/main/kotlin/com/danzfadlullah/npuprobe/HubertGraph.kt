@@ -19,6 +19,7 @@ object HubertGraph {
     enum class NormMode(val label: String) {
         AXIS2("norm axis=2 (seperti aplikasi)"),
         TRANSPOSE("norm transpose [C,T] axis=1"),
+        DEPTHWISE("mean lewat depthwise conv"),
     }
 
     enum class Variant(val label: String) {
@@ -65,7 +66,11 @@ object HubertGraph {
                 if (featParts >= 2) {
                     val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
                     val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
-                    x = if (normMode == NormMode.TRANSPOSE) b.normOverTime(x, gm, bt, "gn") else b.norm(x, 2, gm, bt, "gn")
+                    x = when (normMode) {
+                        NormMode.TRANSPOSE -> b.normOverTime(x, gm, bt, "gn")
+                        NormMode.DEPTHWISE -> b.normDepthwise(x, gm, bt, "gn")
+                        else -> b.norm(x, 2, gm, bt, "gn")
+                    }
                 }
                 if (featParts >= 3) x = b.gelu(x)
             } else {
@@ -187,9 +192,9 @@ object HubertGraph {
 
         fun softmax(x: Int) = op(Tflite.SOFTMAX, intArrayOf(x), shp(x), Tflite.OPT_SOFTMAX) { fb -> fb.startTable(1); fb.addFloat(0, 1f, 0.0); fb.endTable() }
 
-        fun mean(x: Int, ax: Int): Int {
-            val s = shp(x).copyOf(); s[ax] = 1
-            return op(Tflite.MEAN, intArrayOf(x, g.i32("ax", intArrayOf(ax))), s, Tflite.OPT_MEAN) { fb -> fb.startTable(1); fb.addBoolean(0, true, false); fb.endTable() }
+        fun mean(x: Int, ax: Int, keep: Boolean = true): Int {
+            val s = if (keep) shp(x).copyOf().also { it[ax] = 1 } else shp(x).filterIndexed { i, _ -> i != ax }.toIntArray().let { if (it.isEmpty()) intArrayOf(1) else it }
+            return op(Tflite.MEAN, intArrayOf(x, g.i32("ax", intArrayOf(ax))), s, Tflite.OPT_MEAN) { fb -> fb.startTable(1); fb.addBoolean(0, keep, false); fb.endTable() }
         }
 
         fun reshape(x: Int, s: IntArray) = op(Tflite.RESHAPE, intArrayOf(x, g.i32("shape", s)), s)
@@ -212,6 +217,26 @@ object HubertGraph {
             return op(Tflite.BATCH_MATMUL, intArrayOf(a, b), intArrayOf(sa[0], sa[1], if (adjY) sb[1] else sb[2]), Tflite.OPT_BMM) { fb ->
                 fb.startTable(3); fb.addBoolean(1, adjY, false); fb.endTable()
             }
+        }
+
+        /** Mean per kanal lewat DEPTHWISE_CONV_2D (kernel = panjang waktu, stride = panjang waktu). */
+        private fun dwMean(x: Int, len: Int, p: String): Int {
+            val c = shp(x)[3]
+            val w = g.floats("${p}_w", intArrayOf(1, 1, len, c), len * c) { bb -> repeat(len * c) { bb.putFloat(1f / len) } }
+            val b = g.fl("${p}_b", FloatArray(c))
+            return op(4, intArrayOf(x, w, b), intArrayOf(1, 1, 1, c), 2) { fb ->
+                fb.startTable(5); fb.addByte(0, 1.toByte(), 0); fb.addInt(1, len, 0); fb.addInt(2, 1, 0); fb.endTable()
+            }
+        }
+
+        /** GroupNorm versi depthwise: mean/var dihitung tanpa op MEAN (kandidat perbaikan NaN NPU). */
+        fun normDepthwise(x: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
+            val len = shp(x)[2]
+            val m = dwMean(x, len, "${p}_m")
+            val d = sub(x, m)
+            val v = dwMean(mul(d, d), len, "${p}_v")
+            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
+            return add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
         }
 
         /** Norm per kanal atas sumbu waktu untuk [1,1,T,C]: reshape [T,C] → transpose [C,T] → norm axis=1 → balik. */

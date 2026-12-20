@@ -8,7 +8,7 @@ class OpCasesTest {
     @Test
     fun casesAreWellFormed() {
         val cases = OpCases.all()
-        assertEquals(8, cases.size)
+        assertEquals(11, cases.size)
         assertEquals(cases.map { it.name }.toSet().size, cases.size)
         for (c in cases) {
             assertEquals("jumlah input vs shape ${c.name}", c.inputs.size, c.shapes.size)

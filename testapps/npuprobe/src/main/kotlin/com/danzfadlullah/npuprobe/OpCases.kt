@@ -163,6 +163,25 @@ object OpCases {
             }
         }
 
+        // 9-11. MEAN 4D pada ukuran besar: axis=2 keep, axis=2 tanpa keep, axis=3 keep
+        fun meanRef(src: FloatArray, t: Int, c: Int, axis2: Boolean): FloatArray {
+            return if (axis2) FloatArray(c) { ch -> (0 until t).sumOf { src[it * c + ch].toDouble() }.div(t).toFloat() }
+            else FloatArray(t) { tt -> (0 until c).sumOf { src[tt * c + it].toDouble() }.div(c).toFloat() }
+        }
+        run {
+            val t = 256; val c = 64
+            val shape = intArrayOf(1, 1, t, c); val x = wave(t * c, 61)
+            val ref = meanRef(x, t, c, true)
+            cases += Case("mean_axis2_keep", listOf(x), listOf(shape), { b -> b.mean(b.g.input("x", shape), 2) }) { ref }
+            cases += Case("mean_axis2_nokeep", listOf(x), listOf(shape), { b -> b.mean(b.g.input("x", shape), 2, keep = false) }) { ref }
+        }
+        run {
+            val t = 64; val c = 256
+            val shape = intArrayOf(1, 1, t, c); val x = wave(t * c, 67)
+            val ref = meanRef(x, t, c, false)
+            cases += Case("mean_axis3_keep", listOf(x), listOf(shape), { b -> b.mean(b.g.input("x", shape), 3) }) { ref }
+        }
+
         return cases
     }
 }
