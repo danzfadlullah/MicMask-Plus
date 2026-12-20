@@ -229,7 +229,7 @@ object MtkHubert {
         private fun dwMean(x: Int, len: Int, p: String): Int {
             val c = shp(x)[3]
             val w = g.floats("${p}_w", intArrayOf(1, 1, len, c), len * c) { bb -> repeat(len * c) { bb.putFloat(1f) } }
-            val b = g.fl("${p}_b", FloatArray(c))
+            val b = fl("${p}_b", FloatArray(c))
             val sum = op(4, intArrayOf(x, w, b), intArrayOf(1, 1, 1, c), 2) { fb ->
                 fb.startTable(5); fb.addByte(0, 1.toByte(), 0); fb.addInt(1, len, 0); fb.addInt(2, 1, 0); fb.endTable()
             }
@@ -247,7 +247,7 @@ object MtkHubert {
             val d = sub(x4, m)
             val v = dwMean(mul(d, d), len, "${p}_v")
             val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-5f))))
-            val y = add(mul(n, g.fl("${p}_g", gamma)), g.fl("${p}_b", beta))
+            val y = add(mul(n, fl("${p}_g", gamma)), fl("${p}_b", beta))
             return if (four) y else reshape(y, intArrayOf(len, c))
         }
 
