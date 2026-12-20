@@ -46,14 +46,29 @@ class MdxStftTest {
         val re = FloatArray(n); val im = FloatArray(n)
         val bin = 100
         for (t in 0 until n) re[t] = cos(2.0 * PI * bin * t / n).toFloat()
+        val origRe = re.copyOf()
         Fft7680.fft(re, im, inverse = false)
         var peak = 0; var peakMag = -1.0
         for (k in 0 until n) {
             val m = abs(re[k].toDouble()) + abs(im[k].toDouble())
             if (m > peakMag) { peakMag = m; peak = k }
         }
-        check(peak == bin) { "peak bin=$peak harus $bin" }
-        println("MdxStft: FFT7680 sine peak at bin $bin, passed.")
+        // cos nyata: puncak kembar di bin dan n-bin dengan magnitudo sama (n/2)
+        check(peak == bin || peak == n - bin) { "peak bin=$peak harus $bin atau ${n - bin}" }
+        val mag100 = kotlin.math.hypot(re[bin].toDouble(), im[bin].toDouble())
+        check(abs(mag100 - n / 2.0) < 1.0) { "magnitudo bin100=$mag100 harus ~${n / 2}" }
+        // verifikasi bin sampel terhadap DFT naif parsial
+        for (k in listOf(100, 1000, 3839)) {
+            var sr = 0.0; var si = 0.0
+            for (t in 0 until n) {
+                val a = -2.0 * PI * k * t / n
+                sr += origRe[t] * cos(a)
+                si += origRe[t] * sin(a)
+            }
+            val err = kotlin.math.hypot(re[k] - sr, im[k] - si)
+            check(err < 0.5) { "bin $k err=$err" }
+        }
+        println("MdxStft: FFT7680 sine peak at bin $bin (or mirror), sampled DFT ok, passed.")
     }
 
     @Test
