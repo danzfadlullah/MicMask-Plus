@@ -1,3 +1,8 @@
+> **Fork notice (MicMask Plus):** this repository is a personal fork of MicMask with an
+> Indonesian UI, Shizuku-required mode, preset model repositories, and a first-run setup
+> wizard. See [README.md](README.md) (Indonesian) for the fork's own documentation.
+> The document below is the upstream English README, kept as-is.
+
 # MicMask
 
 **Truly native real-time AI voice changer for Android**

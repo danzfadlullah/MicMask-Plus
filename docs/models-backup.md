@@ -31,7 +31,7 @@ Manifest hanya berisi suara atri48 + base + file-conversion + FCPE (sumber unggu
 
 1. Unduh file dari release `models-v1` ke ponsel (atau via `gh release download models-v1`).
 2. Verifikasi sha256 cocok dengan tabel di atas, lalu salah satu:
-   - **Lewat app (disarankan)**: MicMask ID → tab Voice → AI Voice → 「导入模型」(Impor model),
+   - **Lewat app (disarankan)**: MicMask Plus → tab Ubah suara → AI → "Impor model",
      pilih ketujuh file sekaligus (multi-pilih). App memvalidasi ONNX sebelum menyimpan.
    - **Letakkan manual**: salin ke `Android/data/com.danzfadlullah.micmask/files/models/`
      (Android 11+ kadang ada issue kepemilikan file via adb push; impor lewat app paling aman).
