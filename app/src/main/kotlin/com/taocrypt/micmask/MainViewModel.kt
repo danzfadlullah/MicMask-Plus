@@ -184,12 +184,16 @@ data class UiState(
     val wizardBenchProgress: Float = -1f,
     /** fork 向导：测速当前阶段说明 */
     val wizardBenchStage: String = "",
-    /** fork 向导：本次测速是否产生了可用且达标的配置（决定 preset 是否保留 benchmark 核心） */
-    val wizardBenchOk: Boolean = false,
-    /** fork 向导：测速完成后用户选择的预设（0 均衡 1 低延迟 2 高音质） */
-    val wizardPreset: Int = 0,
-    /** fork 向导：当前预设应用后的中文/本地化摘要 */
-    val wizardPresetSummary: String = "",
+    /** fork 向导：三条声码器路径实测合成耗时 ms（-1 = 未测/不可用） */
+    val wizardPathMsOrt: Int = -1,
+    val wizardPathMsNeon: Int = -1,
+    val wizardPathMsNpu: Int = -1,
+    /** fork 向导：benchmark 推荐的路径码 1=ORT 2=NEON 3=NPU（0 = 无推荐） */
+    val wizardRecommendedPath: Int = 0,
+    /** fork 向导：用户当前选择的路径码（0 = 未选/自动） */
+    val wizardPathChoice: Int = 0,
+    /** fork 向导：用户点选路径后的摘要 */
+    val wizardPathNote: String = "",
     /** fork: 当前没有 Shizuku/ROOT 权限（启动门阻断中） */
     val permBlocked: Boolean = false,
     /** fork cover lagu：已导入歌曲（空 = 未导入） */
@@ -3210,183 +3214,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // fork: orkestrasi benchmark per-preset di wizard (Task 19) — tiap preset dikalibrasi
-    // dengan setelannya sendiri agar profil cache PR #3 terpisah per preset, tidak tumpang tindih.
+    // fork: job probe jalur wizard (Task 20) — hanya menguji ORT/NEON/NPU, bukan kalibrasi penuh.
     private var wizardBenchJob: kotlinx.coroutines.Job? = null
     private var wizardBenchStarted = false
-    private var wizardPerPreset = false
-    private var wizardBenchPresetIndex = 0
-    private var wizardBenchPreset: DeviceProfile.Preset = DeviceProfile.Preset.BALANCED
-    private val presetBenchOk = mutableMapOf<DeviceProfile.Preset, Boolean>()
-    private val presetBenchSummary = mutableMapOf<DeviceProfile.Preset, String>()
 
-    private suspend fun awaitWizardBench(): Boolean {
-        val t0 = System.currentTimeMillis()
-        var sawActive = false
-        while (System.currentTimeMillis() - t0 < 300_000) {
-            val s = _state.value
-            if (!s.essentialWizard) return false
-            if (s.liveBenching || s.benchTuning) sawActive = true
-            // Ambil progres real-time dari shell selama kalibrasi PR #3 (atau hitung langkah saat thread tuning).
-            if (s.liveBenching && CpuPin.mediaTek && aiSchedPr3()) {
-                val raw = withContext(Dispatchers.IO) { com.taocrypt.micmask.inject.MicInjector.calStatus() }
-                val snap = BenchmarkProgress.parse(raw)
-                if (snap != null) {
-                    val stage = BenchmarkProgress.stageLabel(snap) { k, args -> tr(k, *args) }
-                    if (wizardPerPreset) {
-                        val overall = ((wizardBenchPresetIndex + snap.progress) / 3f).coerceIn(0f, 1f)
-                        _state.value = _state.value.copy(
-                            wizardBenchProgress = overall,
-                            wizardBenchStage = presetDisplayName(wizardBenchPreset) + " · " + stage,
-                        )
-                    } else {
-                        _state.value = _state.value.copy(wizardBenchProgress = snap.progress, wizardBenchStage = stage)
-                    }
-                }
-            } else if (s.benchTuning && s.wizardBenchProgress < 0.7f) {
-                _state.value = _state.value.copy(wizardBenchProgress = 0.7f, wizardBenchStage = s.liveMsg)
-            }
-            if (sawActive && !s.liveBenching && !s.benchTuning) {
-                _state.value = _state.value.copy(wizardBenchProgress = 1f, wizardBenchStage = tr("测速完成"))
-                return true
-            }
-            if (!sawActive && s.benchDialog != null) return true
-            kotlinx.coroutines.delay(500)
-        }
-        return false
+    private fun pathName(code: Int): String = when (code) {
+        1 -> "ORT"
+        2 -> "NEON"
+        3 -> "NPU"
+        else -> tr("自动档")
     }
 
-    private fun vocoderStringToInt(s: String): Int = when (s) {
-        "ort" -> 1; "neon16" -> 2; "npu" -> 3; else -> 0
-    }
-
-    private fun tierDisplayName(tier: Int): String = when (tier) {
-        2 -> tr("省电档"); 1 -> tr("标准档"); 3 -> tr("高级档"); else -> tr("自动档")
-    }
-
-    private fun presetDisplayName(preset: DeviceProfile.Preset): String = when (preset) {
-        DeviceProfile.Preset.LATENCY -> tr("低延迟")
-        DeviceProfile.Preset.QUALITY -> tr("高质量")
-        DeviceProfile.Preset.BALANCED -> tr("均衡")
-    }
-
-    /** Inti yang sedang terpasang di prefs (untuk dipertahankan saat preset diterapkan pasca-benchmark menang). */
-    private fun currentCoreFromPrefs(): DeviceProfile.Recommendation {
-        val voc = when (aiVocoder()) { 1 -> "ort"; 2 -> "neon16"; 3 -> "npu"; else -> "auto" }
-        return DeviceProfile.Recommendation(
-            tier = _state.value.aiTier,
-            vocoder = voc,
-            pinBigCores = aiPin(),
-            featThreads = _state.value.aiFeatTh,
-            synThreads = _state.value.aiSynTh,
-            hubertNpu = aiHubNpu(),
-            fusedNeon = aiFusedNeon(),
-            indexRate = aiIndex(),
-        )
+    private fun pathMs(code: Int): Int = when (code) {
+        1 -> _state.value.wizardPathMsOrt
+        2 -> _state.value.wizardPathMsNeon
+        3 -> _state.value.wizardPathMsNpu
+        else -> -1
     }
 
     /**
-     * Terapkan rekomendasi lengkap (dasar + lanjutan + eksperimental) ke prefs & MicInjector.
-     * Urutan penting: mode调度 dulu (menentukan default backlog/ADPF), lalu backlog/ADPF/grey,
-     * baru vocoder/flag, index/protect/phaseLock/FCPE, terakhir tier+gerbang+utas via setAiTune.
+     * fork (Task 20): pengguna memilih jalur vokoder di halaman selesai wizard.
+     * Hanya preferensi ai_vocoder yang berubah — tier/utas/backlog/lainnya tetap milik pengguna.
+     * Jalur yang dari hasil probe tidak tersedia (ms < 0) tidak bisa dipilih.
      */
-    private fun applyRecommendation(rec: DeviceProfile.Recommendation) {
-        setAiSchedMode(rec.schedMode)
-        setAiBacklog(rec.backlogMode)
-        setAiAdpfTight(rec.adpfTight)
-        setAiNpuGrey(rec.npuGreyNeon)
-        setAiPin(rec.pinBigCores)
-        setAiVocoder(vocoderStringToInt(rec.vocoder))
-        setAiHubNpu(rec.hubertNpu)
-        setAiFusedNeon(rec.fusedNeon)
-        setAiIndex(rec.indexRate)
-        setAiProtect(rec.protect)
-        setAiPhaseLock(rec.phaseLock)
-        if (rec.useFcpeIfReady && FcpeStore.ready(ctx)) setAiF0(true)
-        setAiTune(tier = rec.tier, gate = rec.gateDb, feat = rec.featThreads, syn = rec.synThreads)
-        prefs.edit().putInt("wizard_preset", rec.preset.ordinal).apply()
-        syncTune()
+    fun applyWizardPath(code: Int) {
+        if (code !in 1..3 || pathMs(code) < 0) return
+        setAiVocoder(code)
         commitAiTune()
-        L.i("fork: 已应用推荐配置 preset=${rec.preset} tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads} sched=${rec.schedMode} backlog=${rec.backlogMode} adpf=${rec.adpfTight} grey=${rec.npuGreyNeon} hub=${rec.hubertNpu} fused=${rec.fusedNeon} idx=${rec.indexRate} protect=${rec.protect} gate=${rec.gateDb} phase=${rec.phaseLock} fcpe=${rec.useFcpeIfReady}")
-    }
-
-    /** fork: terapkan rekomendasi kelas perangkat jika benchmark dilewati atau tidak menghasilkan pemenang. */
-    private fun applyDeviceRecommendationFallback(preset: DeviceProfile.Preset = DeviceProfile.Preset.BALANCED): String {
-        val spec = DeviceProfile.detect(ctx)
-        val rec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
-        applyRecommendation(rec)
-        val tierName = tierDisplayName(rec.tier)
-        L.i("fork: 已按设备配置应用默认推荐 ${DeviceProfile.formatSummary(spec)} -> preset=$preset tier=${rec.tier} voc=${rec.vocoder} pin=${rec.pinBigCores} th=${rec.featThreads}/${rec.synThreads}")
-        return tr("已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}", tierName, rec.vocoder, rec.featThreads, rec.synThreads)
-    }
-
-    private fun wizardBenchNoWinner(): Boolean =
-        _state.value.benchDialog?.contains("没有配置同时通过") == true ||
-            _state.value.liveBench.startsWith("失败") ||
-            _state.value.liveBench.startsWith("Gagal:") ||
-            _state.value.liveBench.startsWith("Failed:")
-
-    /**
-     * fork: pengguna memilih preset di halaman selesai wizard (0 均衡 / 1 低延迟 / 2 高质量).
-     *
-     * Jalur PR #3 per-preset (Task 19): tiap preset sudah dikalibrasi dengan setelannya sendiri
-     * pada runWizardBenchPerPreset, jadi preset diterapkan penuh apa adanya — kuncinya cocok
-     * persis dengan profil cache shell milik preset itu, tidak ada inti yang perlu dipertahankan.
-     * Jalur lama (benchmark tunggal non-PR #3): inti benchmark dipertahankan bila menang & memenuhi
-     * target mixer; bila di bawah target atau tanpa pemenang, preset mengganti inti penuh.
-     */
-    fun applyWizardPreset(presetIdx: Int) {
-        val preset = when (presetIdx) {
-            1 -> DeviceProfile.Preset.LATENCY
-            2 -> DeviceProfile.Preset.QUALITY
-            else -> DeviceProfile.Preset.BALANCED
-        }
-        val spec = DeviceProfile.detect(ctx)
-        val presetRec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
-        val perPresetCalibrated = CpuPin.mediaTek && aiSchedPr3() && presetBenchOk.containsKey(preset)
-        val rec = if (perPresetCalibrated) {
-            presetRec
-        } else {
-            val benchText = (_state.value.benchDialog.orEmpty() + "\n" + _state.value.liveBench)
-            val belowTarget = benchText.contains("仍未达标") || benchText.contains("未达标")
-            val preserveCore = _state.value.wizardBenchOk && !belowTarget
-            DeviceProfile.mergeForPreset(if (preserveCore) currentCoreFromPrefs() else null, presetRec)
-        }
-        applyRecommendation(rec)
-        val tierName = tierDisplayName(rec.tier)
-        val summary = tr("已应用预设：{0}（{1} · {2}）", presetDisplayName(preset), tierName, rec.vocoder)
-        val benchSummary = presetBenchSummary[preset]
         _state.value = _state.value.copy(
-            wizardPreset = preset.ordinal,
-            wizardPresetSummary = summary,
-            liveBench = benchSummary ?: _state.value.liveBench,
+            wizardPathChoice = code,
+            wizardPathNote = tr("已选择路径：{0}", pathName(code)),
         )
     }
 
     fun skipWizardBench() {
         stopWizardBench()
-        val note = applyDeviceRecommendationFallback()
         _state.value = _state.value.copy(
             wizardPhase = 3,
             wizardBenchProgress = 1f,
             wizardBenchStage = tr("已跳过"),
-            wizardError = note,
-            wizardBenchOk = false,
-            wizardPreset = 0,
-            wizardPresetSummary = note,
+            wizardRecommendedPath = 0,
+            wizardPathChoice = 0,
         )
     }
 
     fun dismissEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardBenchOk = false, wizardPresetSummary = "")
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardRecommendedPath = 0, wizardPathChoice = 0, wizardPathNote = "")
     }
 
     fun finishEssentialWizard() {
         stopWizardBench()
         prefs.edit().putBoolean("essential_wizard_done", true).apply()
-        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardBenchOk = false, wizardPresetSummary = "", benchDialog = null)
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", wizardBenchProgress = -1f, wizardBenchStage = "", wizardRecommendedPath = 0, wizardPathChoice = 0, wizardPathNote = "", benchDialog = null)
         toast(tr("必需模型已就绪，开始变声吧"))
     }
 
@@ -3402,7 +3283,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         wizardBenchJob?.cancel()
         wizardBenchJob = null
         wizardBenchStarted = false
-        wizardPerPreset = false
         threadTune.cancel()
         benchJob?.cancel()
         benchJob = null
@@ -3414,94 +3294,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun beginWizardBench() {
         wizardBenchStarted = true
         val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
-        _state.value = _state.value.copy(wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "", wizardBenchOk = false, wizardPresetSummary = "")
-        presetBenchOk.clear()
-        presetBenchSummary.clear()
-        if (CpuPin.mediaTek && aiSchedPr3()) {
-            wizardPerPreset = true
-            wizardBenchJob = viewModelScope.launch { runWizardBenchPerPreset() }
-        } else {
-            wizardPerPreset = false
-            runLiveBench()
-            wizardBenchJob = viewModelScope.launch {
-                val benchDone = awaitWizardBench()
-                if (!_state.value.essentialWizard) return@launch
-                val ok = benchDone && !wizardBenchNoWinner()
-                val note = when {
-                    !ok -> applyDeviceRecommendationFallback()
-                    else -> _state.value.wizardError
-                }
-                _state.value = _state.value.copy(
-                    wizardPhase = 3,
-                    wizardError = note,
-                    wizardBenchOk = ok,
-                    wizardPresetSummary = if (ok) _state.value.wizardPresetSummary else note,
-                )
-                wizardBenchStarted = false
-            }
-        }
+        _state.value = _state.value.copy(
+            wizardDeviceInfo = dev, wizardBenchProgress = -1f, wizardBenchStage = tr("准备测速…"), wizardError = "",
+            wizardRecommendedPath = 0, wizardPathChoice = 0,
+            wizardPathMsOrt = -1, wizardPathMsNeon = -1, wizardPathMsNpu = -1, wizardPathNote = "",
+        )
+        wizardBenchJob = viewModelScope.launch { runWizardPathProbe() }
     }
 
     /**
-     * fork (Task 19): benchmark PR #3 dijalankan untuk SETIAP preset secara berurutan.
-     * Tiap giliran: terapkan rekomendasi preset itu dulu (tier/vocoder/utas/pin/index bucket/
-     * flag ikut identitas cache RvcCalSettings), baru kalibrasi — profil pemenang tersimpan
-     * di shell di bawah kunci preset tersebut. Urutan: Seimbang → Latensi rendah → Kualitas tinggi.
-     * Selesai: preset Seimbang diterapkan sebagai pilihan awal (sudah terkalibrasi di gilirannya);
-     * pengguna bebas mengganti preset di halaman selesai tanpa tumpang tindih kunci.
-     * Dilewati/ditutup di tengah: stopWizardBench membatalkan job ini; preset yang belum
-     * dikalibrasi tidak punya entri di presetBenchOk sehingga applyWizardPreset jatuh ke
-     * rekomendasi perangkat penuh.
+     * fork (Task 20): benchmark wizard hanya menguji tiga jalur vokoder (ORT/NEON/NPU)
+     * via liveBench per jalur, lalu menandai rekomendasi tercepat. Pengguna sendiri yang
+     * memilih di halaman selesai (applyWizardPath) — tidak ada preset yang diterapkan otomatis.
+     * Menggantikan loop kalibrasi per-preset Task 19 yang memakan ±9,5 menit di device nyata
+     * dan ketiganya berakhir tanpa pemenang.
      */
-    private suspend fun runWizardBenchPerPreset() {
-        val spec = DeviceProfile.detect(ctx)
-        val presets = listOf(
-            DeviceProfile.Preset.BALANCED,
-            DeviceProfile.Preset.LATENCY,
-            DeviceProfile.Preset.QUALITY,
-        )
-        for ((idx, preset) in presets.withIndex()) {
-            if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
-            wizardBenchPresetIndex = idx
-            wizardBenchPreset = preset
-            val rec = DeviceProfile.recommend(spec, preset, fcpeReady = FcpeStore.ready(ctx))
-            applyRecommendation(rec)
+    private suspend fun runWizardPathProbe() {
+        if (!LiveRvc.modelPresent(ctx)) {
             _state.value = _state.value.copy(
-                wizardPreset = preset.ordinal,
-                wizardBenchProgress = idx / 3f,
-                wizardBenchStage = presetDisplayName(preset) + " · " + tr("准备测速…"),
+                wizardPhase = 3, wizardBenchProgress = 1f,
+                wizardError = tr("缺实时变声模型，先在模型页导入"),
             )
-            runLiveBench()
-            val done = awaitWizardBench()
+            wizardBenchStarted = false
+            return
+        }
+        val names = ModelStore.liveNames(ctx)
+        val results = linkedMapOf<Int, WizardPathProbe.Result>()
+        for (code in listOf(1, 2, 3)) {
             if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
-            val ok = done && !wizardBenchNoWinner()
-            presetBenchOk[preset] = ok
-            if (_state.value.liveBench.isNotEmpty()) presetBenchSummary[preset] = _state.value.liveBench
-            L.i("fork: wizard preset $preset selesai ok=$ok done=$done ringkasan=${_state.value.liveBench.take(60)}")
+            _state.value = _state.value.copy(
+                wizardBenchProgress = -1f,
+                wizardBenchStage = tr("正在测试路径：{0}", pathName(code)),
+            )
+            val raw = withContext(Dispatchers.IO) {
+                runCatching { com.taocrypt.micmask.inject.MicInjector.liveBench(ctx, names, tier = 0, voc = code) }
+                    .getOrElse { "失败：${it.message}" }
+            }
+            if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
+            val res = WizardPathProbe.parse(raw, code)
+            results[code] = res
+            L.i("fork: wizard jalur ${pathName(code)} kind=${res.kind} synMs=${res.synMs} avail=${res.available} raw=${raw.take(80)}")
+            _state.value = _state.value.copy(
+                wizardPathMsOrt = results[1]?.synMs ?: -1,
+                wizardPathMsNeon = results[2]?.synMs ?: -1,
+                wizardPathMsNpu = results[3]?.synMs ?: -1,
+            )
         }
         if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
-        wizardPerPreset = false
-        val balRec = DeviceProfile.recommend(spec, DeviceProfile.Preset.BALANCED, fcpeReady = FcpeStore.ready(ctx))
-        applyRecommendation(balRec)
-        val balOk = presetBenchOk[DeviceProfile.Preset.BALANCED] == true
-        val note = if (balOk) "" else tr(
-            "已按设备配置应用推荐设置：{0} · {1} · 线程 {2}/{3}",
-            tierDisplayName(balRec.tier), balRec.vocoder, balRec.featThreads, balRec.synThreads,
-        )
+        val rec = WizardPathProbe.recommend(results)
         _state.value = _state.value.copy(
             wizardPhase = 3,
-            wizardError = note,
-            wizardBenchOk = balOk,
-            wizardPreset = DeviceProfile.Preset.BALANCED.ordinal,
-            wizardPresetSummary = if (balOk) _state.value.wizardPresetSummary else note,
-            liveBench = presetBenchSummary[DeviceProfile.Preset.BALANCED] ?: _state.value.liveBench,
+            wizardBenchProgress = 1f,
+            wizardBenchStage = tr("测速完成"),
+            wizardRecommendedPath = rec,
+            wizardPathChoice = rec,
         )
         wizardBenchStarted = false
     }
 
     fun openEssentialWizard() {
         wizardBenchStarted = false
-        wizardPerPreset = false
         val ready = ModelStore.status(ctx).ready && ModelStore.voices(ctx).isNotEmpty()
         val phase = EssentialWizard.initialPhase(ready)
         val dev = DeviceProfile.formatSummary(DeviceProfile.detect(ctx))
@@ -3513,9 +3365,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             wizardDeviceInfo = dev,
             wizardBenchProgress = -1f,
             wizardBenchStage = "",
-            wizardBenchOk = false,
-            wizardPreset = 0,
-            wizardPresetSummary = "",
+            wizardRecommendedPath = 0,
+            wizardPathChoice = 0,
+            wizardPathMsOrt = -1,
+            wizardPathMsNeon = -1,
+            wizardPathMsNpu = -1,
+            wizardPathNote = "",
         )
     }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */

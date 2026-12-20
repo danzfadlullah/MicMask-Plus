@@ -63,3 +63,44 @@ object BenchmarkProgress {
             trFn("准备测速…", emptyArray())
     }
 }
+
+/**
+ * fork (Task 20): probe jalur vokoder wizard — parse hasil MicInjector.liveBench per jalur
+ * (1=ORT, 2=NEON, 3=NPU). Format balasan shell: "<ringkasan §kind;hubNpu;fail?>",
+ * ringkasan memuat "特征 Xms · 合成 Yms". Jalur split (NEON/NPU) yang gagal dibangun
+ * engine akan jatuh ke ORT di ringkasan, jadi ketersediaan dibuktikan dari kind-nya.
+ */
+object WizardPathProbe {
+    data class Result(val code: Int, val available: Boolean, val synMs: Int, val featMs: Int, val kind: String)
+
+    fun expectedKind(code: Int): String = when (code) {
+        2 -> "NEON"
+        3 -> "NPU"
+        else -> "ORT"
+    }
+
+    fun parse(raw: String, code: Int): Result {
+        if (raw.isBlank() || raw.startsWith("失败") || raw.startsWith("Gagal:") || raw.startsWith("Failed:")) {
+            return Result(code, false, -1, -1, "")
+        }
+        val syn = Regex("合成\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val feat = Regex("特征\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val kind = raw.substringAfter('§', "").split(';').firstOrNull().orEmpty()
+        val available = syn > 0 && (code == 1 || kind == expectedKind(code))
+        return Result(code, available, if (available) syn else -1, feat, kind)
+    }
+
+    /**
+     * Rekomendasi label saja: jalur tersedia dengan合成 tercepat, dengan aturan yang sama
+     * seperti pemilihan engine saat load (jalur split harus >5% lebih cepat dari ORT,
+     * kalau tidak ORT yang direkomendasikan). 0 = tidak ada jalur yang tersedia.
+     */
+    fun recommend(results: Map<Int, Result>): Int {
+        val avail = results.values.filter { it.available }
+        if (avail.isEmpty()) return 0
+        val best = avail.minByOrNull { it.synMs } ?: return 0
+        val ort = results[1]?.takeIf { it.available }
+        if (best.code != 1 && ort != null && best.synMs * 100 >= ort.synMs * 95) return 1
+        return best.code
+    }
+}

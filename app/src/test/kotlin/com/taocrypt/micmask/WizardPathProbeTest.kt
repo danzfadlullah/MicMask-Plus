@@ -1,0 +1,56 @@
+package com.taocrypt.micmask
+
+import org.junit.Test
+
+class WizardPathProbeTest {
+    private fun summary(syn: Int, kind: String): String =
+        "自动档：每步 300ms · 特征 173ms · 合成 ${syn}ms · 初筛估算负载 84% · NEON 声码器§$kind;0"
+
+    @Test
+    fun parsePathsAndFallbackDetection() {
+        val ort = WizardPathProbe.parse(summary(190, "ORT"), 1)
+        check(ort.available && ort.synMs == 190 && ort.featMs == 173) { "ORT probe: $ort" }
+
+        val neon = WizardPathProbe.parse(summary(208, "NEON"), 2)
+        check(neon.available && neon.synMs == 208) { "NEON probe: $neon" }
+
+        // NEON/NPU yang gagal dibangun engine jatuh ke ORT di ringkasan -> tidak tersedia untuk jalurnya
+        val neonFallback = WizardPathProbe.parse(summary(190, "ORT"), 2)
+        check(!neonFallback.available && neonFallback.synMs == -1) { "NEON fallback harus unavailable: $neonFallback" }
+
+        val npu = WizardPathProbe.parse("标准档：每步 300ms · 特征 170ms · 合成 150ms · 初筛估算负载 70% · NPU 声码器§NPU;0", 3)
+        check(npu.available && npu.synMs == 150) { "NPU probe: $npu" }
+
+        val npuFail = WizardPathProbe.parse("失败：没有 QNN 组件", 3)
+        check(!npuFail.available) { "NPU fail raw: $npuFail" }
+
+        check(!WizardPathProbe.parse("", 1).available) { "empty raw" }
+        check(!WizardPathProbe.parse("Gagal: timeout", 2).available) { "localized fail raw" }
+    }
+
+    @Test
+    fun recommendFastestWithFivePercentRule() {
+        fun r(code: Int, syn: Int, avail: Boolean = true) =
+            code to WizardPathProbe.Result(code, avail, if (avail) syn else -1, 170, WizardPathProbe.expectedKind(code))
+
+        // NPU jelas tercepat (>5% dari ORT) -> NPU
+        val m1 = mapOf(r(1, 190), r(2, 208), r(3, 150))
+        check(WizardPathProbe.recommend(m1) == 3) { "NPU fastest: ${WizardPathProbe.recommend(m1)}" }
+
+        // NEON hanya 3% lebih cepat dari ORT -> tetap ORT (aturan engine saat load)
+        val m2 = mapOf(r(1, 190), r(2, 185), r(3, -1, avail = false))
+        check(WizardPathProbe.recommend(m2) == 1) { "within 5% should recommend ORT: ${WizardPathProbe.recommend(m2)}" }
+
+        // NEON >5% lebih cepat, NPU tidak tersedia -> NEON
+        val m3 = mapOf(r(1, 220), r(2, 180), r(3, -1, avail = false))
+        check(WizardPathProbe.recommend(m3) == 2) { "NEON fastest available: ${WizardPathProbe.recommend(m3)}" }
+
+        // Tidak ada yang tersedia -> 0
+        val m4 = mapOf(r(1, -1, avail = false), r(2, -1, avail = false), r(3, -1, avail = false))
+        check(WizardPathProbe.recommend(m4) == 0) { "none available -> 0" }
+
+        // Hanya ORT tersedia
+        val m5 = mapOf(r(1, 300), r(2, -1, avail = false), r(3, -1, avail = false))
+        check(WizardPathProbe.recommend(m5) == 1) { "ORT only -> 1" }
+    }
+}

@@ -180,8 +180,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Text(
-                            if (com.taocrypt.micmask.CpuPin.mediaTek) tr("下载完成后会自动测速（约 3–6 分钟），会依次测试均衡、低延迟和高质量三组设置，测完直接采用你选的那组。")
-                            else tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"),
+                            tr("下载完成后会自动测试 ORT、NEON 和 NPU 三条声码器路径（约 1 分钟），测完会标出推荐路径，你再自己选。"),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -214,14 +213,14 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         }
                         Spacer(Modifier.height(18.dp))
                         TextButton(
-                            tr("跳过测速（用自动档）"),
+                            tr("跳过测试"),
                             onClick = { vm.skipWizardBench() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     3 -> {
                         Text(
-                            tr("必需模型已就绪，测速结果已应用。现在可以开始变声了。"),
+                            tr("必需模型已就绪。选一条声码器路径就能开始变声。"),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -232,16 +231,9 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             textAlign = TextAlign.Center,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
-                        if (st.liveBench.isNotEmpty()) Text(
-                            bz.localize(st.liveBench, en, id),
-                            Modifier.padding(top = 10.dp),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
                         Spacer(Modifier.height(20.dp))
                         Text(
-                            tr("选择预设"),
+                            tr("选择路径"),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
@@ -250,42 +242,41 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             Modifier.fillMaxWidth().padding(top = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            listOf(
-                                0 to tr("均衡"),
-                                1 to tr("低延迟"),
-                                2 to tr("高质量"),
-                            ).forEach { (idx, label) ->
-                                val on = st.wizardPreset == idx
+                            listOf(1, 2, 3).forEach { code ->
+                                val name = when (code) { 1 -> "ORT"; 2 -> "NEON"; else -> "NPU" }
+                                val ms = when (code) {
+                                    1 -> st.wizardPathMsOrt
+                                    2 -> st.wizardPathMsNeon
+                                    else -> st.wizardPathMsNpu
+                                }
+                                val on = st.wizardPathChoice == code
                                 Box(
                                     Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
                                         .background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
-                                        .clickable { vm.applyWizardPreset(idx) },
+                                        .clickable(enabled = ms >= 0) { vm.applyWizardPath(code) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        label, fontSize = 13.sp, maxLines = 1,
+                                        if (ms >= 0) "$name · ${ms}ms" else "$name · ${tr("不可用")}",
+                                        fontSize = 13.sp, maxLines = 1,
                                         color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                                     )
                                 }
                             }
                         }
-                        Text(
-                            when (st.wizardPreset) {
-                                1 -> tr("低延迟预设：自动档位、关闭检索、积压 1.5 块优先压缩静音，怕卡顿和延迟高时选这个")
-                                2 -> tr("高质量预设：自动档位、较高检索、积压 3 块保住完整句子，音质优先，延迟略高")
-                                else -> tr("均衡预设：自动档位、适中检索与积压处理，兼顾延迟与音质")
-                            },
+                        if (st.wizardRecommendedPath != 0) Text(
+                            tr("推荐：{0}", when (st.wizardRecommendedPath) { 1 -> "ORT"; 2 -> "NEON"; else -> "NPU" }),
                             Modifier.padding(top = 10.dp),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = MiuixTheme.colorScheme.primary,
                         )
-                        if (st.wizardPresetSummary.isNotEmpty()) Text(
-                            st.wizardPresetSummary,
+                        if (st.wizardPathNote.isNotEmpty()) Text(
+                            st.wizardPathNote,
                             Modifier.padding(top = 8.dp),
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.primary,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.height(20.dp))
                         TextButton(
@@ -295,6 +286,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                     }
+
                     else -> {
                         Text(
                             tr("变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。"),
