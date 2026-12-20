@@ -2387,5 +2387,5 @@
   "解码超时": "Decode timed out",
   "编码超时": "Encode timed out",
   "歌曲太长（最长 10 分钟）": "Song too long (max 10 min)",
-  "模型已就绪，可直接测速": "Models already downloaded — running the benchmark directly"
+  "模型已就绪，可直接测速": "Models already downloaded, running the benchmark directly"
 }
