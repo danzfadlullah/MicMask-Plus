@@ -232,10 +232,21 @@ object MtkHubert {
             return norm(x, ax, gamma, beta, p)
         }
 
-        /** (x - mean) / sqrt(var + eps) · γ + β，沿 ax 归一化 */
+        /**
+         * (x - mean) / sqrt(var + eps) · γ + β，沿 ax 归一化。
+         *
+         * mtknpu9：eps asli HuBERT 1e-5 di bawah batas normal fp16 (6.1e-5), sehingga NPU
+         * meng-flush-nya ke nol; kanal bervarians ultra-kecil lalu dibagi nol (inf/NaN).
+         * Menaikkan eps ke 1e-3 menghilangkan inf tetapi meredam 149 kanal bervarians
+         * ~1e-6..1e-11 (cosine vs model asli turun ke 0.83). Karena itu nilai di dalam sqrt
+         * diskalakan K=16 (eps efektif 1.6e-4, normal di fp16), lalu hasil akar dikompensasi:
+         * sqrt(16(v+eps)) = 4·sqrt(v+eps), jadi d dikali 4 lebih dulu. Semantiknya tetap eps=1e-5.
+         */
         fun norm(x: Int, ax: Int, gamma: FloatArray, beta: FloatArray, p: String): Int {
             val d = sub(x, mean(x, ax)); val v = mean(mul(d, d), ax)
-            val n = div(d, sqrt(add(v, scalar("${p}_eps", 1e-3f))))
+            val k = 16f; val sqrtK = 4f
+            val den = sqrt(add(mul(v, scalar("${p}_kv", k)), scalar("${p}_eps", 1e-5f * k)))
+            val n = div(mul(d, scalar("${p}_sqrtk", sqrtK)), den)
             return add(mul(n, fl("${p}_g", gamma)), fl("${p}_b", beta))
         }
     }
@@ -339,7 +350,7 @@ object MtkHubert {
      * 打开天玑 NPU 版 HuBERT。dim = 256（v1）或 768（v2）；samples = 校验用的 16320 采样输入；ref = CPU 版输出（同布局）。
      * 文件放在 hubert 文件旁：<stem>.mtkhub2_v1|v2_（mtkhub2：修 int32_data 零点后改名，旧失败记录自动作废）<VERSION>.tflite / .cache/ / .json
      */
-    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub4_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
+    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub5_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
 
     /** 这个维度已编译（缓存完整）且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场编译） */
     fun ready(src: File, dim: Int): Boolean {
