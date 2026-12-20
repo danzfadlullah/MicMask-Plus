@@ -170,6 +170,12 @@ data class UiState(
     val benchTuning: Boolean = false,
     /** 缺基础模型（HuBERT/RMVPE）提示弹窗：只导入了自己的音色、没从仓库下过任何音色时出现（alpha.7） */
     val baseMissDialog: Boolean = false,
+    /** fork 首次运行向导：显示中 */
+    val essentialWizard: Boolean = false,
+    /** fork 向导阶段：0 介绍 1 下载中 2 测速中 3 完成 */
+    val wizardPhase: Int = 0,
+    /** fork 向导错误提示（空 = 无） */
+    val wizardError: String = "",
     /** alpha.11：当前是 MeanVC2 声纹音色但实时套装缺文件 → 开始前弹窗（缺的文件名，空 = 不弹） */
     val mv2MissDialog: List<String> = emptyList(),
     /** 外放回音提示弹窗（每次变声最多一次，可「不再提示」） */
@@ -521,7 +527,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.value = _state.value.copy(liveAec = ctx.getSharedPreferences("live", 0).getBoolean("aec", true), liveBench = "",
             repos = loadRepos(ctx), repoUrl = loadRepos(ctx).firstOrNull { it.on }?.url ?: DEFAULT_REPO)
-        refreshVoices()
+        refreshModels()
+        runCatching {
+            if (EssentialWizard.shouldShow(ModelStore.status(ctx).ready, prefs.getBoolean("essential_wizard_done", false))) {
+                _state.value = _state.value.copy(essentialWizard = true)
+            }
+        }
         migrateRoutingOnce()
         runCatching { restoreLiveFloat() }
         // 旧的独立悬浮球（FloatingPlayService）已并入变声悬浮窗：升级后若还开着就关掉
@@ -3117,6 +3128,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (ModelStore.locate(ctx, ModelStore.RMVPE) == null) add("RMVPE（${ModelStore.RMVPE}）")
     }
     fun dismissBaseDialog() { _state.value = _state.value.copy(baseMissDialog = false) }
+
+    /** fork: 首次运行向导 —— 下载必需模型（ATR I 实时合成器 + 基础 + 句级），然后自动测速并采用最优设置 */
+    fun downloadEssentialModels() {
+        if (_state.value.dlId != null || com.taocrypt.micmask.inject.MicInjector.liveOn) return
+        _state.value = _state.value.copy(dlId = "essential", dlProgress = 0f, dlName = "", wizardPhase = 1, wizardError = "")
+        com.taocrypt.micmask.repo.DownloadService.start(ctx, tr("下载必需模型"), com.taocrypt.micmask.repo.DownloadNetHint.TOPIC_MODEL)
+        viewModelScope.launch {
+            val r = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        val man = repoManifest ?: com.taocrypt.micmask.repo.ModelRepo.fetchAll(_state.value.repos.filter { it.on }.map { it.url }).also { repoManifest = it }
+                        val atri = man.models.firstOrNull { it.id == "atri48" } ?: throw IllegalStateException(tr("仓库里没有 ATRI 音色"))
+                        com.taocrypt.micmask.repo.ModelRepo.download(ctx, man, atri, false) { p, n -> _state.value = _state.value.copy(dlProgress = p * 0.8f, dlName = n) }
+                        com.taocrypt.micmask.repo.ModelRepo.downloadFileModel(ctx, man) { p, n -> _state.value = _state.value.copy(dlProgress = 0.8f + p * 0.2f, dlName = n) }
+                    }
+                }
+            } finally { com.taocrypt.micmask.repo.DownloadService.stop(ctx) }
+            _state.value = _state.value.copy(dlId = null, dlName = "")
+            r.onFailure { e ->
+                L.e("首次引导下载失败", e)
+                _state.value = _state.value.copy(wizardPhase = 0, wizardError = tr("下载失败：{0}", e.message) + dlNetNote(e))
+                return@launch
+            }
+            refreshModels()
+            if (!_state.value.essentialWizard) return@launch
+            _state.value = _state.value.copy(wizardPhase = 2)
+            runLiveBench()
+            awaitWizardBench()
+            if (_state.value.essentialWizard) _state.value = _state.value.copy(wizardPhase = 3)
+        }
+    }
+
+    private suspend fun awaitWizardBench() {
+        val t0 = System.currentTimeMillis()
+        var sawActive = false
+        while (System.currentTimeMillis() - t0 < 300_000) {
+            val s = _state.value
+            if (s.liveBenching || s.benchTuning) sawActive = true
+            if (sawActive && !s.liveBenching && !s.benchTuning) return
+            if (!sawActive && s.benchDialog != null) return
+            kotlinx.coroutines.delay(500)
+        }
+    }
+
+    fun skipWizardBench() {
+        _state.value = _state.value.copy(wizardPhase = 3, wizardError = tr("测速没跑完，已用自动档"))
+    }
+
+    fun dismissEssentialWizard() {
+        prefs.edit().putBoolean("essential_wizard_done", true).apply()
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "")
+    }
+
+    fun finishEssentialWizard() {
+        prefs.edit().putBoolean("essential_wizard_done", true).apply()
+        _state.value = _state.value.copy(essentialWizard = false, wizardPhase = 0, wizardError = "", benchDialog = null)
+        toast(tr("必需模型已就绪，开始变声吧"))
+    }
+
+    fun openEssentialWizard() {
+        _state.value = _state.value.copy(essentialWizard = true, wizardPhase = 0, wizardError = "")
+    }
     /** alpha.10：安卓 13 以下 + Magisk Alpha（刷模块卡开机高发），下载模块提示里加醒目警告 */
     val magiskAlphaRisk = androidx.compose.runtime.mutableStateOf(false)
     fun refreshMagiskAlphaRisk() { Thread { val r = runCatching { com.taocrypt.micmask.inject.MicInjector.magiskAlphaRisk(ctx) }.getOrDefault(false); android.os.Handler(android.os.Looper.getMainLooper()).post { magiskAlphaRisk.value = r } }.start() }

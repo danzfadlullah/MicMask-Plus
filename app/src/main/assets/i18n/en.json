@@ -2345,5 +2345,18 @@
   "校验差一点的音色也能用上加速": "Voices that narrowly fail can still get acceleration",
   "只对骁龙 NPU 有用": "Only useful for Snapdragon NPU",
   "会增加 CPU 负担": "Adds CPU load",
-  "更热、更耗电": "Runs hotter and uses more battery"
+  "更热、更耗电": "Runs hotter and uses more battery",
+  "下载必需模型": "Download essential models",
+  "现在下载": "Download now",
+  "都设置好了": "All set",
+  "跳过测速（用自动档）": "Skip benchmark (use auto)",
+  "测速没跑完，已用自动档": "Benchmark didn't finish — using auto settings",
+  "重新运行初次引导": "Re-run first-run guide",
+  "变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。": "Voice changing needs a few base models first (~380 MB, Wi-Fi recommended). After downloading, the app auto-benchmarks and picks the best settings for this phone — no manual tweaking needed.",
+  "· HuBERT（内容特征）117 MB\n· RMVPE（音调）94 MB\n· ATRI 合成器（实时变声）80 MB\n· 句级合成器 + 检索索引 75 MB": "· HuBERT (content features) 117 MB\n· RMVPE (pitch) 94 MB\n· ATRI synthesizer (live) 80 MB\n· Sentence synthesizer + index 75 MB",
+  "下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。": "After downloading, an automatic benchmark runs (~1–2 min) and applies the best tier, vocoder, and threads.",
+  "必需模型已就绪，测速结果已应用。现在可以开始变声了。": "Essential models are ready and benchmark results applied. You can start voice changing now.",
+  "重新下载必需模型并测速，选出最适合这台手机的设置": "Download essential models again and benchmark to pick the best settings for this device",
+  "稍后再说": "Later",
+  "仓库里没有 ATRI 音色": "ATRI voice not found in repository"
 }

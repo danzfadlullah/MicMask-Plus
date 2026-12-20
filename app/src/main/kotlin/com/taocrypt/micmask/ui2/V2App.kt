@@ -503,6 +503,40 @@ fun V2App(vm: MainViewModel) {
         BeaconConsentDialog(show = consentNeed && settled && !otherDialog && !blockShown) { consentNeed = false }
         // dialog 公告：同意之后、变声中不弹
         BeaconNoticeDialogs(blocked = !settled || consentNeed || otherDialog || st.liveOn || blockShown)
+        if (st.essentialWizard && !consentNeed && settled && !otherDialog && !blockShown && !st.importing) {
+            val bz = com.taocrypt.micmask.BenchLocalizer
+            WindowDialog(show = true, title = tr("下载必需模型"), onDismissRequest = { vm.dismissEssentialWizard() }) {
+                Column {
+                    when (st.wizardPhase) {
+                        1 -> {
+                            Text(tr("正在下载 {0}", st.dlName), fontSize = 14.sp)
+                            LinearProgressIndicator(progress = st.dlProgress, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+                        }
+                        2 -> {
+                            Text(tr("下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。"), fontSize = 14.sp)
+                            Text(bz.localize(st.liveMsg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
+                            top.yukonga.miuix.kmp.basic.TextButton(tr("跳过测速（用自动档）"), onClick = { vm.skipWizardBench() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        }
+                        3 -> {
+                            Text(tr("都设置好了"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("必需模型已就绪，测速结果已应用。现在可以开始变声了。"), Modifier.padding(top = 8.dp), fontSize = 14.sp)
+                            if (st.wizardError.isNotEmpty()) Text(st.wizardError, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+                            if (st.liveBench.isNotEmpty()) Text(bz.localize(st.liveBench, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
+                            top.yukonga.miuix.kmp.basic.TextButton(tr("完成"), onClick = { vm.finishEssentialWizard() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
+                        }
+                        else -> {
+                            Text(tr("变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。"), fontSize = 14.sp)
+                            Text(tr("· HuBERT（内容特征）117 MB\n· RMVPE（音调）94 MB\n· ATRI 合成器（实时变声）80 MB\n· 句级合成器 + 检索索引 75 MB"), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Summary)
+                            if (st.wizardError.isNotEmpty()) Text(st.wizardError, Modifier.padding(top = 8.dp), fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
+                            top.yukonga.miuix.kmp.basic.TextButton(tr("现在下载"), onClick = { vm.downloadEssentialModels() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
+                            top.yukonga.miuix.kmp.basic.TextButton(tr("稍后再说"), onClick = { vm.dismissEssentialWizard() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
     }
 }
@@ -1838,7 +1872,7 @@ private fun ImportRow(vm: MainViewModel, st: UiState) {
     if (noPick) NoPickDialog(tr("没有想导入的模型？"), com.taocrypt.micmask.repo.ResourcePage.RVC_VOICE) { noPick = false }
     Row(Modifier.fillMaxWidth().padding(PagePad).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(tr("导入模型"), onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
-        st.benchDialog?.let { msg ->
+        st.benchDialog?.takeIf { !st.essentialWizard }?.let { msg ->
             top.yukonga.miuix.kmp.window.WindowDialog(show = true, title = tr("性能测试结果"), onDismissRequest = { vm.dismissBenchDialog() }) {
                 Text(com.taocrypt.micmask.BenchLocalizer.localize(msg, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian), fontSize = 14.sp)
                 top.yukonga.miuix.kmp.basic.TextButton(tr("知道了"), onClick = { vm.dismissBenchDialog() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -2936,6 +2970,9 @@ private fun ThemePage(ui: UiPrefs) {
                         (ctx as? android.app.Activity)?.recreate()
                     }
                 })
+        }
+        Card(Modifier.fillMaxWidth().padding(PagePad)) {
+            ArrowPreference(title = tr("重新运行初次引导"), summary = tr("重新下载必需模型并测速，选出最适合这台手机的设置"), onClick = { vm.openEssentialWizard() })
         }
         SmallTitle(tr("主题"))
         Card(Modifier.fillMaxWidth().padding(PagePad)) {

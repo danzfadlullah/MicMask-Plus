@@ -2345,5 +2345,18 @@
  "校验差一点的音色也能用上加速": "Suara yang gagal tipis tetap bisa pakai akselerasi",
  "只对骁龙 NPU 有用": "Hanya berguna untuk NPU Snapdragon",
  "会增加 CPU 负担": "Menambah beban CPU",
- "更热、更耗电": "Lebih panas dan boros baterai"
+ "更热、更耗电": "Lebih panas dan boros baterai",
+ "下载必需模型": "Unduh model penting",
+ "现在下载": "Unduh sekarang",
+ "都设置好了": "Sudah beres",
+ "跳过测速（用自动档）": "Lewati tes kecepatan (pakai otomatis)",
+ "测速没跑完，已用自动档": "Tes kecepatan belum selesai, pakai pengaturan otomatis dulu ya",
+ "重新运行初次引导": "Jalankan panduan awal lagi",
+ "变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。": "Buat ubah suara jalan, beberapa model dasar perlu diunduh dulu (±380 MB, pakai Wi-Fi ya). Setelah selesai, app otomatis tes kecepatan dan memilih pengaturan paling pas buat HP ini, kamu tidak perlu atur sendiri.",
+ "· HuBERT（内容特征）117 MB\n· RMVPE（音调）94 MB\n· ATRI 合成器（实时变声）80 MB\n· 句级合成器 + 检索索引 75 MB": "· HuBERT (fitur isi suara) 117 MB\n· RMVPE (nada) 94 MB\n· Sintesis ATRI (ubah suara langsung) 80 MB\n· Sintesis per kalimat + indeks 75 MB",
+ "下载完成后会自动测速（约 1–2 分钟），测完直接采用最优的档位、声码器和线程。": "Setelah unduhan selesai, tes kecepatan otomatis jalan (±1–2 menit) dan langsung memakai tier, vokoder, dan utas paling cepat.",
+ "必需模型已就绪，测速结果已应用。现在可以开始变声了。": "Model penting sudah siap dan hasil tes kecepatan sudah diterapkan. Kamu bisa mulai ubah suara sekarang.",
+ "重新下载必需模型并测速，选出最适合这台手机的设置": "Unduh lagi model penting dan tes kecepatan, supaya dapat pengaturan paling pas buat HP ini",
+ "稍后再说": "Nanti saja",
+ "仓库里没有 ATRI 音色": "Suara ATRI tidak ada di repositori"
 }
