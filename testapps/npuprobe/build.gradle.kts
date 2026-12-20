@@ -17,8 +17,8 @@ android {
         applicationId = "com.danzfadlullah.npuprobe"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "npuprobe-1.0"
+        versionCode = 2
+        versionName = "npuprobe-1.1-zip"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     val signingProps = (project.findProperty("signingProps") as String?)?.let { path ->

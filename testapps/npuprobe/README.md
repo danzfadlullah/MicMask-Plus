@@ -16,8 +16,9 @@ dibangun lokal, sesuai permintaan pemilik proyek.
      (LayerNorm, GELU, Softmax, BMM adj_y, FC, reshape/transpose, pad/slice/concat),
      bisect tahap HuBERT, lalu graf penuh dengan empat varian (exact, exact + skalar rank-1,
      GELU tanh, LayerNorm RSQRT).
-3. Log tersimpan otomatis di folder **Download** (`npuprobe_<tanggal>.txt`) setiap tahap
-   selesai; path muncul di Toast saat selesai.
+3. Seluruh hasil dipaket jadi satu ZIP di folder **Download** (`npuprobe_<tanggal>.zip`) berisi:
+   `log.txt` (log lengkap), `ringkas.txt` (baris hasil penting: NaN, cosine, tahap menyimpang,
+   ringkasan varian), dan `meta.txt` (waktu, perangkat, SoC, ABI, core, model).
 
 ## Build lokal
 

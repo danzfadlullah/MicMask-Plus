@@ -123,12 +123,16 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Simpan log ke Download; [announce] true = tampilkan path + toast sekali di akhir. */
+    /**
+     * Paketkan seluruh hasil uji jadi satu ZIP di folder Download.
+     * [announce] false dipakai di tengah run agar berkas lama tidak menumpuk;
+     * true dipakai sekali di akhir (path + Toast), isi ZIP saat itu sudah lengkap.
+     */
     private fun saveLogQuietly(announce: Boolean = true) {
-        val path = runCatching { LogShare.saveToDownloads(this) }.getOrNull() ?: return
         if (!announce) return
-        ProbeLog.add("Log disimpan: $path")
-        ui.post { Toast.makeText(this, "Log tersimpan di $path", Toast.LENGTH_LONG).show() }
+        val path = runCatching { LogShare.saveZip(this) }.getOrNull() ?: return
+        ProbeLog.add("ZIP tersimpan: $path")
+        ui.post { Toast.makeText(this, "Hasil tersimpan di $path", Toast.LENGTH_LONG).show() }
     }
 
     private fun download() {
@@ -171,11 +175,11 @@ class MainActivity : Activity() {
     private fun runAll() {
         bg {
             info()
-            opTests(); saveLogQuietly(announce = false)
-            bisect(); saveLogQuietly(announce = false)
-            full(HubertGraph.Variant.EXACT); saveLogQuietly(announce = false)
-            full(HubertGraph.Variant.EXACT_R1); saveLogQuietly(announce = false)
-            full(HubertGraph.Variant.GELU_TANH); saveLogQuietly(announce = false)
+            opTests()
+            bisect()
+            full(HubertGraph.Variant.EXACT)
+            full(HubertGraph.Variant.EXACT_R1)
+            full(HubertGraph.Variant.GELU_TANH)
             full(HubertGraph.Variant.NORM_RSQRT)
             log("=== Semua uji selesai ===")
         }
