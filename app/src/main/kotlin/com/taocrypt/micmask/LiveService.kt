@@ -77,19 +77,19 @@ class LiveService : Service() {
         private const val NID = 42
 
         private fun build(ctx: Context): Notification {
-            val mode = MicInjector.modeLabel ?: tr("实时变声")
+            val mode = MicInjector.modeLabel ?: tr("Live Voice Changing")
             val open = PendingIntent.getActivity(ctx, 10, Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), PendingIntent.FLAG_IMMUTABLE)
             val stop = PendingIntent.getService(ctx, 11, Intent(ctx, LiveService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
             val b = Notification.Builder(ctx, CH)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(tr("{0} 运行中", mode))
-                .setContentText(tr("点「停止」结束，或回到 App 点当前模式的「停止」"))
+                .setContentTitle(tr("{0} running", mode))
+                .setContentText(tr("Tap \"Stop\" to end, or tap \"Stop\" for the current mode in the app"))
                 .setContentIntent(open)
                 .setOngoing(true)
             val fl = PendingIntent.getService(ctx, 12, Intent(ctx, LiveService::class.java).setAction("float"), PendingIntent.FLAG_IMMUTABLE)
-            b.addAction(Notification.Action.Builder(null, if (LiveFloatService.running) tr("关闭悬浮窗") else tr("开启悬浮窗"), fl).build())
-            b.addAction(Notification.Action.Builder(null, tr("停止"), stop).build())
+            b.addAction(Notification.Action.Builder(null, if (LiveFloatService.running) tr("Close floating window") else tr("Open floating window"), fl).build())
+            b.addAction(Notification.Action.Builder(null, tr("Stop"), stop).build())
             return b.build()
         }
     }
@@ -100,7 +100,7 @@ class LiveService : Service() {
         L.init(applicationContext)
         I18n.init(applicationContext)
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, tr("实时变声"), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH, tr("Live Voice Changing"), NotificationManager.IMPORTANCE_LOW))
         // round7 N12：第一件事先挂前台通知（startForegroundService 之后必须尽快 startForeground，否则闪退）
         runCatching { goForeground() }.onFailure { L.w("LiveService：挂前台通知失败：${it.message}") }
         starting = false
@@ -156,10 +156,10 @@ class LiveService : Service() {
             val main = android.os.Handler(mainLooper)
             try {
                 if (!MicInjector.shizukuGranted()) { main.post { status(MicInjector.notReadyMsg()) }; stopSelf(); return@Thread }
-                main.post { status(tr("把模型交给注入服务…")) }
+                main.post { status(tr("Handing models to the inject service…")) }
                 val names = ModelStore.liveNames(applicationContext)
                 val err = MicInjector.sendLiveModels(applicationContext, names)
-                if (err != null) throw IllegalStateException(tr("传模型失败：{0}", err))
+                if (err != null) throw IllegalStateException(tr("Failed to transfer models: {0}", err))
                 // 推理放在 shell 进程里跑：App 切到后台会被系统降频/冻结（日志里出现过 11~28 s 停顿），shell 进程不会
                 MicInjector.startLive(applicationContext, target, semis,
                     source, external = true,
@@ -169,7 +169,7 @@ class LiveService : Service() {
                 }
             } catch (t: Throwable) {
                 L.e("LiveService", t)
-                main.post { status(tr("启动失败：{0}", t.message)) }
+                main.post { status(tr("Failed to start: {0}", t.message)) }
                 stopSelf()
             }
         }.start()

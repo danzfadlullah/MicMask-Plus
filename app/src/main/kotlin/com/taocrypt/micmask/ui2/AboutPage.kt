@@ -109,38 +109,38 @@ object AboutLinks {
      * 推理运行时 → 系统权限与注入 → 界面组件；组内顺序同样按用户给定。关于页摘要、参考项目页共用；README 致谢列表同分组同序。
      */
     val REF_GROUPS get() = listOf(
-        tr("实时变声") to listOf(
-            Triple("RVC WebUI", tr("Retrieval-based Voice Conversion 音色转换"), "https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI"),
-            Triple("atri-vc", tr("本项目的起点，实时 RVC 安卓实现"), "https://github.com/spider996/atri-vc"),
-            Triple("mobile-rvc", tr("手机端实时变声参考（状态行、分享导入、文件变声分段等思路）；原生 NEON fp16 声码器内核移植自此项目（MIT）"), "https://github.com/nasuiyile/mobile-rvc"),
-            Triple("RVC-Android", tr("安卓端 RVC 推理方案参考（性能优化思路）"), "https://github.com/ouor/RVC-Android"),
+        tr("Live Voice Changing") to listOf(
+            Triple("RVC WebUI", tr("Retrieval-based Voice Conversion"), "https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI"),
+            Triple("atri-vc", tr("Where this project started: real-time RVC on Android"), "https://github.com/spider996/atri-vc"),
+            Triple("mobile-rvc", tr("Mobile real-time voice changer reference (status line, share import, file segmentation ideas); the native NEON fp16 vocoder kernels are ported from it (MIT)"), "https://github.com/nasuiyile/mobile-rvc"),
+            Triple("RVC-Android", tr("Android RVC inference reference (performance ideas)"), "https://github.com/ouor/RVC-Android"),
         ),
-        tr("声纹变声") to listOf(
-            Triple("MeanVC2", tr("实验性的声纹变声引擎：零样本流式音色转换（ASLP-lab，代码与权重 Apache-2.0），模型按需下载"), "https://github.com/ASLP-lab/MeanVC2"),
-            Triple("MeanVC2-ONNX", tr("MeanVC2 的 ONNX 导出（kiarina，Apache-2.0）；MicMask 的 MeanVC2 流式推理与声纹提取逐行移植自其 meanvc2_onnx"), "https://github.com/kiarina/meanvc2_onnx"),
-            Triple("Vocos", tr("MeanVC2 使用的声码器（Copyright (c) 2023 Charactr Inc.，MIT）"), "https://github.com/gemelo-ai/vocos"),
-            Triple("WavLM", tr("说话人编码器的语音表征模型 WavLM-Large（Copyright (c) Microsoft Corporation，MIT）"), "https://github.com/microsoft/unilm/tree/master/wavlm"),
-            Triple(tr("说话人编码器（UniSpeech）"), tr("提取音色用的 WavLM-Large + ECAPA-TDNN 说话人验证模型（Microsoft，CC BY-SA 3.0；kiarina 导出为 ONNX 并 int8 量化），按需下载，不随 APK 分发"), "https://github.com/microsoft/UniSpeech/tree/main/downstreams/speaker_verification"),
+        tr("Voiceprint voice changing") to listOf(
+            Triple("MeanVC2", tr("Experimental voiceprint engine: zero-shot streaming voice conversion (ASLP-lab, code and weights Apache-2.0), models downloaded on demand"), "https://github.com/ASLP-lab/MeanVC2"),
+            Triple("MeanVC2-ONNX", tr("ONNX export of MeanVC2 (kiarina, Apache-2.0); MicMask's MeanVC2 streaming inference and voiceprint extraction are ported line by line from its meanvc2_onnx"), "https://github.com/kiarina/meanvc2_onnx"),
+            Triple("Vocos", tr("Vocoder used by MeanVC2 (Copyright (c) 2023 Charactr Inc., MIT)"), "https://github.com/gemelo-ai/vocos"),
+            Triple("WavLM", tr("Speech representation model WavLM-Large used by the speaker encoder (Copyright (c) Microsoft Corporation, MIT)"), "https://github.com/microsoft/unilm/tree/master/wavlm"),
+            Triple(tr("Speaker encoder (UniSpeech)"), tr("WavLM-Large + ECAPA-TDNN speaker verification model used to extract voices (Microsoft, CC BY-SA 3.0; exported to ONNX and int8-quantized by kiarina), downloaded on demand, not shipped in the APK"), "https://github.com/microsoft/UniSpeech/tree/main/downstreams/speaker_verification"),
         ),
-        tr("文字转语音") to listOf(
-            Triple("GPT-SoVITS", tr("文本转语音与语气参考"), "https://github.com/RVC-Boss/GPT-SoVITS"),
+        tr("Text to Speech") to listOf(
+            Triple("GPT-SoVITS", tr("Text to Speech and tone reference"), "https://github.com/RVC-Boss/GPT-SoVITS"),
         ),
-        tr("音高提取与人声处理") to listOf(
-            Triple("FCPE", tr("可选的快速音高提取模型（MIT），由 MicMask 转成 ONNX 并量化，按需下载"), "https://github.com/CNChTu/FCPE"),
-            Triple("Alkove", tr("可选的声纹聚焦（端侧目标人声提取，Apache-2.0），原生库随 APK，模型按需下载"), "https://github.com/alkove-ai/alkove"),
+        tr("Pitch extraction and voice processing") to listOf(
+            Triple("FCPE", tr("Optional fast pitch extraction model (MIT), converted to ONNX and quantized by MicMask, downloaded on demand"), "https://github.com/CNChTu/FCPE"),
+            Triple("Alkove", tr("Optional voice focus (on-device target speaker extraction, Apache-2.0); native library ships in the APK, models download on demand"), "https://github.com/alkove-ai/alkove"),
         ),
-        tr("推理运行时") to listOf(
-            Triple("LiteRT", tr("Google 端侧推理引擎（Apache-2.0），天玑 NPU 声码器（测试中）经它调用联发科 NPU"), "https://github.com/google-ai-edge/LiteRT"),
-            Triple("ONNX Runtime", tr("端侧推理引擎"), "https://github.com/microsoft/onnxruntime"),
+        tr("Inference runtime") to listOf(
+            Triple("LiteRT", tr("Google's on-device inference engine (Apache-2.0); the Dimensity NPU vocoder (in testing) uses it to run on the MediaTek NPU"), "https://github.com/google-ai-edge/LiteRT"),
+            Triple("ONNX Runtime", tr("On-device inference engine"), "https://github.com/microsoft/onnxruntime"),
         ),
-        tr("系统权限与注入") to listOf(
-            Triple("Shizuku", tr("免 Root 获取 shell 权限，注入麦克风"), "https://github.com/RikkaApps/Shizuku"),
+        tr("System permissions and injection") to listOf(
+            Triple("Shizuku", tr("Shell permissions without root, for mic injection"), "https://github.com/RikkaApps/Shizuku"),
         ),
         // 组内顺序 Haze → Miuix → NetPilot（uiround3：随 OS3 动态背景删除移除 MiuixExample）
-        tr("界面组件") to listOf(
-            Triple("Haze", tr("柔光玻璃、模糊顶栏与下拉面板的背景模糊（Apache-2.0）"), "https://github.com/chrisbanes/haze"),
-            Triple("Miuix", tr("界面组件库；连续曲率圆角用其 miuix-squircle（Apache-2.0）"), "https://github.com/compose-miuix-ui/miuix"),
-            Triple("NetPilot", tr("模糊顶栏、玻璃返回按钮、柔光玻璃底栏、宽屏侧栏、下拉弹窗、按钮弹簧动画与省电时关闭模糊的设计参考（Apache-2.0）"), "https://github.com/katiusu/NetPilot"),
+        tr("UI components") to listOf(
+            Triple("Haze", tr("Background blur for soft glass, the blurred top bar and dropdown panels (Apache-2.0)"), "https://github.com/chrisbanes/haze"),
+            Triple("Miuix", tr("UI component library; continuous-curvature corners use its miuix-squircle (Apache-2.0)"), "https://github.com/compose-miuix-ui/miuix"),
+            Triple("NetPilot", tr("Design reference for the blurred top bar, glass back button, soft-glass bottom bar, wide-screen rail, dropdowns, spring button animation and turning off blur in battery saver (Apache-2.0)"), "https://github.com/katiusu/NetPilot"),
         ),
     )
     val REFS get() = REF_GROUPS.flatMap { it.second }
@@ -154,7 +154,7 @@ internal fun openUrl(ctx: Context, url0: String) {
 
 private fun openBrowser(ctx: Context, url: String): Boolean {
     val ok = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    if (!ok) Toast.makeText(ctx, tr("没有可打开链接的应用"), Toast.LENGTH_SHORT).show()
+    if (!ok) Toast.makeText(ctx, tr("No app can open this link"), Toast.LENGTH_SHORT).show()
     return ok
 }
 
@@ -192,9 +192,9 @@ internal fun openQqChannel(ctx: Context) {
     if (!openQqWeb(ctx, AboutLinks.QQ_CHANNEL, quietFail = true)) {
         runCatching {
             ctx.getSystemService(android.content.ClipboardManager::class.java)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText(tr("频道号"), AboutLinks.QQ_CHANNEL_NO))
+                ?.setPrimaryClip(android.content.ClipData.newPlainText(tr("Channel ID"), AboutLinks.QQ_CHANNEL_NO))
         }
-        Toast.makeText(ctx, tr("已复制频道号 {0}，请在 QQ 里搜索加入", AboutLinks.QQ_CHANNEL_NO), Toast.LENGTH_LONG).show()
+        Toast.makeText(ctx, tr("Channel ID {0} copied. Search for it in QQ to join", AboutLinks.QQ_CHANNEL_NO), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -223,7 +223,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { boom++ })
             Spacer(Modifier.height(12.dp))
             Text("MicMask", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(tr("安卓实时变声 · 直通游戏与通话麦克风"), fontSize = 13.sp, color = summary, textAlign = TextAlign.Center)
+            Text(tr("Real-time voice changer for Android · straight into game and call mics"), fontSize = 13.sp, color = summary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 三个胶囊同款：图标 + 文字；底色跟随莫奈取色，压成低饱和的浅色/深色调
@@ -242,41 +242,41 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         }
 
         // ---- 版本信息（更新 + 设备信息，设备信息默认折叠） ----
-        SmallTitle(tr("版本信息"))
+        SmallTitle(tr("Version info"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
             val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "-"
             Collapsible("Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL} · $abi") {
-                InfoRow(tr("系统"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                InfoRow(tr("设备"), "${Build.MANUFACTURER} ${Build.MODEL}")
-                InfoRow(tr("架构"), abi)
-                InfoRow(tr("版本"), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                InfoRow(tr("构建"), (if (Regex("alpha|beta|rc", RegexOption.IGNORE_CASE).containsMatchIn(BuildConfig.VERSION_NAME)) tr("测试版") else tr("正式版")) +
+                InfoRow(tr("System"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                InfoRow(tr("Device"), "${Build.MANUFACTURER} ${Build.MODEL}")
+                InfoRow(tr("Architecture"), abi)
+                InfoRow(tr("Version"), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                InfoRow(tr("Build"), (if (Regex("alpha|beta|rc", RegexOption.IGNORE_CASE).containsMatchIn(BuildConfig.VERSION_NAME)) tr("Beta") else tr("Release")) +
                     if (BuildConfig.DEBUG) " · debug" else "")
-                InfoRow(tr("包名"), ctx.packageName)
+                InfoRow(tr("Package"), ctx.packageName)
             }
         }
 
         // ---- 反馈 ----
-        SmallTitle(tr("交流反馈"))
+        SmallTitle(tr("Community & feedback"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
-            ArrowPreference(title = tr("加群交流"), summary = tr("加入MicMask用户交流Q群"), onClick = { openQqGroup(ctx) })
-            ArrowPreference(title = tr("加入频道"), summary = tr("群满请加入频道{0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
-            ArrowPreference(title = tr("反馈问题"), summary = if (com.taocrypt.micmask.BeaconHub.enabled) tr("描述问题，可附带日志和截图")
-                else tr("QQ 群 {0} · 频道 {1} · GitHub Issues", AboutLinks.QQ_GROUP_NO, AboutLinks.QQ_CHANNEL_NO), onClick = openFeedback)
+            ArrowPreference(title = tr("Join the community"), summary = tr("Join the MicMask user QQ group"), onClick = { openQqGroup(ctx) })
+            ArrowPreference(title = tr("Join the QQ Channel"), summary = tr("Group full? Join channel {0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
+            ArrowPreference(title = tr("Report a problem"), summary = if (com.taocrypt.micmask.BeaconHub.enabled) tr("Describe the problem, optionally with logs and screenshots")
+                else tr("QQ group {0} · QQ Channel {1} · GitHub Issues", AboutLinks.QQ_GROUP_NO, AboutLinks.QQ_CHANNEL_NO), onClick = openFeedback)
         }
         val liveOn = vm.state.collectAsState().value.liveOn
         BeaconSlotCard("about", liveOn, Modifier.fillMaxWidth().padding(pad).padding(top = 12.dp))
 
         // ---- 赞赏 ----
-        SmallTitle(tr("支持开发"))
+        SmallTitle(tr("Support development"))
         var donateDlg by remember { mutableStateOf(false) }
         SponsorWall {
             val ready = AboutLinks.DONATE.isNotBlank()
-            ArrowPreference(title = tr("赞赏支持"), summary = when {
-                !ready -> tr("即将开放，感谢关注")
-                com.taocrypt.micmask.BeaconHub.isSponsor -> tr("感谢支持！推广已隐藏")
-                com.taocrypt.micmask.BeaconHub.enabled -> tr("爱发电 · ¥5/月，赞助期内关闭推广")
-                else -> tr("爱发电 · ¥5/月，请作者喝杯奶茶")
+            ArrowPreference(title = tr("Sponsor"), summary = when {
+                !ready -> tr("Coming soon, thanks for your interest")
+                com.taocrypt.micmask.BeaconHub.isSponsor -> tr("Thanks for your support! Promotions are hidden")
+                com.taocrypt.micmask.BeaconHub.enabled -> tr("Afdian · ¥5/month, no promotions while sponsoring")
+                else -> tr("Afdian · ¥5/month, buy the author a milk tea")
             }, enabled = ready, onClick = {
                 if (!ready) Unit
                 else if (com.taocrypt.micmask.BeaconHub.enabled) donateDlg = true
@@ -286,14 +286,14 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         SponsorDialog(donateDlg) { donateDlg = false }
 
         // ---- 其他：匿名统计、隐私说明、免责声明、参考项目 ----
-        SmallTitle(tr("其他"))
+        SmallTitle(tr("Other"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
             val hub = com.taocrypt.micmask.BeaconHub
-            if (hub.enabled) SwitchPreference(checked = hub.analytics, onCheckedChange = { hub.setAnalytics(it) }, title = tr("匿名统计"),
-                summary = if (hub.analytics) tr("已开：上报版本、机型、功能使用与崩溃信息，不含录音") else tr("已关：只上报基础统计（启动、公告与推荐的曝光点击）"))
-            ArrowPreference(title = tr("隐私说明"), summary = if (hub.enabled) tr("收集什么、不收集什么") else tr("当前版本未启用统计"), onClick = openPrivacy)
-            ArrowPreference(title = tr("免责声明"), summary = tr("版权归属、使用准则与隐私"), onClick = openDisclaimer)
-            ArrowPreference(title = tr("参考项目"), summary = AboutLinks.REFS.joinToString(" · ") { it.first }, onClick = openRefs)
+            if (hub.enabled) SwitchPreference(checked = hub.analytics, onCheckedChange = { hub.setAnalytics(it) }, title = tr("Anonymous statistics"),
+                summary = if (hub.analytics) tr("On: reports version, device model, feature usage and crashes; no recordings") else tr("Off: only basic stats (launches, announcement and recommendation views/clicks)"))
+            ArrowPreference(title = tr("Privacy notice"), summary = if (hub.enabled) tr("What is and isn't collected") else tr("Statistics are not enabled in this build"), onClick = openPrivacy)
+            ArrowPreference(title = tr("Disclaimer"), summary = tr("Copyright, usage guidelines and privacy"), onClick = openDisclaimer)
+            ArrowPreference(title = tr("References"), summary = AboutLinks.REFS.joinToString(" · ") { it.first }, onClick = openRefs)
         }
         Text("© 2026 Taocrypt · Made with AI & ❤️",
             fontSize = 11.sp, color = summary, textAlign = TextAlign.Center,
@@ -316,7 +316,7 @@ internal fun Collapsible(summary: String, content: @Composable () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(if (open) tr("收起") else summary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(if (open) tr("Collapse") else summary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
             FoldArrow(open, MiuixTheme.colorScheme.onSurfaceVariantSummary, Modifier.padding(start = 8.dp))
         }

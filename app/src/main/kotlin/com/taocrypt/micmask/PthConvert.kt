@@ -21,22 +21,22 @@ object PthConvert {
     private fun convert(ctx: Context, uri: Uri, displayName: String, progress: (String) -> Unit): String {
         val work = java.nio.file.Files.createTempDirectory(ctx.cacheDir.toPath(), "pthimport-").toFile()
         try {
-            progress(tr("读取 .pth"))
+            progress(tr("Reading .pth"))
             val pthFile = File(work, "in.pth")
             ctx.contentResolver.openInputStream(uri)!!.use { i -> pthFile.outputStream().use { i.copyTo(it, 1 shl 20) } }
             PthImport.openPth(pthFile).use { p ->
                 val inf = PthImport.info(p)
                 L.i("pth 导入 $displayName：version=${inf.version} sr=${inf.sr} f0=${inf.f0} ups=${inf.upsample}")
-                if (inf.f0 != 1) throw IllegalArgumentException(tr("不支持无音高（f0=0）模型"))
-                if (inf.version != "v1" && inf.version != "v2") throw IllegalArgumentException(tr("不支持的版本 {0}", inf.version))
-                if (inf.sr !in listOf(32000, 40000, 48000)) throw IllegalArgumentException(tr("不支持的采样率 {0}", inf.sr))
+                if (inf.f0 != 1) throw IllegalArgumentException(tr("Models without pitch (f0=0) are not supported"))
+                if (inf.version != "v1" && inf.version != "v2") throw IllegalArgumentException(tr("Unsupported version {0}", inf.version))
+                if (inf.sr !in listOf(32000, 40000, 48000)) throw IllegalArgumentException(tr("Unsupported sample rate {0}", inf.sr))
                 val base = "${inf.version}_${inf.sr / 1000}k"
                 val need = setOf("cal.bin") + listOf("L35", "L55").flatMap { l -> listOf("${base}_$l.plan", "${base}_${l}_f32.onnx", "${base}_${l}_qdq.onnx") }
                 ctx.assets.open("pthkit.zip").use { a -> ZipInputStream(a.buffered()).use { z ->
                     while (true) { val e = z.nextEntry ?: break
                         if (e.name in need) File(work, e.name).outputStream().use { z.copyTo(it) } } } }
                 val miss = need.filter { !File(work, it).exists() }
-                if (miss.isNotEmpty()) throw IllegalStateException(tr("模板缺失：{0}", miss.joinToString()))
+                if (miss.isNotEmpty()) throw IllegalStateException(tr("Template missing: {0}", miss.joinToString()))
                 val emb = if (inf.version == "v2") 768 else 256
                 val cal = PthImport.readCal(File(work, "cal.bin"), emb)
                 val vid = displayName.substringBeforeLast('.').replace(Regex("[^\\p{L}\\p{N}-]+"), "_").trim('_').ifEmpty { "pth" }
@@ -46,7 +46,7 @@ object PthConvert {
                 val staged = java.nio.file.Files.createTempDirectory(dir.toPath(), ".pth-stage-").toFile()
                 try {
                     for ((l, suffix) in listOf("L35", "L55").zip(PthInstall.suffixes)) {
-                        val tier = if (l == "L35") tr("标准档") else tr("省电档")
+                        val tier = if (l == "L35") tr("Standard") else tr("Battery saver")
                         val plan = PthImport.parsePlan(File(work, "${base}_$l.plan").readText())
                         val w = PthImport.weights(p, plan)
                         val dst = File(staged, vid + suffix)
@@ -63,10 +63,10 @@ object PthConvert {
     }
 
     private fun trStep(s: String): String = when {
-        s.startsWith("校准 ") -> tr("校准 {0}", s.removePrefix("校准 "))
-        s.startsWith("拼装") -> tr("拼装模型")
-        s == "量化" -> tr("量化")
-        else -> tr("完成")
+        s.startsWith("校准 ") -> tr("Calibrating {0}", s.removePrefix("校准 "))
+        s.startsWith("拼装") -> tr("Assembling model")
+        s == "量化" -> tr("Quantizing")
+        else -> tr("Done")
     }
 }
 

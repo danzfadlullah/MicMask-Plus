@@ -35,7 +35,7 @@ fun RefsPage() {
                 }
             }
         }
-        Text(tr("感谢以上项目的作者与贡献者"), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        Text(tr("Thanks to the authors and contributors of these projects"), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp))
     }
 }

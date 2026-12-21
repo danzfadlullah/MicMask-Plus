@@ -14,8 +14,8 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 // ------------------------------------------------------------------ App 主题（外观设置存 prefs "ui"），App 本体与悬浮窗共用
 
 /** 主色候选（设置 → 外观 → 主色）；第 0 项「壁纸取色」= 不指定主色，用系统动态取色 */
-internal val KeyColors get() = listOf(tr("壁纸取色") to null, tr("蓝") to Color(0xFF3482FF), tr("绿") to Color(0xFF36D167),
-    tr("紫") to Color(0xFF7C4DFF), tr("橙") to Color(0xFFFF5722), tr("粉") to Color(0xFFE91E63), tr("青") to Color(0xFF00BCD4))
+internal val KeyColors get() = listOf(tr("Wallpaper") to null, tr("Blue") to Color(0xFF3482FF), tr("Green") to Color(0xFF36D167),
+    tr("Purple") to Color(0xFF7C4DFF), tr("Orange") to Color(0xFFFF5722), tr("Pink") to Color(0xFFE91E63), tr("Cyan") to Color(0xFF00BCD4))
 
 /** 由外观设置决定 Miuix 主题：[mode] 0 跟随系统 1 浅色 2 深色；[monet] 动态取色；[key] 主色下标（见 [KeyColors]） */
 internal fun micMaskThemeController(mode: Int, monet: Boolean, key: Int): ThemeController {

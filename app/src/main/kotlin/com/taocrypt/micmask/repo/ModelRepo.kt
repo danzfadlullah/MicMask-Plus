@@ -134,7 +134,7 @@ object ModelRepo {
     /** 下载到的是 Git LFS 指针而不是文件本体 */
     private fun checkLfs(f: File) {
         if (f.length() in 1..1024 && f.readText(Charsets.UTF_8).startsWith("version https://git-lfs"))
-            throw java.io.IOException(tr("{0} 在仓库里是 LFS 指针，raw 地址拿不到本体；请把这个文件放到 Release 附件，清单里写绝对地址", f.name))
+            throw java.io.IOException(tr("{0} is an LFS pointer in the repository and the raw URL can't fetch the content; put this file in a Release asset and use an absolute URL in the manifest", f.name))
     }
 
     private fun open(url: String): HttpURLConnection {
@@ -147,13 +147,13 @@ object ModelRepo {
             }
             val code = try { c.responseCode } catch (e: java.io.IOException) { c.disconnect(); throw e }
             if (code in 300..399) {
-                val loc = c.getHeaderField("Location") ?: throw java.io.IOException(tr("重定向无地址"))
+                val loc = c.getHeaderField("Location") ?: throw java.io.IOException(tr("Redirect without location"))
                 c.disconnect(); u = URL(u, loc); return@repeat
             }
             if (code != 200) { c.disconnect(); throw java.io.IOException("HTTP $code：$u") }
             return c
         }
-        throw java.io.IOException(tr("重定向次数过多"))
+        throw java.io.IOException(tr("Too many redirects"))
     }
 
     /**
@@ -163,7 +163,7 @@ object ModelRepo {
     fun fetchAll(inputs: List<String>): Manifest {
         val ok = ArrayList<Manifest>(); val err = ArrayList<String>()
         for (u in inputs) runCatching { fetch(u).let { m -> m.copy(models = m.models.map { it.copy(repo = u) }) } }.onSuccess { ok += it }.onFailure {
-            L.w("模型仓库 $u 获取失败：${it.message}"); err += (u.substringAfter("://").take(40) + "：" + (it.message ?: tr("未知错误")))
+            L.w("模型仓库 $u 获取失败：${it.message}"); err += (u.substringAfter("://").take(40) + "：" + (it.message ?: tr("Unknown error")))
         }
         if (ok.isEmpty()) throw java.io.IOException(err.joinToString("；"))
         fun <T, K> merge(sel: (Manifest) -> List<T>, key: (T) -> K) = ok.flatMap(sel).distinctBy(key)
@@ -182,7 +182,7 @@ object ModelRepo {
 
     fun fetch(repoInput: String): Manifest {
         val mu = manifestUrl(repoInput)
-        require(mu.isNotEmpty()) { tr("还没填模型仓库地址") }
+        require(mu.isNotEmpty()) { tr("No model repository set yet") }
         val text = open(mu).let { c -> c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }.also { c.disconnect() } }
         return parse(mu, text)
     }
@@ -196,30 +196,30 @@ object ModelRepo {
      */
     fun check(repoInput: String): Check {
         val mu = manifestUrl(normalizeInput(repoInput))
-        if (mu.isEmpty()) return Check(mu, tr("还没填模型仓库地址"))
-        if (!mu.startsWith("http://") && !mu.startsWith("https://")) return Check(mu, tr("地址要以 http:// 或 https:// 开头"))
+        if (mu.isEmpty()) return Check(mu, tr("No model repository set yet"))
+        if (!mu.startsWith("http://") && !mu.startsWith("https://")) return Check(mu, tr("The address must start with http:// or https://"))
         val text = try { open(mu).let { c -> c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }.also { c.disconnect() } } }
-            catch (e: Exception) { return Check(mu, tr("打不开清单 {0}：{1}", mu, e.message ?: e.javaClass.simpleName)) }
+            catch (e: Exception) { return Check(mu, tr("Can't open manifest {0}: {1}", mu, e.message ?: e.javaClass.simpleName)) }
         return checkText(mu, text)
     }
 
     /** 纯文本检查（单测用） */
     internal fun checkText(mu: String, text: String): Check {
         val t = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-        if (t.startsWith("<")) return Check(mu, tr("这个地址返回的是网页，不是 models.json；请填仓库主页或清单的原始（raw）链接"))
-        if (t.startsWith("version https://git-lfs")) return Check(mu, tr("models.json 是 LFS 指针，请不要用 LFS 存清单"))
-        val root = try { JSONObject(t) } catch (e: Exception) { return Check(mu, tr("models.json 不是合法的 JSON：{0}", e.message ?: "")) }
-        val m = try { parse(mu, t) } catch (e: Exception) { return Check(mu, tr("清单字段缺失或类型不对：{0}", e.message ?: "")) }
+        if (t.startsWith("<")) return Check(mu, tr("This address returns a web page, not models.json. Use the repository home page or the raw link to the manifest"))
+        if (t.startsWith("version https://git-lfs")) return Check(mu, tr("models.json is an LFS pointer. Don't store the manifest in LFS"))
+        val root = try { JSONObject(t) } catch (e: Exception) { return Check(mu, tr("models.json is not valid JSON: {0}", e.message ?: "")) }
+        val m = try { parse(mu, t) } catch (e: Exception) { return Check(mu, tr("Manifest field missing or wrong type: {0}", e.message ?: "")) }
         val total = m.models.size + m.sounds.size + m.base.size + m.tts.size + m.file.size + m.pitch.size
-        if (total == 0) return Check(mu, tr("清单里没有任何内容（models、sounds、base 等都为空或缺失）"))
+        if (total == 0) return Check(mu, tr("The manifest is empty (models, sounds, base, etc. are all empty or missing)"))
         val w = ArrayList<String>()
         val ids = m.models.groupBy { it.id }.filter { it.value.size > 1 }.keys
-        if (ids.isNotEmpty()) w += tr("音色 id 重复：{0}（只会显示第一个）", ids.take(3).joinToString("、"))
-        m.models.filter { it.files.isEmpty() }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} 个音色没有 files，下不了：{1}", l.size, l.take(3).joinToString("、") { it.id }) }
+        if (ids.isNotEmpty()) w += tr("Duplicate voice ids: {0} (only the first is shown)", ids.take(3).joinToString("、"))
+        m.models.filter { it.files.isEmpty() }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} voices have no files and can't be downloaded: {1}", l.size, l.take(3).joinToString("、") { it.id }) }
         val all = m.models.flatMap { it.files } + m.base + m.file + m.pitch
-        all.filter { it.sha256.isEmpty() }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} 个文件没写 sha256，下载后无法校验：{1}", l.size, l.take(3).joinToString("、") { it.name }) }
-        all.filter { it.size <= 0L }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} 个文件没写 size，进度和完整性无法判断：{1}", l.size, l.take(3).joinToString("、") { it.name }) }
-        val sum = tr("{0} 个音色，{1} 个素材，基础文件 {2} 个", m.models.size, m.sounds.size, m.base.size)
+        all.filter { it.sha256.isEmpty() }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} files have no sha256, so downloads can't be verified: {1}", l.size, l.take(3).joinToString("、") { it.name }) }
+        all.filter { it.size <= 0L }.takeIf { it.isNotEmpty() }?.let { l -> w += tr("{0} files have no size, so progress and completeness can't be checked: {1}", l.size, l.take(3).joinToString("、") { it.name }) }
+        val sum = tr("{0} voices, {1} sounds, {2} base files", m.models.size, m.sounds.size, m.base.size)
         return Check(mu, warnings = w, summary = sum)
     }
 
@@ -295,7 +295,7 @@ object ModelRepo {
         for (f in need) {
             val okName = f.name == f.name.substringAfterLast('/') &&
                 (f.name in ModelStore.required || f.name in ModelStore.optional || ModelStore.VOICE_RE.matches(f.name))
-            require(okName) { tr("清单里的文件名不合法：{0}", f.name) }
+            require(okName) { tr("Invalid file name in manifest: {0}", f.name) }
         }
         val total = need.sumOf { it.size }.coerceAtLeast(1L)
         var done = 0L
@@ -317,8 +317,8 @@ object ModelRepo {
 
     /** 下载文件变声（句级）模型：合成器 + 索引 + 缺失的基础文件 */
     fun downloadFileModel(ctx: Context, man: Manifest, progress: (Float, String) -> Unit) {
-        require(man.file.isNotEmpty()) { tr("仓库里没有句级模型") }
-        download(ctx, man, RModel("file", tr("句级模型"), "", "", "", man.file), progress = progress)
+        require(man.file.isNotEmpty()) { tr("No sentence model in the repository") }
+        download(ctx, man, RModel("file", tr("Sentence model"), "", "", "", man.file), progress = progress)
     }
 
     /** TTS 文件名白名单（含 ref/ 子目录），防止清单写出奇怪路径 */
@@ -326,8 +326,8 @@ object ModelRepo {
 
     /** 下载全部 TTS 文件到 [dst]（缺的、大小或校验不符的才下）。 */
     fun downloadTts(man: Manifest, dst: File, progress: (Float, String) -> Unit) {
-        require(man.tts.isNotEmpty()) { tr("仓库里没有 TTS 模型") }
-        man.tts.forEach { require(TTS_RE.matches(it.path)) { tr("清单里的 TTS 路径不合法：{0}", it.path) } }
+        require(man.tts.isNotEmpty()) { tr("No TTS model in the repository") }
+        man.tts.forEach { require(TTS_RE.matches(it.path)) { tr("Invalid TTS path in manifest: {0}", it.path) } }
         val total = man.ttsSize.coerceAtLeast(1L)
         var done = 0L
         for (f in man.tts) {
@@ -358,15 +358,15 @@ object ModelRepo {
                 DownloadNetHint.bytes(n.toLong())
                 val now = System.nanoTime()
                 if (now - lastTick >= 200_000_000L) { progress(tot); lastTick = now }
-                if (tot > 200L shl 20) throw java.io.IOException(tr("素材过大")) }
+                if (tot > 200L shl 20) throw java.io.IOException(tr("Asset too large")) }
             progress(tot)
             val length = c.contentLengthLong
-            if (c.contentEncoding == null && length >= 0 && tot != length) throw java.io.EOFException(tr("{0} 下载不完整（连接中断），请重试", s.name))
+            if (c.contentEncoding == null && length >= 0 && tot != length) throw java.io.EOFException(tr("{0} download incomplete (connection interrupted), please try again", s.name))
         } } } finally { c.disconnect() }
         try {
             checkLfs(tmp)
             val hex = md.digest().joinToString("") { "%02x".format(it) }
-            if (s.sha256.isNotEmpty() && hex != s.sha256.lowercase()) throw java.io.IOException(tr("{0} 校验失败", s.name))
+            if (s.sha256.isNotEmpty() && hex != s.sha256.lowercase()) throw java.io.IOException(tr("{0} checksum failed", s.name))
             return if (tmp.name.endsWith(".mim3", true)) com.taocrypt.micmask.SoundBoard.importMim3(ctx, tmp, s.name).first()
                    else com.taocrypt.micmask.SoundBoard.importFile(ctx, tmp, s.pack, s.name)
         } finally { tmp.delete() }
@@ -440,7 +440,7 @@ object ModelRepo {
                                     val head = ByteArray(prefix.size)
                                     try { peek.readFully(head) } catch (_: java.io.EOFException) { }
                                     input.reset()
-                                    if (head.contentEquals(prefix)) throw java.io.IOException(tr("{0} 下到的是 LFS 指针，仓库里这个对象还没上传", dst.name))
+                                    if (head.contentEquals(prefix)) throw java.io.IOException(tr("{0} downloaded as an LFS pointer; this object hasn't been uploaded to the repository yet", dst.name))
                                     while (true) {
                                         val n = input.read(buf)
                                         if (n < 0) break
@@ -469,9 +469,9 @@ object ModelRepo {
                 }
             }
             if (tmp.length() == 0L || (size > 0 && tmp.length() != size))
-                throw java.io.IOException(tr("{0} 下载不完整（文件长度不符），请重新下载", dst.name))
+                throw java.io.IOException(tr("{0}: incomplete download (file length mismatch). Please download again", dst.name))
             if (expectedSha.isNotEmpty() && !sha256(tmp).equals(expectedSha, ignoreCase = true))
-                throw java.io.IOException(tr("{0} 校验失败（sha256 不符）", dst.name))
+                throw java.io.IOException(tr("{0} checksum mismatch (sha256)", dst.name))
         }
     }
 

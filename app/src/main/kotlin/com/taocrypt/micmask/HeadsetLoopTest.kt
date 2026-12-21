@@ -82,7 +82,7 @@ object HeadsetLoopTest {
         /** 外放组：实际输出设备名 */
         val speakerOutputDevice: String = "",
         /** 外放组结论 */
-        val speakerVerdict: String = tr("未测"),
+        val speakerVerdict: String = tr("Not tested"),
     )
 
     private fun dbOf(rms: Double): Double =
@@ -143,7 +143,7 @@ object HeadsetLoopTest {
         val recorder = rec
             ?: return Result(
                 0.0, 0.0, 0.0, "", "", -1, 0,
-                tr("无法创建 AudioRecord（麦克风被占用？）"), false
+                tr("Can't create AudioRecord (microphone in use?)"), false
             )
 
         L.i("HeadsetLoopTest 录音就绪 source=$usedSource rate=$usedRate")
@@ -166,7 +166,7 @@ object HeadsetLoopTest {
                         it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
                         it.type == AudioDeviceInfo.TYPE_USB_HEADSET
                 }?.productName?.toString()
-        }.getOrNull() ?: tr("手机麦")
+        }.getOrNull() ?: tr("Phone mic")
 
         val gain = loopDb - silent
 
@@ -211,16 +211,16 @@ object HeadsetLoopTest {
         var spSilent = 0.0
         var spLoop = 0.0
         var spGain = 0.0
-        var spVerdict = tr("未测")
+        var spVerdict = tr("Not tested")
         var spOut = ""
         runCatching {
             val (s0, s1, o1) = measureSpeakerLoop(ctx, wav)
             spSilent = s0; spLoop = s1; spOut = o1; spGain = s1 - s0
             spVerdict = when {
-                s0 > -20.0 -> tr("环境太吵（{0} dBFS），测不准", "%.0f".format(s0))
-                spGain >= 10.0 -> tr("✅ 外放通路成立（+{0} dB）—— 手机麦能收到扬声器", "%.1f".format(spGain))
-                spGain >= 5.0 -> tr("⚠️ 外放能收到但偏弱（+{0} dB），需调大音量", "%.1f".format(spGain))
-                else -> tr("❌ 外放也收不到（{0} dB）", "%.1f".format(spGain))
+                s0 > -20.0 -> tr("Too noisy ({0} dBFS), can't measure accurately", "%.0f".format(s0))
+                spGain >= 10.0 -> tr("✅ Speaker path works (+{0} dB) — the phone mic can hear the speaker", "%.1f".format(spGain))
+                spGain >= 5.0 -> tr("⚠️ Speaker is audible but weak (+{0} dB), turn up the volume", "%.1f".format(spGain))
+                else -> tr("❌ Speaker not audible either ({0} dB)", "%.1f".format(spGain))
             }
             L.i("SpeakerLoop 结论=$spVerdict 输出=$spOut")
         }.onFailure { L.w("SpeakerLoop 实验失败：${it.message}") }
@@ -231,20 +231,20 @@ object HeadsetLoopTest {
         // 总判定看「耳机组 or 外放组」谁成立 —— 外放组才是主力路线
         val (verdict, ok) = when {
             silent > -20.0 ->
-                tr("环境太吵（静音基线 {0} dBFS），测不准，请在安静处重测", "%.0f".format(silent)) to false
+                tr("Too noisy (silence baseline {0} dBFS), can't measure accurately. Retest somewhere quiet", "%.0f".format(silent)) to false
             bestGain >= 6.0 ->
-                tr("✅ 回环成立（+{0} dB）", "%.1f".format(bestGain)) +
-                    (if ((scoGain ?: -999.0) > gain) tr("，且是**开了 SCO 之后**才有的") else "") +
-                    tr(" —— 方案可用") to true
+                tr("✅ Loopback works (+{0} dB)", "%.1f".format(bestGain)) +
+                    (if ((scoGain ?: -999.0) > gain) tr(", and only **after SCO was enabled**") else "") +
+                    tr(" — usable") to true
             bestGain >= 3.0 ->
-                tr("⚠️ 有微弱回环（+{0} dB），可能音量太低", "%.1f".format(bestGain)) to false
+                tr("⚠️ Weak loopback (+{0} dB), volume may be too low", "%.1f".format(bestGain)) to false
             spGain >= 5.0 ->
                 // 耳机组不通，但外放组通了 —— 这才是当前采用的方案
-                tr("耳机组不通（{0} dB），但**外放组成立**", "%.1f".format(bestGain)) +
-                    tr("（+{0} dB，输出={1}）—— 走外放方案", "%.1f".format(spGain), spOut) to true
+                tr("Headset group failed ({0} dB), but the **speaker group works**", "%.1f".format(bestGain)) +
+                    tr("(+{0} dB, output={1}) — use the speaker approach", "%.1f".format(spGain), spOut) to true
             else ->
-                tr("❌ 耳机组与外放组都没测到回环（耳机组 {0} dB / ", "%.1f".format(gain)) +
-                    tr("外放组 {0} dB）", "%.1f".format(spGain)) to false
+                tr("❌ No loopback in either the headset or speaker group (headset {0} dB / ", "%.1f".format(gain)) +
+                    tr("speaker {0} dB)", "%.1f".format(spGain)) to false
         }
 
         L.i(
@@ -320,10 +320,10 @@ object HeadsetLoopTest {
                 try { a?.release() } catch (_: Exception) {}
             }
         }
-        val recorder = rec ?: return Triple(-140.0, -140.0, tr("无法建 AudioRecord"))
+        val recorder = rec ?: return Triple(-140.0, -140.0, tr("Can't create AudioRecord"))
 
         var mp: MediaPlayer? = null
-        var outName = tr("未知")
+        var outName = tr("Unknown")
         try {
             // --- 静音基线 ---
             recorder.startRecording()
@@ -347,7 +347,7 @@ object HeadsetLoopTest {
             }
             Thread.sleep(400)
             outName = (if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { mp.getRoutedDevice()?.productName?.toString() }.getOrNull() else null)
-                ?: tr("未知")
+                ?: tr("Unknown")
 
             val loop = readEnergy(recorder, 3.0)
             L.i("SpeakerLoop 静音=${"%.1f".format(silent)} 播放=${"%.1f".format(loop)} " +
@@ -357,7 +357,7 @@ object HeadsetLoopTest {
             return Triple(silent, loop, outName)
         } catch (t: Throwable) {
             L.e("SpeakerLoop 失败", t)
-            return Triple(-140.0, -140.0, tr("失败：{0}", t.message))
+            return Triple(-140.0, -140.0, tr("Failed: {0}", t.message))
         } finally {
             try { recorder.stop() } catch (_: Exception) {}
             try { recorder.release() } catch (_: Exception) {}
@@ -385,7 +385,7 @@ object HeadsetLoopTest {
         wav: File,
     ): Pair<Double, String> {
         var mp: MediaPlayer? = null
-        var outName = tr("未知")
+        var outName = tr("Unknown")
 
         try {
             mp = MediaPlayer().apply {
@@ -403,14 +403,14 @@ object HeadsetLoopTest {
             // 等通路建立再读设备名
             Thread.sleep(300)
             outName = (if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { mp.getRoutedDevice()?.productName?.toString() }.getOrNull() else null)
-                ?: tr("未知")
+                ?: tr("Unknown")
 
             rec.startRecording()
             val e = readEnergy(rec, 3.0)
             return e to outName
         } catch (t: Throwable) {
             L.e("HeadsetLoopTest 播放失败", t)
-            return -140.0 to tr("播放失败：{0}", t.message)
+            return -140.0 to tr("Playback failed: {0}", t.message)
         } finally {
             try { mp?.stop() } catch (_: Exception) {}
             try { mp?.release() } catch (_: Exception) {}

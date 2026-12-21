@@ -46,7 +46,7 @@ object AudioIo {
     fun decodeTo16k(ctx: Context, uri: Uri, maxSec: Int = 0): Decoded {
         val name = displayName(ctx, uri)
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException(tr("无法读取所选文件"))
+            ?: throw IllegalStateException(tr("Can't read the selected file"))
 
         // 1) WAV 自己解，采样率原样保留
         val isWav = bytes.size > 12 &&
@@ -124,7 +124,7 @@ object AudioIo {
                 trackIndex = i; format = f; break
             }
         }
-        require(trackIndex >= 0 && format != null) { tr("文件里没有音频轨道") }
+        require(trackIndex >= 0 && format != null) { tr("No audio track in the file") }
         extractor.selectTrack(trackIndex)
 
         val mime = format.getString(MediaFormat.KEY_MIME)!!
@@ -255,7 +255,7 @@ object AudioIo {
                 if (u != null) {
                     ctx.contentResolver.openOutputStream(u)?.use { it.write(bytes) }
                     uri = u
-                    display = tr("音乐/MicMask/{0}", fileName)
+                    display = tr("Music/MicMask/{0}", fileName)
                 }
             } catch (_: Exception) {
             }
@@ -386,7 +386,7 @@ object AudioIo {
             }
             val u = ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return null
             ctx.contentResolver.openOutputStream(u)?.use { o -> f.inputStream().use { it.copyTo(o) } }
-            tr("音乐/MicMask/{0}", f.name)
+            tr("Music/MicMask/{0}", f.name)
         }.getOrNull()
     }
 }

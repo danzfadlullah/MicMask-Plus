@@ -44,13 +44,13 @@ internal fun NumberInputDialog(title: String, unit: String, value: Float, min: F
     var err by remember { mutableStateOf(false) }
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(value = text, onValueChange = { text = it.take(8); err = false }, label = tr("数值（{0}）", unit), singleLine = true, modifier = Modifier.fillMaxWidth(),
+            TextField(value = text, onValueChange = { text = it.take(8); err = false }, label = tr("Value ({0})", unit), singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            Text(tr("范围 {0} ~ {1}，步长 {2}", fmtSigned(min), fmtSigned(max), if (step < 1f) "%.1f".format(step) else step.roundToInt().toString()), fontSize = 13.sp,
+            Text(tr("Range {0} to {1}, step {2}", fmtSigned(min), fmtSigned(max), if (step < 1f) "%.1f".format(step) else step.roundToInt().toString()), fontSize = 13.sp,
                 color = if (err) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("确定"), onClick = {
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("OK"), onClick = {
                     val v = text.trim().replace('，', '.').replace(',', '.').removePrefix("+").toFloatOrNull()
                     if (v == null || v.isNaN() || v < min - 1e-4f || v > max + 1e-4f) err = true
                     else { onOk(snapTo(v.coerceIn(min, max), step)); onDismiss() }

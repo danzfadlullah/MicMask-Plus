@@ -97,7 +97,7 @@ private fun hasCamera(ctx: Context) = ctx.checkSelfPermission(android.Manifest.p
 internal fun rememberQrScanner(onText: (String) -> Unit, onDenied: () -> Unit): () -> Unit {
     val ctx = LocalContext.current
     val scan = rememberLauncherForActivityResult(ScanContract()) { r -> r.contents?.takeIf { it.isNotEmpty() }?.let(onText) }
-    fun launch() = scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(tr("对准接收端「传音」页上的二维码"))
+    fun launch() = scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(tr("Point at the QR code on the receiver's Link page"))
         .setBeepEnabled(false).setOrientationLocked(false))
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) launch() else onDenied() }
     return { if (hasCamera(ctx)) launch() else perm.launch(android.Manifest.permission.CAMERA) }

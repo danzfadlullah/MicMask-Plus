@@ -61,20 +61,20 @@ class CrashActivity : Activity() {
         val dp = { v: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt() }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(12)) }
         root.addView(TextView(this).apply {
-            text = if (mode == "prompt") tr("上次启动崩溃了") else tr("MicMask 日志与安全模式")
+            text = if (mode == "prompt") tr("MicMask crashed last time") else tr("MicMask logs & safe mode")
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); setTypeface(typeface, Typeface.BOLD)
         })
         val msg = buildString {
             if (mode == "prompt") {
-                append(tr("MicMask 上次启动时退出了。")).append('\n')
-                if (auto) append(tr("已连续 {0} 次启动崩溃：点「以安全模式启动」或「忽略」都会以安全模式启动（不加载插件与实验功能、不自动连接）。", pend?.optInt("streak") ?: 2)).append('\n')
-            } else append(tr("主界面打不开或闪退时，可在这里导出日志发给开发者，或以安全模式启动（本次不加载插件与实验功能、不自动连接）。")).append('\n')
+                append(tr("MicMask quit while starting last time.")).append('\n')
+                if (auto) append(tr("Crashed {0} launches in a row: both \"Start in safe mode\" and \"Ignore\" will start in safe mode (no plugins or experimental features, no auto-connect).", pend?.optInt("streak") ?: 2)).append('\n')
+            } else append(tr("If the app will not open or keeps crashing, export logs here for the developer, or start in safe mode (no plugins or experimental features, no auto-connect this time).")).append('\n')
             if (repFile != null) {
                 val head = runCatching { repFile.readLines().dropWhile { !it.startsWith("类型：") }.take(8) }.getOrDefault(emptyList())
                 val brief = head.filter { it.startsWith("类型：") || it.startsWith("组件：") || it.startsWith("摘要：") || it.startsWith("信号：") || it.startsWith("时间：") }
-                if (brief.isNotEmpty()) append('\n').append(tr("最近一次记录：")).append('\n').append(brief.joinToString("\n") { localize(it) }).append('\n')
-                append('\n').append(tr("崩溃记录已保存（文件管理器可直接找到）：")).append('\n').append(rep.second.joinToString("\n") { "· " + localizePath(it) })
-            } else if (mode == "prompt") append('\n').append(tr("系统没有留下崩溃原因（Android 11 以下没有退出原因）。导出日志可帮助定位。"))
+                if (brief.isNotEmpty()) append('\n').append(tr("Latest record:")).append('\n').append(brief.joinToString("\n") { localize(it) }).append('\n')
+                append('\n').append(tr("Crash record saved (reachable with any file manager):")).append('\n').append(rep.second.joinToString("\n") { "· " + localizePath(it) })
+            } else if (mode == "prompt") append('\n').append(tr("The system left no crash reason (exit reasons need Android 11+). Exported logs can still help."))
         }
         root.addView(ScrollView(this).apply {
             addView(TextView(this@CrashActivity).apply { text = msg; setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(10), 0, dp(10)); setTextIsSelectable(true) })
@@ -83,9 +83,9 @@ class CrashActivity : Activity() {
         root.addView(status)
         fun btn(t: String, on: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { if (!busy) on() } }
             .also { root.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
-        btn(tr("导出日志")) { export() }
-        btn(tr("以安全模式启动")) { startSafe() }
-        btn(if (mode == "prompt") tr("忽略") else tr("正常启动")) {
+        btn(tr("Export logs")) { export() }
+        btn(tr("Start in safe mode")) { startSafe() }
+        btn(if (mode == "prompt") tr("Ignore") else tr("Start normally")) {
             CrashGuard.clearPending(applicationContext)
             launchMain()
         }
@@ -104,7 +104,7 @@ class CrashActivity : Activity() {
     private fun startSafe() {
         CrashGuard.requestSafeOnce(applicationContext)
         CrashGuard.clearPending(applicationContext)
-        Toast.makeText(this, tr("以安全模式启动：本次不加载插件与实验功能、不自动连接"), Toast.LENGTH_LONG).show()
+        Toast.makeText(this, tr("Starting in safe mode: no plugins or experimental features, no auto-connect this time"), Toast.LENGTH_LONG).show()
         launchMain(killOthers = true)
     }
 
@@ -121,20 +121,20 @@ class CrashActivity : Activity() {
 
     private fun export() {
         busy = true
-        status.text = tr("正在打包日志…")
+        status.text = tr("Packing logs…")
         val ctx = applicationContext
         Thread({
             val r = runCatching { exportZip(ctx) }
             main.post {
                 busy = false
                 r.onSuccess { (zip, saved) ->
-                    status.text = if (saved != null) tr("已保存到 {0}", localizePath(saved)) else tr("已打包（保存到下载目录失败，只能分享）")
+                    status.text = if (saved != null) tr("Saved to {0}", localizePath(saved)) else tr("Packed (could not save to Downloads; share it instead)")
                     runCatching {
                         val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.crashfiles", zip)
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr("分享日志")))
-                    }.onFailure { status.append("\n" + tr("分享失败：{0}", it.message ?: "")) }
-                }.onFailure { status.text = tr("导出失败：{0}", it.message ?: it.javaClass.simpleName) }
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr("Share logs")))
+                    }.onFailure { status.append("\n" + tr("Share failed: {0}", it.message ?: "")) }
+                }.onFailure { status.text = tr("Export failed: {0}", it.message ?: it.javaClass.simpleName) }
             }
         }, "mm-crash-export").start()
     }

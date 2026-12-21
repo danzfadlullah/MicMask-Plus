@@ -37,38 +37,38 @@ internal fun QuickRecButton(vm: MainViewModel, target: String, modifier: Modifie
     var pendingSrc by remember { mutableIntStateOf(0) }
     val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK && r.data != null) QuickRecService.start(ctx, target, 1, r.resultCode, r.data)
-        else vm.toast(tr("没有同意录制授权，无法录其他 App 的声音"))
+        else vm.toast(tr("Recording permission was declined; can't record other apps' audio"))
     }
     fun go(src: Int) {
         if (!FloatingPlayService.canDraw(ctx, "快捷录音")) {
-            vm.toast(tr("请先授予「显示在其他应用上层」权限，再点一次悬浮窗录音"))
+            vm.toast(tr("Grant \"Display over other apps\" first, then tap Floating recorder again"))
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return
         }
-        if (src == 1) runCatching { capture.launch(QuickRec.captureIntent(ctx)) }.onFailure { vm.toast(tr("打不开录制授权：{0}", it.message ?: "")) }
+        if (src == 1) runCatching { capture.launch(QuickRec.captureIntent(ctx)) }.onFailure { vm.toast(tr("Could not open the recording permission prompt: {0}", it.message ?: "")) }
         else QuickRecService.start(ctx, target, 0)
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) go(pendingSrc) else vm.toast(tr("没有麦克风权限，无法录音"))
+        if (ok) go(pendingSrc) else vm.toast(tr("No microphone permission, can't record"))
     }
     fun pick(src: Int) {
         choose = false
-        if (src == 0 && live) { vm.toast(tr("正在实时变声，麦克风被占用；可以停止变声后再录，或改录其他 App 的声音")); return }
+        if (src == 0 && live) { vm.toast(tr("Real-time voice changing is using the microphone; stop it first, or record other apps' audio instead")); return }
         pendingSrc = src
         // 录其他 App 的声音同样需要 RECORD_AUDIO
         if (vm.hasMicPermission()) go(src) else perm.launch(android.Manifest.permission.RECORD_AUDIO)
     }
-    TextButton(tr("悬浮窗录音"), onClick = {
-        if (QuickRecService.running) { vm.toast(tr("快捷录音悬浮窗已经开着")); return@TextButton }
+    TextButton(tr("Floating recorder"), onClick = {
+        if (QuickRecService.running) { vm.toast(tr("The quick recording window is already open")); return@TextButton }
         if (precheck()) { if (QuickRec.playbackSupported) choose = true else pick(0) }
     }, enabled = enabled, modifier = modifier)
-    if (choose) WindowDialog(show = true, title = tr("悬浮窗快捷录音"),
-        summary = tr("弹出一个可拖动的小窗，切到别的 App 也能录；录完点「完成」自动回到这里。录其他 App 的声音需要同意「屏幕录制」授权（只取声音，不录画面），部分 App 禁止被录制，会录到静音。"),
+    if (choose) WindowDialog(show = true, title = tr("Floating quick recorder"),
+        summary = tr("Opens a small draggable window so you can keep recording in other apps; tap \"Done\" to come back here. Recording other apps' audio needs the \"screen recording\" permission (audio only, no video); some apps block capture and will record as silence."),
         onDismissRequest = { choose = false }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(tr("录麦克风"), onClick = { pick(0) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
-            TextButton(tr("录其他 App 正在播放的声音"), onClick = { pick(1) }, modifier = Modifier.fillMaxWidth())
-            TextButton(tr("取消"), onClick = { choose = false }, modifier = Modifier.fillMaxWidth())
+            TextButton(tr("Record microphone"), onClick = { pick(0) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton(tr("Record audio other apps are playing"), onClick = { pick(1) }, modifier = Modifier.fillMaxWidth())
+            TextButton(tr("Cancel"), onClick = { choose = false }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

@@ -94,15 +94,15 @@ import java.net.URL
 
 /** 信息收集说明：标题 to 正文 */
 internal fun privacySections(): List<Pair<String, String>> = listOf(
-    tr("基础统计（使用即开启）") to tr("• 启动次数（用于统计活跃用户数）\n• 公告与推荐位的曝光、点击\n• App 版本号、系统语言、随机生成的安装 ID\n不含手机型号、系统版本与功能使用情况。"),
-    tr("匿名统计（可选）还会收集") to tr("• App 版本号、手机型号与系统版本、处理器型号（SoC）与核数\n• 功能使用事件，如开始/停止 AI 变声（ai_start / ai_stop）、切换音色、应用预设、文件变声、文字转语音，以及时长、档位、推理耗时与负载等数值（用来定各机型的默认档位）\n• 崩溃时的异常类名与本应用的几行栈帧\n• 随机生成的安装 ID（与你的身份无关，卸载重装会变）"),
-    tr("不会收集") to tr("• 录音、音频内容和变声后的声音\n• 音色模型、文字转语音输入的文字\n• 账号、手机号、联系人、短信、精确位置等个人信息"),
-    tr("其他联网") to tr("获取公告与推荐时会发送版本号、系统语言与安装 ID；主动提交反馈时，会上传你填写的内容、联系方式，以及你选择附带的日志与截图。从 App 内跳转爱发电赞赏时，下单链接会带上安装 ID，用来关联赞助、关闭推广；安装 ID 不会显示在赞赏墙上。"),
-    tr("你可以随时") to tr("在 关于 → 其他 中关闭匿名统计。同意弹窗里「同意匿名统计」默认已勾选，取消勾选则只保留基础统计。"),
+    tr("Basic stats (on while you use the app)") to tr("• App launches (to count active users)\n• Views and clicks of announcements and recommendations\n• App version, system language, a random install ID\nNo device model, OS version or feature usage."),
+    tr("Anonymous analytics (optional) also collects") to tr("• App version, phone model and OS version, processor (SoC) model and core count\n• Feature usage events, such as starting/stopping AI voice changing (ai_start / ai_stop), switching voices, applying presets, file conversion and text-to-speech, with numbers like duration, tier, inference time and load (used to pick default tiers per device)\n• On a crash, the exception class name and a few stack frames of this app\n• A randomly generated install ID (not linked to your identity; changes when you reinstall)"),
+    tr("Never collected") to tr("• Recordings, audio content or your converted voice\n• Voice models or the text you enter for text-to-speech\n• Accounts, phone number, contacts, SMS, precise location or other personal information"),
+    tr("Other network use") to tr("Fetching announcements and recommendations sends the version, system language and install ID. When you submit feedback, what you write, your contact info, and any logs and screenshots you choose to attach are uploaded. When you sponsor via Afdian from inside the app, the order link includes the install ID to link your sponsorship and turn off promotions; it is never shown on the sponsor wall."),
+    tr("You can always") to tr("Turn off anonymous analytics in About → Other. \"Allow anonymous analytics\" is checked by default in the consent dialog; uncheck it to keep only basic stats."),
 )
 
 /** 免责声明要点（完整版见 关于 → 免责声明） */
-internal fun disclaimerPoints(): String = tr("• MicMask 仅供娱乐和学习交流使用\n• 禁止用于诈骗、冒充他人身份、骚扰，或侵犯他人声音权、肖像权等其他违法用途\n• 第三方音色模型、声音与素材的版权归原作者/权利人所有，使用前请确认已获授权\n• 因使用本软件产生的一切后果由使用者自行承担，作者与贡献者不承担责任")
+internal fun disclaimerPoints(): String = tr("• MicMask is for entertainment and learning only\n• Do not use it for fraud, impersonation, harassment, infringing others' voice or likeness rights, or any other illegal purpose\n• Third-party voice models, sounds and assets belong to their original authors/rights holders; make sure you are authorized before use\n• You bear all consequences of using this software; the author and contributors accept no liability")
 
 // ------------------------------------------------------------------ 简单 markdown：# 标题、- 列表、**粗体**、[文字](链接)
 
@@ -149,23 +149,23 @@ fun BeaconConsentDialog(show: Boolean, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val beacon = BeaconHub.enabled
     var stats by remember { mutableStateOf(true) }  // 首次默认勾选（alpha94），可取消
-    WindowDialog(show = true, title = if (beacon) tr("使用前请阅读") else tr("免责声明"),
+    WindowDialog(show = true, title = if (beacon) tr("Please read before use") else tr("Disclaimer"),
         onDismissRequest = {}) {
         Column {
             Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 if (beacon) {
-                    Text(tr("信息收集说明"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(tr("Data collection"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                     privacySections().forEach { (t, b) ->
                         Text(t, fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                         Text(b, fontSize = 13.sp, lineHeight = 19.sp, color = Dim)
                     }
                     Spacer(Modifier.height(14.dp))
-                    Text(tr("软件免责声明"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(tr("Disclaimer"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                 }
                 Text(disclaimerPoints(), fontSize = 13.sp, lineHeight = 19.sp)
-                Text(tr("完整内容见 设置 → 关于 MicMask → 免责声明。"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 8.dp))
+                Text(tr("Full text: Settings → About MicMask → Disclaimer."), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 8.dp))
             }
             if (beacon) {
                 Spacer(Modifier.height(12.dp))
@@ -174,15 +174,15 @@ fun BeaconConsentDialog(show: Boolean, onDone: () -> Unit) {
                     Checkbox(state = ToggleableState(stats), onClick = { stats = !stats })
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(tr("同意匿名统计"), fontSize = 14.sp)
-                        Text(tr("可选，帮助改进兼容性；取消勾选也能正常使用，只保留基础统计"), fontSize = 11.sp, color = Dim)
+                        Text(tr("Allow anonymous statistics"), fontSize = 14.sp)
+                        Text(tr("Optional, helps improve compatibility; the app works fine if you uncheck it, keeping only basic stats"), fontSize = 11.sp, color = Dim)
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("不同意"), onClick = { (ctx as? Activity)?.finishAffinity() }, modifier = Modifier.weight(1f))
-                TextButton(tr("同意并继续"), onClick = { BeaconHub.acceptConsent(ctx, stats && beacon); onDone() },
+                TextButton(tr("Disagree"), onClick = { (ctx as? Activity)?.finishAffinity() }, modifier = Modifier.weight(1f))
+                TextButton(tr("Agree and continue"), onClick = { BeaconHub.acceptConsent(ctx, stats && beacon); onDone() },
                     modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
@@ -195,9 +195,9 @@ fun BeaconConsentDialog(show: Boolean, onDone: () -> Unit) {
 @Composable
 private fun NoticeKindTag(n: Notice, modifier: Modifier = Modifier) {
     val (label, color) = when (n.kind) {
-        "important" -> tr("重要公告") to Color(0xFF2F6FEB)
-        "risk" -> tr("风险提醒") to Color(0xFFD1242F)
-        "event" -> tr("活动通知") to Color(0xFFBF8700)
+        "important" -> tr("Important") to Color(0xFF2F6FEB)
+        "risk" -> tr("Risk alert") to Color(0xFFD1242F)
+        "event" -> tr("Event") to Color(0xFFBF8700)
         else -> return
     }
     Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = color,
@@ -253,14 +253,14 @@ fun BeaconNoticeDialogs(blocked: Boolean) {
     }
     var left by remember(n.id) { mutableStateOf(if (ack) n.ackSeconds.coerceIn(0, 60) else 0) }
     if (ack) LaunchedEffect(n.id) { while (left > 0) { kotlinx.coroutines.delay(1000); left-- } }
-    WindowDialog(show = true, title = n.title.ifBlank { tr("公告") }, onDismissRequest = { if (!ack) close() }) {
+    WindowDialog(show = true, title = n.title.ifBlank { tr("Announcement") }, onDismissRequest = { if (!ack) close() }) {
         Column {
             NoticeBody(n)
             if (ack) {
                 val first = n.buttons.firstOrNull()
-                val okText = first?.text?.ifBlank { null } ?: tr("我已阅读")
+                val okText = first?.text?.ifBlank { null } ?: tr("I have read it")
                 n.buttons.drop(1).take(2).forEach { b ->
-                    TextButton(b.text.ifBlank { tr("打开") }, onClick = { BeaconHub.noticeClick(n, b.text); b.url?.let { openUrl(ctx, it) } },
+                    TextButton(b.text.ifBlank { tr("Open") }, onClick = { BeaconHub.noticeClick(n, b.text); b.url?.let { openUrl(ctx, it) } },
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
                 }
                 TextButton(if (left > 0) "$okText（$left）" else okText, enabled = left <= 0, onClick = {
@@ -273,10 +273,10 @@ fun BeaconNoticeDialogs(blocked: Boolean) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(state = ToggleableState(mute), onClick = { mute = !mute })
                     Spacer(Modifier.width(8.dp))
-                    Text(tr("不再提示"), fontSize = 14.sp, color = Dim)
+                    Text(tr("Don't show again"), fontSize = 14.sp, color = Dim)
                 }
                 NoticeButtons(n, primaryLast = true) { close() }
-                if (n.buttons.isEmpty()) TextButton(tr("知道了"), onClick = { close() }, modifier = Modifier.fillMaxWidth(),
+                if (n.buttons.isEmpty()) TextButton(tr("Got it"), onClick = { close() }, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
@@ -294,16 +294,16 @@ fun BeaconBlockDialog(blocked: Boolean): Boolean {
     if (blocked) return false
     val ctx = LocalContext.current
     LaunchedEffect(n.id) { BeaconHub.noticeShown(n) }
-    WindowDialog(show = true, title = n.title.ifBlank { tr("暂停使用") }, onDismissRequest = {}) {
+    WindowDialog(show = true, title = n.title.ifBlank { tr("Temporarily unavailable") }, onDismissRequest = {}) {
         Column {
             NoticeBody(n)
             n.buttons.filter { it.url != null }.take(2).forEach { b ->
-                TextButton(b.text.ifBlank { tr("打开") }, onClick = { BeaconHub.noticeClick(n, b.text); openUrl(ctx, b.url!!) },
+                TextButton(b.text.ifBlank { tr("Open") }, onClick = { BeaconHub.noticeClick(n, b.text); openUrl(ctx, b.url!!) },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("重新检查"), onClick = { BeaconHub.fetch() }, modifier = Modifier.weight(1f))
-                TextButton(tr("退出"), onClick = { (ctx as? Activity)?.finishAffinity() }, modifier = Modifier.weight(1f),
+                TextButton(tr("Check again"), onClick = { BeaconHub.fetch() }, modifier = Modifier.weight(1f))
+                TextButton(tr("Exit"), onClick = { (ctx as? Activity)?.finishAffinity() }, modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
@@ -318,7 +318,7 @@ private fun NoticeButtons(n: Notice, primaryLast: Boolean, after: () -> Unit) {
     if (btns.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         btns.forEachIndexed { i, b ->
-            TextButton(b.text.ifBlank { tr("打开") }, onClick = {
+            TextButton(b.text.ifBlank { tr("Open") }, onClick = {
                 BeaconHub.noticeClick(n, b.text)
                 b.url?.let { openUrl(ctx, it) }
                 after()
@@ -340,10 +340,10 @@ fun BeaconBanners() {
             Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp, end = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (n.kind in KINDS) { NoticeKindTag(n); Spacer(Modifier.width(8.dp)) }
-                    Text(n.title.ifBlank { tr("公告") }, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f),
+                    Text(n.title.ifBlank { tr("Announcement") }, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f),
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = { BeaconHub.banners.remove(n) }) {
-                        Icon(MiuixIcons.Close, tr("关闭"), tint = Dim, modifier = Modifier.size(18.dp))
+                        Icon(MiuixIcons.Close, tr("Close"), tint = Dim, modifier = Modifier.size(18.dp))
                     }
                 }
                 NoticeHeaderImage(n, Modifier.padding(end = 12.dp, bottom = 8.dp), minRatio = 2.2f)  // 横幅压成宽条
@@ -370,13 +370,13 @@ fun BeaconSlotBanner(liveOn: Boolean) {
         Column(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp, end = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val c = Color(0xFF8250DF)
-                Text(tr("推广"), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c,
+                Text(tr("Ad"), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = c,
                     modifier = Modifier.background(c.copy(alpha = 0.12f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(s.title, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.weight(1f),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { BeaconHub.dismissSlotItem(s, "banner") }) {
-                    Icon(MiuixIcons.Close, tr("关闭推荐"), tint = Dim, modifier = Modifier.size(18.dp))
+                    Icon(MiuixIcons.Close, tr("Close ad"), tint = Dim, modifier = Modifier.size(18.dp))
                 }
             }
             img?.let {
@@ -470,7 +470,7 @@ private fun rememberSlot(position: String, liveOn: Boolean): Slot? {
 
 @Composable
 private fun PromoTag(modifier: Modifier = Modifier) {
-    Text(tr("推广"), fontSize = 10.sp, color = Dim,
+    Text(tr("Ad"), fontSize = 10.sp, color = Dim,
         modifier = modifier.background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(6.dp))
             .padding(horizontal = 6.dp, vertical = 1.dp))
 }
@@ -481,7 +481,7 @@ private fun SlotClose(s: Slot, position: String) = SlotClose { BeaconHub.dismiss
 @Composable
 private fun SlotClose(onClose: () -> Unit) {
     Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).clickable { onClose() }, contentAlignment = Alignment.Center) {
-        Icon(MiuixIcons.Close, tr("关闭推荐"), Modifier.size(16.dp), tint = Dim)
+        Icon(MiuixIcons.Close, tr("Close ad"), Modifier.size(16.dp), tint = Dim)
     }
 }
 
@@ -587,64 +587,64 @@ fun SponsorDialog(show: Boolean, onDismiss: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     val until = BeaconHub.sponsorUntil
     val fmt = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US) }
-    WindowDialog(show = true, title = tr("赞赏支持"), onDismissRequest = onDismiss) {
+    WindowDialog(show = true, title = tr("Sponsor"), onDismissRequest = onDismiss) {
         Column {
-            if (until > System.currentTimeMillis()) Text(tr("感谢支持！本设备的推广已隐藏至 {0}。", fmt.format(java.util.Date(until))),
+            if (until > System.currentTimeMillis()) Text(tr("Thanks for your support! Promotions on this device are hidden until {0}.", fmt.format(java.util.Date(until))),
                 fontSize = 14.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp))
             BeaconHub.deviceId?.let { id ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     .background(MiuixTheme.colorScheme.secondaryContainer)
                     .clickable {
                         ctx.getSystemService(android.content.ClipboardManager::class.java)
-                            ?.setPrimaryClip(android.content.ClipData.newPlainText(tr("设备 ID"), id))
-                        android.widget.Toast.makeText(ctx, tr("设备 ID 已复制"), android.widget.Toast.LENGTH_SHORT).show()
+                            ?.setPrimaryClip(android.content.ClipData.newPlainText(tr("Device ID"), id))
+                        android.widget.Toast.makeText(ctx, tr("Device ID copied"), android.widget.Toast.LENGTH_SHORT).show()
                     }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(tr("设备 ID"), fontSize = 12.sp, color = Dim)
+                        Text(tr("Device ID"), fontSize = 12.sp, color = Dim)
                         Text(id, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Text(tr("复制"), fontSize = 14.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+                    Text(tr("Copy"), fontSize = 14.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             if (!bindMode) {
-                Text(tr("从这里付款会自动关联本设备：名字上赞赏墙，赞助期内我所有 App 的推广都会关闭（付款后重启 App 生效）。留言随意写，不用填任何编号。"),
+                Text(tr("Paying from here links this device automatically: your name goes on the sponsor wall, and promotions in all my apps are turned off while your sponsorship lasts (restart the app after paying). Write any message you like; no code needed."),
                     fontSize = 14.sp, lineHeight = 21.sp, color = Dim)
                 Spacer(Modifier.height(12.dp))
-                val list = plans.ifEmpty { listOf(SponsorPlan(AboutLinks.DONATE_PLAN, tr("每月赞助"), 5.0, "")) }
+                val list = plans.ifEmpty { listOf(SponsorPlan(AboutLinks.DONATE_PLAN, tr("Monthly sponsorship"), 5.0, "")) }
                 list.forEach { p ->
                     TextButton(if (p.price > 0) "${p.title} · ¥${java.text.DecimalFormat("0.##").format(p.price)}" else p.title,
                         onClick = { onDismiss(); openUrl(ctx, BeaconHub.donateUrl(p.id)) },
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = ButtonDefaults.textButtonColorsPrimary())
                 }
-                TextButton(tr("自选金额"), onClick = { onDismiss(); openUrl(ctx, BeaconHub.donateUrl(null)) },
+                TextButton(tr("Custom amount"), onClick = { onDismiss(); openUrl(ctx, BeaconHub.donateUrl(null)) },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
-                TextButton(tr("已赞助？输入订单号"), onClick = { bindMode = true; msg = null }, modifier = Modifier.fillMaxWidth())
+                TextButton(tr("Already sponsored? Enter order number"), onClick = { bindMode = true; msg = null }, modifier = Modifier.fillMaxWidth())
             } else {
-                Text(tr("在网页上付款、换了手机或重装后，在爱发电「我的订单」里复制订单号填到这里。每位赞助者最多同时关联 3 台设备，新关联的会替换最早那台。"),
+                Text(tr("If you paid on the web, switched phones or reinstalled, copy the order number from \"My orders\" on Afdian and paste it here. Each sponsor can link up to 3 devices; a new one replaces the oldest."),
                     fontSize = 14.sp, lineHeight = 21.sp, color = Dim)
                 Spacer(Modifier.height(12.dp))
-                TextField(value = orderNo, onValueChange = { v -> orderNo = v.filter { it.isLetterOrDigit() }.take(40) }, label = tr("爱发电订单号"),
+                TextField(value = orderNo, onValueChange = { v -> orderNo = v.filter { it.isLetterOrDigit() }.take(40) }, label = tr("Afdian order number"),
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 msg?.let { Text(it, fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 8.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(tr("返回"), onClick = { bindMode = false; msg = null }, modifier = Modifier.weight(1f))
-                    TextButton(if (busy) tr("关联中…") else tr("关联本设备"), enabled = !busy && orderNo.length >= 10, onClick = {
+                    TextButton(tr("Back"), onClick = { bindMode = false; msg = null }, modifier = Modifier.weight(1f))
+                    TextButton(if (busy) tr("Linking…") else tr("Link this device"), enabled = !busy && orderNo.length >= 10, onClick = {
                         busy = true; msg = null
                         scope.launch {
                             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BeaconHub.bindSponsor(orderNo) }
                             busy = false
                             msg = when (r.code) {
-                                "ok" -> tr("已关联，推广已隐藏至 {0}。", fmt.format(java.util.Date(r.until))) +
-                                    (if (r.evicted > 0) tr("（每位赞助者最多 {0} 台设备，已替换最早绑定的设备）", r.maxDevices) else "")
-                                "not_found" -> tr("没找到这个订单，请检查订单号；刚付款的话等一两分钟再试。")
-                                "limit" -> if (r.nextAt > 0) tr("这笔赞助用订单号关联的次数已用完（每 30 天最多 3 次），{0} 后可再试，或在交流群联系作者。", fmt.format(java.util.Date(r.nextAt)))
-                                    else tr("这笔赞助用订单号关联的次数已用完（每 30 天最多 3 次），请稍后再试或在交流群联系作者。")
-                                "expired" -> tr("这笔赞助已经到期了。")
-                                "rate_limited" -> tr("尝试太频繁，请一小时后再试。")
-                                "network" -> tr("网络连接失败，请稍后再试。")
-                                else -> tr("暂时无法关联（{0}），请稍后再试。", r.code)
+                                "ok" -> tr("Linked. Promotions are hidden until {0}.", fmt.format(java.util.Date(r.until))) +
+                                    (if (r.evicted > 0) tr(" (Each sponsor can link up to {0} devices; the oldest linked device was replaced.)", r.maxDevices) else "")
+                                "not_found" -> tr("Order not found. Check the number; if you just paid, try again in a minute or two.")
+                                "limit" -> if (r.nextAt > 0) tr("This sponsorship has used up its order-number links (max 3 per 30 days). Try again after {0}, or contact the author in the group.", fmt.format(java.util.Date(r.nextAt)))
+                                    else tr("This sponsorship has used up its order-number links (max 3 per 30 days). Please try again later or contact the author in the group.")
+                                "expired" -> tr("This sponsorship has expired.")
+                                "rate_limited" -> tr("Too many attempts. Please try again in an hour.")
+                                "network" -> tr("Network error. Please try again later.")
+                                else -> tr("Can't link right now ({0}). Please try again later.", r.code)
                             }
                         }
                     }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
@@ -662,7 +662,7 @@ fun PrivacyPage() {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
         if (!BeaconHub.enabled) {
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
-                Text(tr("当前版本未启用统计与反馈后台（源码或本地构建），不会上传任何统计数据。"), fontSize = 14.sp, lineHeight = 22.sp,
+                Text(tr("This build has no statistics/feedback backend (source or local build); no statistics are uploaded."), fontSize = 14.sp, lineHeight = 22.sp,
                     modifier = Modifier.padding(16.dp))
             }
         }
@@ -672,7 +672,7 @@ fun PrivacyPage() {
                 Text(b, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(16.dp))
             }
         }
-        Text(tr("变声、录音与模型推理都在本机完成，录音和模型不会上传。"), fontSize = 12.sp, color = Dim,
+        Text(tr("Voice changing, recording and model inference all run on your device; recordings and models are never uploaded."), fontSize = 12.sp, color = Dim,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
     }
 }
@@ -694,13 +694,13 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
     if (!BeaconHub.enabled) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-            SmallTitle(tr("反馈渠道"))
+            SmallTitle(tr("Feedback channels"))
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                ArrowPreference(title = tr("加群交流"), summary = tr("QQ 群 {0}", AboutLinks.QQ_GROUP_NO), onClick = { openQqGroup(ctx) })
-                ArrowPreference(title = tr("加入频道"), summary = tr("群满请加入频道{0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
-                ArrowPreference(title = tr("提交问题"), summary = tr("GitHub Issues，附上日志更快定位"), onClick = { openUrl(ctx, AboutLinks.ISSUES) })
+                ArrowPreference(title = tr("Join the community"), summary = tr("QQ group {0}", AboutLinks.QQ_GROUP_NO), onClick = { openQqGroup(ctx) })
+                ArrowPreference(title = tr("Join the QQ Channel"), summary = tr("Group full? Join channel {0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
+                ArrowPreference(title = tr("Report an issue"), summary = tr("GitHub Issues; attach logs for faster diagnosis"), onClick = { openUrl(ctx, AboutLinks.ISSUES) })
             }
-            Text(tr("当前版本未启用 App 内反馈（源码或本地构建），请通过以上渠道反馈。日志可在 设置 → 日志 导出。"), fontSize = 12.sp, color = Dim,
+            Text(tr("In-app feedback is not enabled in this build (source or local build); please use the channels above. Logs can be exported in Settings → Logs."), fontSize = 12.sp, color = Dim,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
         }
         return
@@ -715,19 +715,19 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
     val toast = { m: String -> Toast.makeText(ctx, m, Toast.LENGTH_LONG).show() }
     // round9（用户 12-15 16:48）：反馈接口返回 405 时弹窗，引导去腾讯频道「bug反馈」板块
     var fb405 by remember { mutableStateOf(false) }
-    if (fb405) WindowDialog(show = true, title = tr("反馈提交失败"), onDismissRequest = { fb405 = false }) {
+    if (fb405) WindowDialog(show = true, title = tr("Feedback not sent"), onDismissRequest = { fb405 = false }) {
         Column {
-            Text(tr("反馈服务暂时无法接收（405）。请到腾讯频道的「bug反馈」板块反馈，附上日志（日志页可导出）更好定位问题。"), fontSize = 14.sp)
-            TextButton(tr("去腾讯频道"), onClick = { fb405 = false; openQqChannel(ctx) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            Text(tr("The feedback service can't accept submissions right now (405). Please report it in the \"Bug reports\" section of our Tencent QQ Channel, and attach your logs (export them on the Logs page) to help us pin it down."), fontSize = 14.sp)
+            TextButton(tr("Open QQ Channel"), onClick = { fb405 = false; openQqChannel(ctx) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 colors = ButtonDefaults.textButtonColorsPrimary())
-            TextButton(tr("知道了"), onClick = { fb405 = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            TextButton(tr("Got it"), onClick = { fb405 = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_SHOTS)) { uris ->
         val add = ArrayList<Shot>()
         for (u in uris) {
-            if (shots.size + add.size >= MAX_SHOTS) { toast(tr("截图最多 {0} 张", MAX_SHOTS)); break }
+            if (shots.size + add.size >= MAX_SHOTS) { toast(tr("Up to {0} screenshots", MAX_SHOTS)); break }
             if (shots.any { it.uri == u } || add.any { it.uri == u }) continue
             var name = u.lastPathSegment ?: "image"; var size = -1L
             runCatching {
@@ -737,8 +737,8 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
             }
             if (size < 0) size = runCatching { ctx.contentResolver.openAssetFileDescriptor(u, "r")?.use { it.length } }.getOrNull() ?: -1L
             when {
-                size > MAX_FILE -> toast(tr("{0} 超过 8MB，未添加", name))
-                shots.sumOf { it.size } + add.sumOf { it.size } + size.coerceAtLeast(0) > MAX_TOTAL -> toast(tr("截图合计超过 12MB，未添加 {0}", name))
+                size > MAX_FILE -> toast(tr("{0} is over 8 MB and was not added", name))
+                shots.sumOf { it.size } + add.sumOf { it.size } + size.coerceAtLeast(0) > MAX_TOTAL -> toast(tr("Screenshots would exceed 12 MB in total; {0} was not added", name))
                 else -> add += Shot(u, name, size.coerceAtLeast(0))
             }
         }
@@ -749,25 +749,25 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
     val canSend = !busy && len in 2..2000
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        SmallTitle(tr("问题描述"))
+        SmallTitle(tr("Description"))
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Column(Modifier.padding(12.dp)) {
-                TextField(value = content, onValueChange = { content = it.take(2000) }, label = tr("遇到了什么问题？怎么复现？（2–2000 字）"),
+                TextField(value = content, onValueChange = { content = it.take(2000) }, label = tr("What went wrong? How to reproduce it? (2–2000 characters)"),
                     minLines = 5, maxLines = 12, enabled = !busy, modifier = Modifier.fillMaxWidth())
                 Text("$len/2000", fontSize = 11.sp, color = if (len in 2..2000 || len == 0) Dim else MiuixTheme.colorScheme.error,
                     modifier = Modifier.align(Alignment.End).padding(top = 4.dp, end = 4.dp))
                 Spacer(Modifier.height(8.dp))
-                TextField(value = contact, onValueChange = { contact = it.take(100) }, label = tr("联系方式（可选，QQ / 邮箱）"),
+                TextField(value = contact, onValueChange = { contact = it.take(100) }, label = tr("Contact (optional, QQ / email)"),
                     singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
             }
         }
-        SmallTitle(tr("附件"))
+        SmallTitle(tr("Attachments"))
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth().clickable(enabled = !busy) { withLog = !withLog }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr("附带日志"), fontSize = 15.sp)
-                    Text(tr("App 日志与本进程系统日志，不含录音；有助于定位问题"), fontSize = 11.sp, color = Dim)
+                    Text(tr("Attach logs"), fontSize = 15.sp)
+                    Text(tr("App logs and this process's system log, no recordings; helps locate the problem"), fontSize = 11.sp, color = Dim)
                 }
                 Checkbox(state = ToggleableState(withLog), onClick = { if (!busy) withLog = !withLog })
             }
@@ -777,13 +777,13 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
                         Text(s.name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(fmtSize(s.size), fontSize = 11.sp, color = Dim)
                     }
-                    IconButton(onClick = { shots = shots - s }, enabled = !busy) { Icon(MiuixIcons.Close, tr("移除"), tint = Dim, modifier = Modifier.size(18.dp)) }
+                    IconButton(onClick = { shots = shots - s }, enabled = !busy) { Icon(MiuixIcons.Close, tr("Remove"), tint = Dim, modifier = Modifier.size(18.dp)) }
                 }
             }
-            if (shots.size < MAX_SHOTS) TextButton(tr("添加截图（{0}/{1}）", shots.size, MAX_SHOTS), enabled = !busy,
+            if (shots.size < MAX_SHOTS) TextButton(tr("Add screenshots ({0}/{1})", shots.size, MAX_SHOTS), enabled = !busy,
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
-            Text(tr("单个附件不超过 8MB，合计不超过 12MB；日志过大时自动只保留最近的部分。"), fontSize = 11.sp, color = Dim,
+            Text(tr("Each attachment up to 8 MB, 12 MB in total; oversized logs are trimmed to the most recent part."), fontSize = 11.sp, color = Dim,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
         }
         Spacer(Modifier.height(16.dp))
@@ -794,7 +794,7 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
             }
             Spacer(Modifier.height(12.dp))
         }
-        TextButton(if (busy) tr("提交中…") else tr("提交反馈"), enabled = canSend, colors = ButtonDefaults.textButtonColorsPrimary(),
+        TextButton(if (busy) tr("Submitting…") else tr("Submit feedback"), enabled = canSend, colors = ButtonDefaults.textButtonColorsPrimary(),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), onClick = {
                 busy = true
                 scope.launch {
@@ -803,12 +803,12 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
                     if (withLog) {
                         val limit = minOf(MAX_FILE, MAX_TOTAL - shots.sumOf { it.size })
                         if (limit >= (64L shl 10)) {
-                            stage = tr("正在打包日志…")
+                            stage = tr("Packing logs…")
                             runCatching { withContext(Dispatchers.IO) { L.zipForFeedback(ctx, limit) } }
                                 .onSuccess { files += it }.onFailure { L.w("反馈：打包日志失败 ${it.message}") }
                         } else L.w("反馈：截图已占满附件额度，不附带日志")
                     }
-                    stage = tr("正在上传…")
+                    stage = tr("Uploading…")
                     val meta = linkedMapOf<String, Any?>(
                         "app" to BuildConfig.VERSION_NAME, "vc" to BuildConfig.VERSION_CODE,
                         "android" to Build.VERSION.RELEASE, "brand" to Build.MANUFACTURER,
@@ -818,16 +818,16 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
                     BeaconHub.sendFeedback(content.trim(), contact.trim().ifBlank { null }, meta, files) { ok, err ->
                         busy = false; stage = ""
                         if (ok) {
-                            toast(tr("反馈已提交，感谢！"))
+                            toast(tr("Feedback submitted, thank you!"))
                             BeaconHub.event("feedback", mapOf("log" to withLog, "shots" to shots.size))
                             content = ""; contact = ""; shots = emptyList(); withLog = true
                         } else if (err != null && Regex("""(^|\D)405(\D|$)""").containsMatchIn(err)) {
                             L.w("反馈：提交失败 $err，弹窗引导去腾讯频道 bug反馈 板块"); fb405 = true
-                        } else toast(tr("提交失败：{0}", when (err) { "network" -> tr("网络错误"); null -> tr("未知错误"); else -> err }))
+                        } else toast(tr("Submit failed: {0}", when (err) { "network" -> tr("Network error"); null -> tr("Unknown error"); else -> err }))
                     }
                 }
             })
-        Text(tr("提交即表示同意上传以上内容用于排查问题。"), fontSize = 11.sp, color = Dim,
+        Text(tr("By submitting, you agree to upload the content above for troubleshooting."), fontSize = 11.sp, color = Dim,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp))
     }
 }

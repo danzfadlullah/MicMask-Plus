@@ -72,8 +72,8 @@ class LiveTileService : TileService() {
         t.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         t.label = "MicMask"
         t.icon = Icon.createWithResource(this, R.drawable.ic_qs_micmask)
-        if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) tr("变声中") else tr("已关闭")
-        t.contentDescription = "MicMask，" + (if (on) tr("变声中") else tr("已关闭"))
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) tr("Live") else tr("Off")
+        t.contentDescription = "MicMask，" + (if (on) tr("Live") else tr("Off"))
         runCatching { t.updateTile() }
     }
 }

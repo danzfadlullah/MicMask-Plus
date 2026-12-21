@@ -38,12 +38,12 @@ object LinkMonitor {
     @Volatile private var th: Thread? = null
 
     fun label(s: Int = src): String = when (s) {
-        SRC_VC -> tr("远端回传（对方变声后）")
-        SRC_MON -> tr("远端回传（对方收到的声音）")
-        SRC_RAW -> tr("本地原声（不是变声后的声音）")
-        SRC_SHELL -> tr("本机变声（注入服务耳返）")
-        SRC_RX -> tr("接收注入（送进目标应用的声音）")
-        else -> tr("无")
+        SRC_VC -> tr("Returned by peer (after voice change)")
+        SRC_MON -> tr("Returned by peer (what the peer receives)")
+        SRC_RAW -> tr("Local raw voice (not voice-changed)")
+        SRC_SHELL -> tr("Local voice change (injector monitor)")
+        SRC_RX -> tr("Received & injected (what the target app gets)")
+        else -> tr("none")
     }
 
     /** 远端回传的一帧：[kind] = SRC_VC / SRC_MON；[netMs] = 到这里为止的实测延迟（−1 = 未知）；[jitterMs]/[tcp] 定缓冲 */

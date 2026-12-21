@@ -125,7 +125,7 @@ object Updater {
     }
 
     fun mirrorUrl(base: String?, gh: String) = if (base == null) gh else base.trimEnd('/') + "/" + gh
-    private fun nameOf(base: String?) = if (base == null) tr("GitHub 直连") else (Uri.parse(base).host ?: base)
+    private fun nameOf(base: String?) = if (base == null) tr("GitHub direct") else (Uri.parse(base).host ?: base)
 
     // ---------------------------------------------------------------- 版本比较
     /** "v2.0-alpha15" → [2,0,0,stage,15]；alpha<beta<rc<正式 */
@@ -167,7 +167,7 @@ object Updater {
         try {
             val code = c.responseCode
             if (code != 200) throw HttpFail(code, "HTTP $code")
-            if (c.contentType?.startsWith("text/html") == true) throw HttpFail(0, tr("返回网页而不是数据"))
+            if (c.contentType?.startsWith("text/html") == true) throw HttpFail(0, tr("Got a web page instead of data"))
             return c.inputStream.bufferedReader().readText()
         } finally { c.disconnect() }
     }
@@ -221,8 +221,8 @@ object Updater {
 
     private suspend fun fetchRelease(ctx: Context): Release {
         val beta = betaChannel(ctx)
-        val noStable = Exception(tr("还没有发布稳定版，可在设置里切到测试版"))
-        var last: Exception = Exception(tr("网络不通"))
+        val noStable = Exception(tr("No stable release yet; switch to beta in Settings"))
+        var last: Exception = Exception(tr("Network unreachable"))
         try {
             val arr = JSONArray(getText(API_LIST, 8000, "application/vnd.github+json"))
             val rs = (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -230,16 +230,16 @@ object Updater {
                 .map { fromApi(it) }.filter { verTag.containsMatchIn(it.tag) && (beta || !isPre(it.tag)) }
             val best = rs.maxWithOrNull { a, b -> if (isNewer(a.tag, b.tag)) 1 else if (isNewer(b.tag, a.tag)) -1 else 0 }
             if (best != null) return best
-            if (arr.length() > 0) throw if (beta) Exception(tr("暂无公开发布版本")) else noStable
-            throw Exception(tr("暂无公开发布版本"))
+            if (arr.length() > 0) throw if (beta) Exception(tr("No public releases yet")) else noStable
+            throw Exception(tr("No public releases yet"))
         } catch (e: HttpFail) {
-            last = if (e.code == 403 || e.code == 429) Exception(tr("GitHub 请求太频繁")) else e
+            last = if (e.code == 403 || e.code == 429) Exception(tr("Too many GitHub requests")) else e
         } catch (e: org.json.JSONException) { last = e
         } catch (e: java.io.IOException) { last = e }
         L.i("更新：GitHub API 不通（${last.message}），改走通道清单（${if (beta) "测试版" else "稳定版"}）")
         // 测试版：先读通道清单，旧发布没有清单时退回 latest 的 update.json
         val urls = listOf(feedJson(beta)) + if (beta) listOf(UPDATE_JSON) else emptyList()
-        fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("清单为空")) }
+        fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("Empty manifest")) }
         val users = userMirrors(ctx)
         for (u in urls) for (m in users + listOf<String?>(null)) {
             try { return parse(getText(mirrorUrl(m, u), 6000)) }
@@ -249,7 +249,7 @@ object Updater {
         if (mode(ctx) == 1) throw last
         val ms = mirrorCandidates(ctx)
         for (u in urls) firstOf(ms.map { m -> suspend { parse(getText(mirrorUrl(m, u), 8000)) } })?.let { return it }
-        throw if (last === noStable) noStable else Exception(tr("GitHub 和镜像都连不上"))
+        throw if (last === noStable) noStable else Exception(tr("Can't reach GitHub or any mirror"))
     }
 
     /**
@@ -315,7 +315,7 @@ object Updater {
                 } else State.Latest(r.tag)
             } catch (e: Exception) {
                 L.w("更新：检查失败 ${e.message}")
-                State.Fail(e.message ?: tr("检查失败"))
+                State.Fail(e.message ?: tr("Check failed"))
             }
         }
     }
@@ -372,7 +372,7 @@ object Updater {
     // ---------------------------------------------------------------- 下载与安装
     fun download(ctx: Context, r: Release) {
         val app = ctx.applicationContext
-        val asset = r.apk() ?: run { _state.value = State.Fail(tr("这个版本没有安卓安装包")); return }
+        val asset = r.apk() ?: run { _state.value = State.Fail(tr("This version has no Android package")); return }
         if (dlJob?.isActive == true) return
         dlJob = scope.launch {
             val dir = File(app.cacheDir, "updates").apply { mkdirs() }
@@ -380,9 +380,9 @@ object Updater {
             val file = File(dir, asset.name)
             if (asset.size > 0 && file.length() == asset.size) { done(app, r, file); return@launch }
             noteText = Triple("", 0L, asset.size); noteBps = 0.0
-            _state.value = State.Downloading(r, 0, asset.size, tr("测速中…"), 0.0)
+            _state.value = State.Downloading(r, 0, asset.size, tr("Testing speed…"), 0.0)
             UpdateService.start(app)
-            var err = tr("下载失败")
+            var err = tr("Download failed")
             for (b in plan(app, asset.url)) {
                 ensureActive()
                 val name = nameOf(b)
@@ -413,9 +413,9 @@ object Updater {
         try {
             val code = c.responseCode
             if (code != 200) throw Exception("HTTP $code")
-            if (c.contentType?.startsWith("text/html") == true) throw Exception(tr("返回了网页"))
+            if (c.contentType?.startsWith("text/html") == true) throw Exception(tr("Got a web page"))
             val len = c.contentLengthLong
-            if (size > 0 && len > 0 && len != size) throw Exception(tr("大小不对 {0}", len))
+            if (size > 0 && len > 0 && len != size) throw Exception(tr("Wrong size {0}", len))
             val total = if (len > 0) len else size
             var got = 0L; val t0 = System.nanoTime(); var lastUi = 0L
             c.inputStream.use { ins -> part.outputStream().use { out ->
@@ -428,8 +428,8 @@ object Updater {
                     if (now - lastUi > 500_000_000L) { lastUi = now; onProg(got, total, got / ((now - t0) / 1e9).coerceAtLeast(1e-3)) }
                 }
             } }
-            if (total > 0 && got != total) throw Exception(tr("没下完"))
-            file.delete(); if (!part.renameTo(file)) throw Exception(tr("保存失败"))
+            if (total > 0 && got != total) throw Exception(tr("Incomplete download"))
+            file.delete(); if (!part.renameTo(file)) throw Exception(tr("Save failed"))
         } finally { c.disconnect(); part.delete() }
     }
 
@@ -458,7 +458,7 @@ object Updater {
     // ---------------------------------------------------------------- 通知
     private fun nm(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, tr("应用更新"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(CH, tr("App updates"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         return nm
     }
 
@@ -478,14 +478,14 @@ object Updater {
         val tag = (state.value as? State.Downloading)?.r?.tag ?: ""
         val (src, got, total) = noteText
         val pct = if (total > 0) (got * 100 / total).toInt() else 0
-        val text = if (got <= 0) tr("准备下载…") else "$pct% · ${fmtMb(got)}/${fmtMb(total)} · ${fmtSpeed(noteBps)}" + if (src.isNotEmpty()) " · $src" else ""
+        val text = if (got <= 0) tr("Preparing download…") else "$pct% · ${fmtMb(got)}/${fmtMb(total)} · ${fmtSpeed(noteBps)}" + if (src.isNotEmpty()) " · $src" else ""
         return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("正在下载 MicMask {0}", tag)).setContentText(text)
+            .setContentTitle(tr("Downloading MicMask {0}", tag)).setContentText(text)
             .setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setProgress(100, pct, total <= 0 || got <= 0).setContentIntent(openApp(ctx))
-            .addAction(0, tr("取消"), cancelIntent(ctx)).build()
+            .addAction(0, tr("Cancel"), cancelIntent(ctx)).build()
     }
 
     private fun progressNote(ctx: Context, @Suppress("UNUSED_PARAMETER") tag: String, got: Long, total: Long, src: String) = runCatching {
@@ -500,12 +500,12 @@ object Updater {
     private fun doneNote(ctx: Context, tag: String) = runCatching {
         nm(ctx).cancel(NID)
         nm(ctx).notify(NID_DONE, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("MicMask {0} 下载完成", tag)).setContentText(tr("点击安装")).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
+            .setContentTitle(tr("MicMask {0} downloaded", tag)).setContentText(tr("Tap to install")).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
     }
 
     private fun failNote(ctx: Context, tag: String, err: String) = runCatching {
         nm(ctx).notify(NID_DONE, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("MicMask {0} 下载失败", tag)).setContentText(err).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
+            .setContentTitle(tr("MicMask {0} download failed", tag)).setContentText(err).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
     }
 
     private fun cancelNote(ctx: Context) = runCatching { nm(ctx).cancel(NID) }

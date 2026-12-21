@@ -87,7 +87,7 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
         fun record(stop: () -> Boolean, tick: (Int, Float) -> Unit): FloatArray {
             val min = AudioRecord.getMinBufferSize(SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val rec = AudioRecord(MediaRecorder.AudioSource.MIC, SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SR / 5 * 2))
-            if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("无法创建 AudioRecord（麦克风被占用？）")) }
+            if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("Can't create AudioRecord (microphone in use?)")) }
             val total = SR * REC_MAX_S
             val out = FloatArray(total); var n = 0
             val buf = ShortArray(SR / 10)
@@ -95,7 +95,7 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
                 rec.startRecording()
                 while (n < total && !stop()) {
                     val k = rec.read(buf, 0, minOf(buf.size, total - n))
-                    if (k < 0) throw IllegalStateException(tr("麦克风读取失败（{0}）", k))
+                    if (k < 0) throw IllegalStateException(tr("Microphone read failed ({0})", k))
                     var e = 0.0
                     for (i in 0 until k) { val v = buf[i] / 32768f; out[n + i] = v; e += v.toDouble() * v }
                     n += k

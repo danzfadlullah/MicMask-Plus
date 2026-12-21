@@ -135,7 +135,7 @@ class QuickRecService : Service() {
         fun start(ctx: Context, target: String, src: Int, code: Int = 0, data: Intent? = null) {
             val i = Intent(ctx, QuickRecService::class.java).putExtra(EXTRA_TARGET, target).putExtra(EXTRA_SRC, src)
             if (data != null) i.putExtra(EXTRA_CODE, code).putExtra(EXTRA_DATA, data)
-            runCatching { ctx.startForegroundService(i) }.onFailure { L.w("快捷录音：启动失败 ${it.message}"); Toast.makeText(ctx, tr("快捷录音启动失败：{0}", it.message ?: ""), Toast.LENGTH_LONG).show() }
+            runCatching { ctx.startForegroundService(i) }.onFailure { L.w("快捷录音：启动失败 ${it.message}"); Toast.makeText(ctx, tr("Could not start quick recording: {0}", it.message ?: ""), Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -178,12 +178,12 @@ class QuickRecService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CLOSE) { close(false); return START_NOT_STICKY }
-        if (root != null) { Toast.makeText(this, tr("快捷录音悬浮窗已经开着"), Toast.LENGTH_SHORT).show(); return START_NOT_STICKY }
+        if (root != null) { Toast.makeText(this, tr("The quick recording window is already open"), Toast.LENGTH_SHORT).show(); return START_NOT_STICKY }
         target = intent?.getStringExtra(EXTRA_TARGET) ?: ""
         src = intent?.getIntExtra(EXTRA_SRC, 0) ?: 0
         if (src == 1 && Build.VERSION.SDK_INT < 29) src = 0
         try { startFg() } catch (t: Throwable) {
-            L.e("快捷录音：前台服务启动失败", t); Toast.makeText(this, tr("快捷录音启动失败：{0}", t.message ?: ""), Toast.LENGTH_LONG).show(); stopSelf(); return START_NOT_STICKY
+            L.e("快捷录音：前台服务启动失败", t); Toast.makeText(this, tr("Could not start quick recording: {0}", t.message ?: ""), Toast.LENGTH_LONG).show(); stopSelf(); return START_NOT_STICKY
         }
         if (src == 1) {
             val code = intent?.getIntExtra(EXTRA_CODE, 0) ?: 0
@@ -191,13 +191,13 @@ class QuickRecService : Service() {
             projection = runCatching {
                 (getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).getMediaProjection(code, data!!)
             }.onFailure { L.e("快捷录音：拿不到 MediaProjection", it) }.getOrNull()
-            if (projection == null) { Toast.makeText(this, tr("没有拿到录制授权，无法录其他 App 的声音"), Toast.LENGTH_LONG).show(); close(false); return START_NOT_STICKY }
+            if (projection == null) { Toast.makeText(this, tr("Recording permission was not granted; can't record other apps' audio"), Toast.LENGTH_LONG).show(); close(false); return START_NOT_STICKY }
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() { L.i("快捷录音：MediaProjection 已被系统停止"); h.post { if (recording) stopRec() } }
             }, h)
         }
         if (!FloatingPlayService.canDraw(this, "快捷录音")) {
-            Toast.makeText(this, tr("请先授予「显示在其他应用上层」权限"), Toast.LENGTH_LONG).show(); close(false); return START_NOT_STICKY
+            Toast.makeText(this, tr("Please grant the \"Display over other apps\" permission first"), Toast.LENGTH_LONG).show(); close(false); return START_NOT_STICKY
         }
         addWindow()
         L.i("快捷录音：悬浮窗已显示（调用方 $target，录音源 ${if (src == 1) "其他 App 的声音" else "麦克风"}）")
@@ -209,9 +209,9 @@ class QuickRecService : Service() {
         nm.createNotificationChannel(NotificationChannel(CH_ID, tr(CH_NAME), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         val close = PendingIntent.getService(this, 2, Intent(this, QuickRecService::class.java).setAction(ACTION_CLOSE), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(this, CH_ID).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("快捷录音悬浮窗已开启"))
-            .setContentText(if (src == 1) tr("录其他 App 正在播放的声音，录完点「完成」回到 MicMask") else tr("录麦克风，录完点「完成」回到 MicMask"))
-            .addAction(Notification.Action.Builder(null, tr("关闭"), close).build())
+            .setContentTitle(tr("Quick recording window is open"))
+            .setContentText(if (src == 1) tr("Recording audio other apps are playing; tap \"Done\" to return to MicMask") else tr("Recording the microphone; tap \"Done\" to return to MicMask"))
+            .addAction(Notification.Action.Builder(null, tr("Close"), close).build())
             .setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) {
             // 录系统声音也要 RECORD_AUDIO，一并声明 microphone
@@ -224,7 +224,7 @@ class QuickRecService : Service() {
 
     private fun addWindow() {
         val w = getSystemService(Context.WINDOW_SERVICE) as WindowManager; wm = w
-        phase = 0; timeText = "00:00"; hintText = tr("点「开始」录音"); hintWarn = false; doneOk = false; canSwitch = false
+        phase = 0; timeText = "00:00"; hintText = tr("Tap \"Start\" to record"); hintWarn = false; doneOk = false; canSwitch = false
         val p = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT).apply {
@@ -237,7 +237,7 @@ class QuickRecService : Service() {
         frame.addView(ComposeView(this).apply { setContent { MicMaskTheme(this@QuickRecService) { Panel() } } },
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         runCatching { w.addView(frame, p) }.onFailure {
-            L.e("快捷录音：悬浮窗添加失败", it); Toast.makeText(this, tr("悬浮窗添加失败：{0}", it.message), Toast.LENGTH_LONG).show(); close(false); return
+            L.e("快捷录音：悬浮窗添加失败", it); Toast.makeText(this, tr("Failed to add floating window: {0}", it.message), Toast.LENGTH_LONG).show(); close(false); return
         }
         root = frame
     }
@@ -287,9 +287,9 @@ class QuickRecService : Service() {
                         Box(Modifier.size(8.dp).alpha(a).clip(CircleShape).background(recRed))
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text(if (src == 1) tr("录其他 App 的声音") else tr("录麦克风"), Modifier.weight(1f), fontSize = 13.sp, color = summary, maxLines = 1)
+                    Text(if (src == 1) tr("Other apps' audio") else tr("Record microphone"), Modifier.weight(1f), fontSize = 13.sp, color = summary, maxLines = 1)
                     IconButton(onClick = { close(false) }, minWidth = 36.dp, minHeight = 36.dp) {
-                        Icon(Icons.Outlined.Close, tr("关闭"), Modifier.size(18.dp), tint = summary)
+                        Icon(Icons.Outlined.Close, tr("Close"), Modifier.size(18.dp), tint = summary)
                     }
                 }
                 PanelBody {
@@ -300,18 +300,18 @@ class QuickRecService : Service() {
                         color = if (hintWarn) cs.error else summary)
                     // 录其他 App 录到静音：提示行下方给次级按钮「改用麦克风」
                     if (canSwitch && src == 1) {
-                        PanelBtn(Icons.Outlined.Mic, tr("改用麦克风"), false, true, Modifier.fillMaxWidth().padding(top = 8.dp)) { switchToMic() }
+                        PanelBtn(Icons.Outlined.Mic, tr("Switch to microphone"), false, true, Modifier.fillMaxWidth().padding(top = 8.dp)) { switchToMic() }
                     }
                     Row(Modifier.fillMaxWidth().padding(top = if (canSwitch && src == 1) 8.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val recPrimary = phase != 2 || !doneOk
                         when (phase) {
-                            1 -> PanelBtn(Icons.Outlined.Stop, tr("停止"), true, true, Modifier.weight(1f)) { stopRec() }
-                            2 -> PanelBtn(Icons.Outlined.Refresh, tr("重录"), recPrimary, true, Modifier.weight(1f)) { startRec() }
-                            else -> PanelBtn(Icons.Outlined.Mic, tr("开始"), true, true, Modifier.weight(1f)) { startRec() }
+                            1 -> PanelBtn(Icons.Outlined.Stop, tr("Stop"), true, true, Modifier.weight(1f)) { stopRec() }
+                            2 -> PanelBtn(Icons.Outlined.Refresh, tr("Re-record"), recPrimary, true, Modifier.weight(1f)) { startRec() }
+                            else -> PanelBtn(Icons.Outlined.Mic, tr("Start"), true, true, Modifier.weight(1f)) { startRec() }
                         }
                         // 停止后录其他 App 全是静音：不给「完成」，只留「重录」和上面的「改用麦克风」
                         if (!(phase == 2 && canSwitch && src == 1))
-                            PanelBtn(Icons.Outlined.Check, tr("完成"), phase == 2 && doneOk, doneOk && phase != 1, Modifier.weight(1f)) { finish() }
+                            PanelBtn(Icons.Outlined.Check, tr("Done"), phase == 2 && doneOk, doneOk && phase != 1, Modifier.weight(1f)) { finish() }
                     }
                 }
             }
@@ -397,15 +397,15 @@ class QuickRecService : Service() {
 
     private fun startRec() {
         if (recording) return
-        val rec = runCatching { openRecord() }.getOrElse { L.e("快捷录音：AudioRecord 创建失败", it); hintText = tr("录音启动失败：{0}", it.message ?: ""); hintWarn = true; return }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); hintText = tr("录音启动失败：麦克风可能被占用"); hintWarn = true; return }
+        val rec = runCatching { openRecord() }.getOrElse { L.e("快捷录音：AudioRecord 创建失败", it); hintText = tr("Recording failed to start: {0}", it.message ?: ""); hintWarn = true; return }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); hintText = tr("Recording failed to start: the microphone may be in use"); hintWarn = true; return }
         val dir = File(cacheDir, "quickrec").apply { mkdirs(); listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86_400_000L) it.delete() } }
-        val f = File(dir, tr("快捷录音") + " " + java.text.SimpleDateFormat("MMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date()) + ".wav")
+        val f = File(dir, tr("Quick recording") + " " + java.text.SimpleDateFormat("MMdd-HHmmss", java.util.Locale.ROOT).format(java.util.Date()) + ".wav")
         out = f; recMs = 0; peak = 0; silentMs = 0; silentLogged = false; recording = true
         val ch = recCh
         playingAtStart = if (src == 1) playingDesc() else ""
         phase = 1; doneOk = false; canSwitch = false; timeText = "00:00"; hintWarn = false
-        hintText = if (src == 1) tr("正在录其他 App 的声音…") else tr("正在录麦克风…")
+        hintText = if (src == 1) tr("Recording other apps' audio…") else tr("Recording microphone…")
         th = Thread({
             var bytes = 0L
             try {
@@ -459,10 +459,10 @@ class QuickRecService : Service() {
         timeText = "%02d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
         // 连续 3 秒全是静音（每 20 ms 一块，峰值都 < 4）→ 提示行用 error 色
         if (src == 1 && silentMs >= 3000) {
-            hintText = tr("没有录到声音：抖音等 App 禁止录制，可切换到麦克风录音"); hintWarn = true; canSwitch = true
+            hintText = tr("No sound captured: apps like Douyin/TikTok block recording. Switch to the microphone instead"); hintWarn = true; canSwitch = true
             if (!silentLogged) { silentLogged = true; L.w("快捷录音：已连续 ${silentMs}ms 静音，此刻正在播放：${playingDesc()}") }
         }
-        else if (src == 1) { hintText = tr("正在录其他 App 的声音…"); hintWarn = false; canSwitch = false }
+        else if (src == 1) { hintText = tr("Recording other apps' audio…"); hintWarn = false; canSwitch = false }
         h.postDelayed({ tick() }, 200)
     }
 
@@ -478,10 +478,10 @@ class QuickRecService : Service() {
         timeText = "%02d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
         hintWarn = !ok || peak < 4
         hintText = when {
-            !ok -> tr("太短了，至少录 1 秒")
-            silentAll -> tr("没有录到声音：抖音等 App 禁止录制，可切换到麦克风录音")
-            peak < 4 -> tr("录到的全是静音：正在播放的 App 可能禁止录制它的声音，重录或改用麦克风")
-            else -> tr("已录 {0} 秒，点「完成」回到 MicMask", s)
+            !ok -> tr("Too short; record at least 1 second")
+            silentAll -> tr("No sound captured: apps like Douyin/TikTok block recording. Switch to the microphone instead")
+            peak < 4 -> tr("The recording is all silence: the playing app may block audio capture. Record again or use the microphone")
+            else -> tr("Recorded {0} s; tap \"Done\" to return to MicMask", s)
         }
         if (src == 1) L.i("快捷录音：停止 ${recMs}ms 峰值 $peak（${recCh} 声道）；开始时正在播放：$playingAtStart；停止时正在播放：${playingDesc()}")
         else L.i("快捷录音：停止 ${recMs}ms 峰值 $peak")
@@ -505,14 +505,14 @@ class QuickRecService : Service() {
         runCatching { startFg() }.onFailure { L.w("快捷录音：切到麦克风后更新前台服务失败 ${it.message}") }
         recMs = 0; peak = 0; silentMs = 0; silentLogged = false; playingAtStart = ""
         phase = 0; timeText = "00:00"; doneOk = false; canSwitch = false
-        hintText = tr("已切换到麦克风，点开始录音"); hintWarn = false
+        hintText = tr("Switched to microphone. Tap Start to record"); hintWarn = false
     }
 
     private fun finish() {
         if (recording) stopRec()
         val f = out
         if (f == null || !f.isFile || recMs < MIN_MS) return
-        if (peak < 4) { Toast.makeText(this, tr("录到的全是静音，没有交回：正在播放的 App 可能禁止录制它的声音"), Toast.LENGTH_LONG).show(); return }
+        if (peak < 4) { Toast.makeText(this, tr("The recording is all silence and was not used: the playing app may block audio capture"), Toast.LENGTH_LONG).show(); return }
         QuickRec.result.value = QuickRec.Result(target, f, src, recMs)
         L.i("快捷录音：完成，交回 $target（${f.name} ${recMs}ms）")
         // 回到调用方：把 MicMask 拉回前台（有悬浮窗权限，后台启动 Activity 不受限）

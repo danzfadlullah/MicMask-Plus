@@ -202,16 +202,16 @@ object LinkOverlayService {
         b.append(if (e2e >= 0) " $e2e ms" else " — ms")
         if (!compact) {
             val crypto = listOf(st.txCrypto, st.rxCrypto).firstOrNull { it.isNotEmpty() }
-            dim(" · "); b.append(tr("抖 {0}", "%.0f".format(st.jitterMs))); dim(" / "); b.append(tr("缓 {0}", st.rxBufMs))
+            dim(" · "); b.append(tr("jit {0}", "%.0f".format(st.jitterMs))); dim(" / "); b.append(tr("buf {0}", st.rxBufMs))
             val loss = if (st.txPeerLoss >= 0f) "%.1f%%".format(st.txPeerLoss * 100) else if (st.rxPackets > 0) "%.1f%%".format(st.rxLost * 100.0 / (st.rxPackets + st.rxLost)) else "—"
-            dim(" · "); b.append(tr("丢 {0}", loss))
+            dim(" · "); b.append(tr("loss {0}", loss))
             if (st.txKbps > 0) { dim(" · "); b.append("${st.txKbps}k") }
             val node = Regex("(\\d+) ms").find(st.vcPeer.ifEmpty { st.vcNodeLine })?.groupValues?.get(1)
-            if (node != null) { dim(" · "); b.append(tr("推理 {0}", node)) }
+            if (node != null) { dim(" · "); b.append(tr("infer {0}", node)) }
             val (cpu, _, _) = LinkHub.sysLoad()
             dim(" · "); b.append("CPU $cpu%")
-            if (LinkMonitor.src != LinkMonitor.SRC_NONE) { dim(" · "); b.append(tr("耳返 {0}", if (LinkMonitor.latencyMs >= 0) "${LinkMonitor.latencyMs}" else "—")) }
-            if (crypto != null && crypto != tr("已加密")) { dim(" · "); val c0 = b.length; b.append(tr("未加密")); b.setSpan(ForegroundColorSpan(0xFFFBBF24.toInt()), c0, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (LinkMonitor.src != LinkMonitor.SRC_NONE) { dim(" · "); b.append(tr("mon {0}", if (LinkMonitor.latencyMs >= 0) "${LinkMonitor.latencyMs}" else "—")) }
+            if (crypto != null && crypto != tr("Encrypted")) { dim(" · "); val c0 = b.length; b.append(tr("Unencrypted")); b.setSpan(ForegroundColorSpan(0xFFFBBF24.toInt()), c0, b.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         }
         tv.text = b
     }

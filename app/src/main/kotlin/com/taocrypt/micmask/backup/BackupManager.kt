@@ -21,7 +21,7 @@ object BackupManager {
 
     /** 默认文件名：MicMask-备份-yyyyMMdd-HHmm.zip（英文界面为 MicMask-Backup-…） */
     fun defaultName(now: Long = System.currentTimeMillis()): String =
-        tr("MicMask-备份") + "-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(now)) + ".zip"
+        tr("MicMask-Backup") + "-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(now)) + ".zip"
 
     /** 用户内容根目录 → 本机目录 */
     fun rootDir(ctx: Context, root: String): File? = when (root) {

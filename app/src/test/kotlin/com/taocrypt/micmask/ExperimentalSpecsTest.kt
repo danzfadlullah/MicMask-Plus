@@ -76,28 +76,29 @@ class ExperimentalSpecsTest {
         Regex("""\{\d+}""").findAll(s).map { it.value }.toSet()
 
     @Test
-    fun everySpecTextExistsInEnAndId() {
-        val en = parseFlat(asset("en.json").readText(Charsets.UTF_8))
+    fun everySpecTextExistsInZhAndId() {
+        val zh = parseFlat(asset("zh.json").readText(Charsets.UTF_8))
         val id = parseFlat(asset("id.json").readText(Charsets.UTF_8))
         val han = Regex("\\p{IsHan}")
         val keys = ExperimentalSpecs.ALL.map { it.key }
-        check(keys.distinct().size == keys.size) { "kunci spec harus unik: $keys" }
+        check(keys.distinct().size == keys.size) { "spec keys must be unique: $keys" }
         val missing = ArrayList<String>()
         val bad = ArrayList<String>()
-        fun visit(zh: String) {
-            val e = en[zh]; val d = id[zh]
-            if (e == null || d == null || e.isBlank() || d.isBlank()) { missing += zh; return }
-            if (placeholders(zh) != placeholders(e) || placeholders(zh) != placeholders(d)) bad += zh
-            if (han.containsMatchIn(d) || d.contains('\u2014')) bad += zh
+        fun visit(key: String) {
+            val z = zh[key]; val d = id[key]
+            if (z == null || d == null || z.isBlank() || d.isBlank()) { missing += key; return }
+            if (placeholders(key) != placeholders(z) || placeholders(key) != placeholders(d)) bad += key
+            if (han.containsMatchIn(key)) bad += key
+            if (han.containsMatchIn(d) || d.contains('\u2014')) bad += key
         }
         for (spec in ExperimentalSpecs.ALL) {
-            visit(spec.titleZh); visit(spec.whatZh)
-            spec.prosZh.forEach { visit(it) }
-            spec.consZh.forEach { visit(it) }
+            visit(spec.title); visit(spec.what)
+            spec.pros.forEach { visit(it) }
+            spec.cons.forEach { visit(it) }
         }
         check(missing.isEmpty() && bad.isEmpty()) {
             "missing=${missing.size} bad=${bad.size}; contoh missing=${missing.take(4)} bad=${bad.take(4)}"
         }
-        println("ExperimentalSpecs: ${ExperimentalSpecs.ALL.size} fitur, semua teks ada di en+id, passed.")
+        println("ExperimentalSpecs: ${ExperimentalSpecs.ALL.size} fitur, semua teks ada di zh+id, passed.")
     }
 }

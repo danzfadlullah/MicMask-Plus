@@ -213,16 +213,16 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .pointerInput(Unit) { detectTapGestures(onLongPress = {
             demo = !demo
-            android.widget.Toast.makeText(ctx, if (demo) tr("预览示例名单（仅本机，非真实赞助）") else tr("已退出示例名单"), android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, if (demo) tr("Previewing sample list (local only, not real)") else tr("Sample list off"), android.widget.Toast.LENGTH_SHORT).show()
         }) }) {
         header()
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp).background(summary.copy(alpha = 0.25f)))
         val d = if (demo) demoDoc() else doc
-        if (demo) Text(tr("示例数据，仅预览显示效果 · 长按退出"), fontSize = 12.sp, color = MiuixTheme.colorScheme.primary,
+        if (demo) Text(tr("Sample data for preview · long-press to exit"), fontSize = 12.sp, color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
         var tab by remember { mutableStateOf(0) }   // 0 赞助者 1 贡献者
         if (d != null && d.contributors.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(tr("赞助者"), tr("贡献者")).forEachIndexed { i, t ->
+            listOf(tr("Sponsors"), tr("Contributors")).forEachIndexed { i, t ->
                 val on = (if (d.contributors.isEmpty()) 0 else tab) == i
                 Text(t, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) MiuixTheme.colorScheme.onPrimary else summary,
@@ -231,20 +231,20 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
             }
         }
         if (d != null && tab == 1 && d.contributors.isNotEmpty()) {
-            Text(tr("{0} 位贡献者，谢谢你们！", d.contributors.size), fontSize = 13.sp, color = summary,
+            Text(tr("{0} contributors, thank you!", d.contributors.size), fontSize = 13.sp, color = summary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
             Danmaku(d.contributors)
-            Collapsible(tr("全部贡献者 {0} 位", d.contributors.size)) {
+            Collapsible(tr("All {0} contributors", d.contributors.size)) {
                 Column { d.contributors.forEachIndexed { i, s -> SponsorRow(99, s) }; Spacer(Modifier.size(8.dp)) }
             }
             return@Card
         }
         if (d == null || d.list.isEmpty()) {
-            Text(if (d == null) (if (failed) tr("名单暂时无法加载，稍后再看") else tr("名单加载中…")) else tr("还没有赞助者，成为第一位吧"),
+            Text(if (d == null) (if (failed) tr("Can't load the list right now, check back later") else tr("Loading list…")) else tr("No sponsors yet, be the first!"),
                 fontSize = 13.sp, color = summary, modifier = Modifier.padding(16.dp))
             return@Card
         }
-        Text(tr("{0} 位赞助者 · 累计 {1}，谢谢你们！", d.count, yuan(d.total)), fontSize = 13.sp, color = summary,
+        Text(tr("{0} sponsors · {1} in total, thank you!", d.count, yuan(d.total)), fontSize = 13.sp, color = summary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
         // 完整名单：在期的在上，过期的进「历史赞助」，各自按金额从高到低
         val cur = d.list.filter { it.active }.sortedByDescending { it.amount }
@@ -252,19 +252,19 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
         // 弹幕：只放在期赞助者，三条轨道不同速度向左循环，底色按赞助档位区分
         // 弹幕顺序：最近赞助的在前（按最近一次赞助日期从新到旧）
         if (cur.isNotEmpty()) Danmaku(cur.sortedByDescending { if (it.last > 0) it.last else it.since })
-        else Text(tr("暂时没有在期的赞助"), fontSize = 13.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-        Collapsible(tr("当前 {0} 位 · 历史 {1} 位", cur.size, past.size)) {
+        else Text(tr("No active sponsorships right now"), fontSize = 13.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        Collapsible(tr("{0} current · {1} past", cur.size, past.size)) {
             @Composable fun head(t: String) = Text(t, fontSize = 12.sp, color = summary, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp))
             Column(Modifier.foldContentSize()) {
-                head(tr("当前赞助 {0}", cur.size))
-                if (cur.isEmpty()) Text(tr("暂时没有在期的赞助"), fontSize = 13.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                head(tr("Current sponsors {0}", cur.size))
+                if (cur.isEmpty()) Text(tr("No active sponsorships right now"), fontSize = 13.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 cur.forEachIndexed { i, s -> SponsorRow(i + 1, s) }
                 if (past.isNotEmpty()) {
-                    head(tr("历史赞助 {0}", past.size))
+                    head(tr("Past sponsors {0}", past.size))
                     val shown = if (showAll) past else past.take(20)
                     shown.forEach { s -> SponsorRow(99, s) }
-                    if (past.size > 20) TextButton(text = if (showAll) tr("收起") else tr("查看全部 {0} 位", past.size), onClick = { showAll = !showAll },
+                    if (past.size > 20) TextButton(text = if (showAll) tr("Collapse") else tr("Show all {0}", past.size), onClick = { showAll = !showAll },
                         modifier = Modifier.fillMaxWidth().padding(12.dp))
                 }
                 Spacer(Modifier.size(8.dp))
@@ -436,10 +436,10 @@ private fun SponsorRow(rank: Int, s: Sponsor) {
             Text(s.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 fontWeight = if (rank <= 3) FontWeight.Bold else FontWeight.Normal)
             if (s.remark.isNotBlank()) Text(s.remark, fontSize = 12.sp, color = summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val dates = if (s.contributor) listOfNotNull(s.commits.takeIf { it > 0 }?.let { tr("提交 {0} 次", it) }) else listOfNotNull(
-                day(s.since, "yy-MM-dd").takeIf { it.isNotEmpty() }?.let { tr("首次 {0}", it) },
-                day(s.last, "yy-MM-dd").takeIf { it.isNotEmpty() && s.last != s.since }?.let { tr("最近 {0}", it) },
-                day(s.expire, "yy-MM-dd").takeIf { it.isNotEmpty() && s.active }?.let { tr("有效至 {0}", it) },
+            val dates = if (s.contributor) listOfNotNull(s.commits.takeIf { it > 0 }?.let { tr("{0} commits", it) }) else listOfNotNull(
+                day(s.since, "yy-MM-dd").takeIf { it.isNotEmpty() }?.let { tr("Since {0}", it) },
+                day(s.last, "yy-MM-dd").takeIf { it.isNotEmpty() && s.last != s.since }?.let { tr("Latest {0}", it) },
+                day(s.expire, "yy-MM-dd").takeIf { it.isNotEmpty() && s.active }?.let { tr("Until {0}", it) },
             )
             // 日期一行放不下时可左右滑动
             if (dates.isNotEmpty()) Text(dates.joinToString(" · "), fontSize = 11.sp, color = summary, maxLines = 1, softWrap = false,

@@ -4,7 +4,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * fork: file-file baru fork wajib semua literal tr("...")-nya ada di en.json+id.json,
+ * fork: file-file baru fork wajib semua literal tr("...")-nya ada di zh.json+id.json,
  * supaya tidak ada teks Mandarin mentah yang tampil di UI Inggris/Indonesia.
  * (Literal dengan interpolasi $ dilewati — harus memakai {0} + argumen.)
  */
@@ -77,9 +77,10 @@ class TrLiteralCoverageTest {
     }
 
     @Test
-    fun forkFilesTrLiteralsExistInEnAndId() {
-        val en = parseFlat(asset("en.json").readText(Charsets.UTF_8))
+    fun forkFilesTrLiteralsExistInZhAndId() {
+        val zh = parseFlat(asset("zh.json").readText(Charsets.UTF_8))
         val id = parseFlat(asset("id.json").readText(Charsets.UTF_8))
+        val han = Regex("\\p{IsHan}")
         val files = listOf(
             "src/main/kotlin/com/taocrypt/micmask/ui2/CoverPage.kt",
             "src/main/kotlin/com/taocrypt/micmask/ui2/ExperimentalWarnings.kt",
@@ -90,16 +91,17 @@ class TrLiteralCoverageTest {
                 ?: error("file fork tidak ditemukan: $rel")
         }
         val litRe = Regex("""tr\("([^"$]*)"\)""")
-        val missing = ArrayList<String>()
+        val missing = ArrayList<String>(); val hanLit = ArrayList<String>()
         for (f in files) {
             for (m in litRe.findAll(f.readText(Charsets.UTF_8))) {
                 val lit = m.groupValues[1]
-                if (lit !in en || lit !in id) missing += "${f.name}: $lit"
+                if (lit !in zh || lit !in id) missing += "${f.name}: $lit"
+                if (han.containsMatchIn(lit)) hanLit += "${f.name}: $lit"
             }
         }
-        check(missing.isEmpty()) {
-            "literal tr() fork hilang dari en/id (${missing.size}): ${missing.take(8)}"
+        check(missing.isEmpty() && hanLit.isEmpty()) {
+            "literal tr() fork hilang dari zh/id (${missing.size}): ${missing.take(8)}; ber-Han (${hanLit.size}): ${hanLit.take(5)}"
         }
-        println("TrLiteralCoverage: semua literal tr() file fork ada di en+id, passed.")
+        println("TrLiteralCoverage: semua literal tr() file fork ada di zh+id dan tanpa Han, passed.")
     }
 }

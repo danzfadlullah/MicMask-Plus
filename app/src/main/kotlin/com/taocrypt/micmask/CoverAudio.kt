@@ -69,7 +69,7 @@ object CoverAudio {
     fun decodeStereo44100(ctx: Context, uri: Uri): Stereo {
         val name = AudioIo.displayName(ctx, uri)
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: throw IllegalStateException(tr("无法读取所选文件"))
+            ?: throw IllegalStateException(tr("Can't read the selected file"))
         val isWav = bytes.size > 12 &&
             String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
             String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE"
@@ -118,8 +118,8 @@ object CoverAudio {
             }
             pos = body + size + (size and 1)
         }
-        require(dataOff >= 0) { tr("找不到 data chunk") }
-        require(sampleRate > 0 && channels > 0) { tr("fmt 信息不合法") }
+        require(dataOff >= 0) { tr("data chunk not found") }
+        require(sampleRate > 0 && channels > 0) { tr("Invalid fmt info") }
         val bps = bits / 8
         val frames = dataLen / (bps * channels)
         val l = FloatArray(frames); val r = FloatArray(frames)
@@ -135,7 +135,7 @@ object CoverAudio {
             }
             bits == 32 -> bb.getInt().toFloat() / 2147483648f
             bits == 8 -> ((bb.get().toInt() and 0xFF) - 128).toFloat() / 128f
-            else -> throw IllegalArgumentException(tr("不支持的位深：{0}", bits))
+            else -> throw IllegalArgumentException(tr("Unsupported bit depth: {0}", bits))
         }
         for (f in 0 until frames) {
             var acc0 = 0f; var acc1 = 0f
@@ -162,7 +162,7 @@ object CoverAudio {
                 trackIndex = i; format = f; break
             }
         }
-        require(trackIndex >= 0 && format != null) { tr("文件里没有音频轨道") }
+        require(trackIndex >= 0 && format != null) { tr("No audio track in the file") }
         extractor.selectTrack(trackIndex)
         val mime = format!!.getString(MediaFormat.KEY_MIME)!!
         val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -178,7 +178,7 @@ object CoverAudio {
         var sawInputEos = false
         var sawOutputEos = false
         while (!sawOutputEos) {
-            if (System.currentTimeMillis() > deadline) throw IllegalStateException(tr("解码超时"))
+            if (System.currentTimeMillis() > deadline) throw IllegalStateException(tr("Decode timed out"))
             if (!sawInputEos) {
                 val inIdx = codec.dequeueInputBuffer(10_000)
                 if (inIdx >= 0) {
@@ -267,7 +267,7 @@ object CoverAudio {
         val codec = try {
             MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_MPEG)
         } catch (e: Exception) {
-            throw IllegalStateException(tr("这台手机没有 MP3 编码器，请改用 WAV"), e)
+            throw IllegalStateException(tr("This phone has no MP3 encoder — use WAV instead"), e)
         }
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()
@@ -281,7 +281,7 @@ object CoverAudio {
             var sawEos = false
             val chunkFrames = 1024
             while (!sawEos) {
-                if (System.currentTimeMillis() > encDeadline) throw IllegalStateException(tr("编码超时"))
+                if (System.currentTimeMillis() > encDeadline) throw IllegalStateException(tr("Encode timed out"))
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {

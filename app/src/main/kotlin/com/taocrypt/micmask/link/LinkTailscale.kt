@@ -102,18 +102,18 @@ object LinkTailscale {
             L.w("传音：Tailscale：上次插件在加载 / 启动中崩溃（$m），已自动关闭远程连接")
             if (on) { prefs()?.edit()?.putBoolean("ts_on", false)?.putString("ts_ok", "")?.apply(); on = false }
             val why = TsProc.lastPanic(ctx.filesDir)?.let { reasonText(it) }
-            upd { it.copy(notice = if (why != null) tr("Tailscale 插件上次崩溃，已自动关闭远程连接。原因：{0}", why) else tr("Tailscale 插件上次在加载时崩溃，已自动关闭远程连接。可在「设置 › 日志」导出日志发给开发者；插件更新后再打开。")) }
-            toastLater(tr("Tailscale 插件上次崩溃，已自动关闭远程连接"))
+            upd { it.copy(notice = if (why != null) tr("The Tailscale plugin crashed last time, so remote connection was turned off. Reason: {0}", why) else tr("The Tailscale plugin crashed while loading last time, so remote connection was turned off. Export logs in Settings › Logs and send them to the developer; turn it back on after a plugin update.")) }
+            toastLater(tr("The Tailscale plugin crashed last time; remote connection was turned off"))
         }
         upd { it.copy(enabled = on) }
         val inst = TsPlugin.installed(dir)
         if (!on || inst == null) return
         val okKey = "${CrashGuard.versionCode(ctx)}:${inst.sha256}"
         when {
-            CrashGuard.safeMode -> upd { it.copy(phase = PAUSED, message = tr("安全模式：本次没有自动启动插件")) }
+            CrashGuard.safeMode -> upd { it.copy(phase = PAUSED, message = tr("Safe mode: the plugin was not started automatically")) }
             prefs()?.getString("ts_ok", "") != okKey -> {
                 log("本版本还没确认插件能正常运行，不自动启动（点「启动」）")
-                upd { it.copy(phase = PAUSED, message = tr("App 已更新：为安全起见没有自动启动插件，点「启动」")) }
+                upd { it.copy(phase = PAUSED, message = tr("App updated: the plugin was not started automatically to be safe. Tap \"Start\"")) }
             }
             else -> { val g = ++gen; Thread({ runCatching { Thread.sleep(3000); if (g == gen) bringUp(g, false) }.onFailure { fail(g, it) } }, "mm-ts").apply { isDaemon = true; start() } }
         }
@@ -121,7 +121,7 @@ object LinkTailscale {
 
     /** 已知崩溃原因的人话说明（其余原样给出 panic 行） */
     private fun reasonText(panic: String): String = when {
-        "no safe place found to store log state" in panic -> tr("插件找不到可写的日志目录（{0}）。本版本已在启动插件前准备好目录，点「重试」；仍失败请导出日志", panic)
+        "no safe place found to store log state" in panic -> tr("The plugin could not find a writable log directory ({0}). This version prepares the directories before starting the plugin; tap Retry, and export logs if it still fails", panic)
         else -> panic
     }
 
@@ -148,10 +148,10 @@ object LinkTailscale {
         val whyUi = why?.let { reasonText(it) }
         if (inLoad != null) {
             prefs()?.edit()?.putBoolean("ts_on", false)?.putString("ts_ok", "")?.apply()
-            upd { TsUi(enabled = false, pluginVersion = it.pluginVersion, notice = if (whyUi != null) tr("Tailscale 插件崩溃，已自动关闭远程连接（App 没有受影响）。原因：{0}", whyUi)
-                else tr("Tailscale 插件加载时崩溃，已自动关闭远程连接（App 没有受影响）。可在「设置 › 日志」导出日志发给开发者。")) }
-            if (wasOn) toastLater(tr("Tailscale 插件崩溃，已自动关闭远程连接"))
-        } else if (wasOn) upd { it.copy(phase = ERROR, progress = -1f, loginUrl = null, message = if (whyUi != null) tr("插件崩溃：{0}。点「重试」重新启动", whyUi) else tr("插件进程意外退出（可能崩溃）。点「重试」重新启动")) }
+            upd { TsUi(enabled = false, pluginVersion = it.pluginVersion, notice = if (whyUi != null) tr("The Tailscale plugin crashed, so remote connection was turned off (the app was not affected). Reason: {0}", whyUi)
+                else tr("The Tailscale plugin crashed while loading, so remote connection was turned off (the app itself is fine). Export logs in Settings › Logs and send them to the developer.")) }
+            if (wasOn) toastLater(tr("The Tailscale plugin crashed; remote connection was turned off"))
+        } else if (wasOn) upd { it.copy(phase = ERROR, progress = -1f, loginUrl = null, message = if (whyUi != null) tr("Plugin crashed: {0}. Tap Retry to start again", whyUi) else tr("The plugin process quit unexpectedly (possibly a crash). Tap \"Retry\" to start it again")) }
         // 系统要过一会儿才记下退出原因：稍后整理成崩溃报告（含 :ts 的 stderr 尾部）
         Thread({ runCatching { Thread.sleep(2000); CrashGuard.collectExits(ctx) } }, "mm-ts-exit").apply { isDaemon = true; start() }
     }
@@ -172,7 +172,7 @@ object LinkTailscale {
     fun enable() {
         if (app == null) return
         prefs()?.edit()?.putBoolean("ts_on", true)?.apply()
-        upd { it.copy(enabled = true, phase = CHECKING, message = tr("正在检查插件…"), notice = "") }
+        upd { it.copy(enabled = true, phase = CHECKING, message = tr("Checking the plugin…"), notice = "") }
         val g = ++gen
         Thread({ runCatching { bringUp(g, true) }.onFailure { fail(g, it) } }, "mm-ts").apply { isDaemon = true; start() }
     }
@@ -222,22 +222,22 @@ object LinkTailscale {
             val have = TsPlugin.installed(dir)
             if (have != null && !allowDownload) b = host(have)
             else {
-                upd { it.copy(phase = CHECKING, message = tr("正在检查插件…")) }
+                upd { it.copy(phase = CHECKING, message = tr("Checking the plugin…")) }
                 val m = try { fetchManifest() } catch (e: NotPublished) {
                     if (have != null) null else {
-                        if (g == gen) upd { it.copy(phase = NOT_PUBLISHED, message = tr("插件尚未发布（{0}）。发布后再打开这个开关即可下载。", PLUGIN_TAG)) }
+                        if (g == gen) upd { it.copy(phase = NOT_PUBLISHED, message = tr("The plugin hasn't been released yet ({0}). Turn this switch on again after it's released to download it.", PLUGIN_TAG)) }
                         log("清单 404：插件尚未发布"); return
                     }
                 }
                 if (g != gen) return
                 b = if (m == null) host(have!!) else {
-                    val a = m.forThisDevice() ?: throw IllegalStateException(tr("插件没有这台手机的版本（{0}，只支持 64 位 arm64）", System.getProperty("os.arch") ?: "?"))
+                    val a = m.forThisDevice() ?: throw IllegalStateException(tr("The plugin has no build for this phone ({0}; only 64-bit arm64 is supported)", System.getProperty("os.arch") ?: "?"))
                     if (have != null && have.version == m.version && have.sha256 == a.sha256) host(have) else {
-                        upd { it.copy(phase = DOWNLOADING, progress = 0f, message = tr("正在测速…")) }
+                        upd { it.copy(phase = DOWNLOADING, progress = 0f, message = tr("Testing speed…")) }
                         val order = runCatching { kotlinx.coroutines.runBlocking { com.taocrypt.micmask.update.Updater.plan(ctx, a.urls.first()) } }.getOrDefault(listOf(null))
                         val urls = (order.map { com.taocrypt.micmask.update.Updater.mirrorUrl(it, a.urls.first()) } + a.urls).distinct()
                         log("下载插件 ${a.file}（${a.size} 字节，sha256 ${a.sha256.take(12)}…），来源 ${urls.size} 个")
-                        upd { it.copy(message = tr("正在下载插件（约 {0} MB）…", "%.1f".format(a.size / 1048576.0))) }
+                        upd { it.copy(message = tr("Downloading the plugin (about {0} MB)…", "%.1f".format(a.size / 1048576.0))) }
                         val inst = TsPlugin.install(dir, m, a.copy(urls = urls), { done, total -> upd { it.copy(progress = if (total > 0) done.toFloat() / total else -1f) } }, { g == gen })
                         log("插件已下载并校验 SHA-256：${inst.file.name}（${inst.version}）")
                         host(inst)
@@ -249,7 +249,7 @@ object LinkTailscale {
         node = b
         val ver = runCatching { b.pluginVersion }.getOrDefault("?")
         runCatching { b.setLogFile(File(ctx.filesDir, "logs/tailscale-plugin.log").also { it.parentFile?.mkdirs() }.path) }
-        upd { it.copy(phase = STARTING, progress = -1f, pluginVersion = ver, message = tr("正在启动节点…")) }
+        upd { it.copy(phase = STARTING, progress = -1f, pluginVersion = ver, message = tr("Starting the node…")) }
         val host = TsLinkAdapter.hostName(LinkHub.deviceName(), "micmask-phone")
         // 启动前先给一次网卡列表：插件 netmon 一上来就用真实列表，不走「拨 8.8.8.8 猜出口地址」的合成网卡
         runCatching { b.setInterfaces(TsInterfaces.currentJson()) }
@@ -297,8 +297,8 @@ object LinkTailscale {
                     upd { it.copy(phase = RUNNING, loginUrl = null, message = "") }
                     if (!wasRunning) { wasRunning = true; onRunning(b) }
                 }
-                st.loginUrl != null -> upd { it.copy(phase = NEEDS_LOGIN, loginUrl = st.loginUrl, message = tr("需要登录 Tailscale：点「在浏览器中登录」")) }
-                else -> upd { it.copy(phase = STARTING, message = st.error ?: tr("正在连接控制服务器（{0}）…", st.state)) }
+                st.loginUrl != null -> upd { it.copy(phase = NEEDS_LOGIN, loginUrl = st.loginUrl, message = tr("Tailscale sign-in needed: tap \"Log in in browser\"")) }
+                else -> upd { it.copy(phase = STARTING, message = st.error ?: tr("Connecting to the control server ({0})…", st.state)) }
             }
             if (wasRunning && !st.running) { wasRunning = false; dropAdapter(); LinkHub.refreshIps(); log("掉线（${st.state}）") }
             try { Thread.sleep(if (!st.running) 2000 else 5000) } catch (_: InterruptedException) { return }
@@ -348,6 +348,6 @@ object LinkTailscale {
         ts.forEach { it.join(10_000) }
         val best = got.values.groupingBy { it }.eachCount().maxByOrNull { it.value }
         if (best != null && best.value >= 2) { if (best.key == "404") throw NotPublished(); return TsPlugin.parseManifest(best.key) }
-        throw IllegalStateException(tr("取不到插件清单：GitHub 直连不通，镜像结果不足以确认（{0} 个镜像有响应）", got.size))
+        throw IllegalStateException(tr("Couldn't get the plugin manifest: GitHub is unreachable and mirror results aren't enough to confirm it ({0} mirrors responded)", got.size))
     }
 }

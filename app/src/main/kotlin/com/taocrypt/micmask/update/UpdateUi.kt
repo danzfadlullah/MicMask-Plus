@@ -88,8 +88,8 @@ fun UpdateDialog(liveOn: Boolean = false) {
     if (r == null || !(show || forcedRel != null)) return
     val forced = r.forces()
     val close = { if (!forced) Updater.dialog.value = false }
-    WindowDialog(show = true, title = tr("发现新版本 {0}", r.tag),
-        summary = if (forced) tr("当前版本已停止支持，需要更新后才能继续使用") else tr("当前 v{0}", com.taocrypt.micmask.BuildConfig.VERSION_NAME),
+    WindowDialog(show = true, title = tr("New version {0}", r.tag),
+        summary = if (forced) tr("This version is no longer supported; update to keep using the app") else tr("Current v{0}", com.taocrypt.micmask.BuildConfig.VERSION_NAME),
         onDismissRequest = { close() }) {
         Column {
             if (r.notes.isNotBlank()) {
@@ -105,23 +105,23 @@ fun UpdateDialog(liveOn: Boolean = false) {
                         fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(tr("取消下载"), onClick = { Updater.cancelDownload(ctx) }, modifier = Modifier.weight(1f))
-                        if (!forced) TextButton(tr("后台下载"), onClick = { close() }, modifier = Modifier.weight(1f))
+                        TextButton(tr("Cancel download"), onClick = { Updater.cancelDownload(ctx) }, modifier = Modifier.weight(1f))
+                        if (!forced) TextButton(tr("Download in background"), onClick = { close() }, modifier = Modifier.weight(1f))
                     }
                 }
                 is Updater.State.Downloaded -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!forced) TextButton(tr("稍后"), onClick = { close() }, modifier = Modifier.weight(1f))
-                    TextButton(tr("安装"), onClick = { Updater.install(ctx, s.file) }, modifier = Modifier.weight(1f),
+                    if (!forced) TextButton(tr("Later"), onClick = { close() }, modifier = Modifier.weight(1f))
+                    TextButton(tr("Install"), onClick = { Updater.install(ctx, s.file) }, modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary())
                 }
                 else -> Column {
                     (st as? Updater.State.Fail)?.let {
-                        Text(tr("下载失败：{0}", it.msg), fontSize = 12.sp, color = MiuixTheme.colorScheme.error)
+                        Text(tr("Download failed: {0}", it.msg), fontSize = 12.sp, color = MiuixTheme.colorScheme.error)
                         Spacer(Modifier.height(8.dp))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!forced) TextButton(tr("跳过此版"), onClick = { Updater.skip(ctx, r.tag) }, modifier = Modifier.weight(1f))
-                        TextButton(if (st is Updater.State.Fail) tr("重试") else tr("更新"), onClick = { startDl(r) }, modifier = Modifier.weight(1f),
+                        if (!forced) TextButton(tr("Skip this version"), onClick = { Updater.skip(ctx, r.tag) }, modifier = Modifier.weight(1f))
+                        TextButton(if (st is Updater.State.Fail) tr("Retry") else tr("Update"), onClick = { startDl(r) }, modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary())
                     }
                 }
@@ -147,49 +147,49 @@ fun MirrorPage() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        SmallTitle(tr("下载方式"))
+        SmallTitle(tr("Download method"))
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            GlassDropdownPreference(items = listOf(tr("自动（GitHub 不通时测速选镜像）"), tr("始终直连 GitHub")), selectedIndex = mode, title = tr("镜像"),
+            GlassDropdownPreference(items = listOf(tr("Auto (benchmark mirrors when GitHub is unreachable)"), tr("Always connect to GitHub directly")), selectedIndex = mode, title = tr("Mirror"),
                 onSelectedIndexChange = { mode = it; Updater.setMode(ctx, it) })
         }
-        Text(tr("填了自定义镜像时优先按顺序使用它们，最后直连；都失败才会用内置镜像。镜像格式：https://example.com（会拼成 镜像/https://github.com/…）"),
+        Text(tr("Custom mirrors are tried first in order, then direct; built-in mirrors are used only if all fail. Mirror format: https://example.com (becomes mirror/https://github.com/…)"),
             fontSize = 11.sp, color = summary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
 
-        SmallTitle(tr("自定义镜像"))
+        SmallTitle(tr("Custom mirrors"))
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             list.forEachIndexed { i, m ->
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}. $m", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    if (i > 0) TextButton(tr("上移"), onClick = { save(list.toMutableList().apply { add(i - 1, removeAt(i)) }) })
-                    TextButton(tr("删除"), onClick = { save(list.filterIndexed { j, _ -> j != i }) })
+                    if (i > 0) TextButton(tr("Move up"), onClick = { save(list.toMutableList().apply { add(i - 1, removeAt(i)) }) })
+                    TextButton(tr("Delete"), onClick = { save(list.filterIndexed { j, _ -> j != i }) })
                 }
             }
             Column(Modifier.padding(12.dp)) {
-                TextField(value = input, onValueChange = { input = it; err = null }, label = tr("添加镜像，如 https://gh-proxy.com"), singleLine = true)
+                TextField(value = input, onValueChange = { input = it; err = null }, label = tr("Add mirror, e.g. https://gh-proxy.com"), singleLine = true)
                 err?.let { Text(it, fontSize = 12.sp, color = MiuixTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(8.dp))
-                TextButton(tr("添加"), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                TextButton(tr("Add"), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
                     val m = Updater.normalizeMirror(input)
                     when {
-                        m == null -> err = tr("地址不对，需要 http(s)://域名[/路径]")
-                        m in list -> err = tr("已经有了")
+                        m == null -> err = tr("Invalid URL, expected http(s)://domain[/path]")
+                        m in list -> err = tr("Already added")
                         else -> { save(list + m); input = "" }
                     }
                 })
             }
         }
 
-        SmallTitle(tr("测速"))
+        SmallTitle(tr("Speed test"))
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            ArrowPreference(title = if (testing) tr("正在测速…") else tr("测试全部下载源"), summary = tr("直连、自定义镜像与内置镜像"),
+            ArrowPreference(title = if (testing) tr("Testing speed…") else tr("Test all download sources"), summary = tr("Direct, custom mirrors and built-in mirrors"),
                 enabled = !testing, onClick = {
                     testing = true
                     scope.launch { results = Updater.speedTestAll(ctx).sortedByDescending { if (it.ok) it.bps else -1.0 }; testing = false }
                 })
             results.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(r.base ?: tr("GitHub 直连"), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Text(if (r.ok) speed(r.bps) else tr("不可用"), fontSize = 13.sp,
+                    Text(r.base ?: tr("GitHub direct"), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(if (r.ok) speed(r.bps) else tr("Unavailable"), fontSize = 13.sp,
                         color = if (r.ok) MiuixTheme.colorScheme.primary else summary)
                 }
             }

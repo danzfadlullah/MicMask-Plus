@@ -46,18 +46,18 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
         ChromeTopSpacer()
         Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
             Column(Modifier.padding(14.dp)) {
-                Text(tr("选择一首歌（mp3/wav）"), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(tr("Choose a song (mp3/wav)"), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 if (st.coverName.isNotEmpty()) {
                     Text("♪ ${st.coverName} · ${"%.0f".format(st.coverDurationSec)}s", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                 }
                 if (!sepModelThere) {
-                    Text(tr("还没下载分离模型，开始时会自动下好"), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
+                    Text(tr("Separation model not downloaded yet — it downloads automatically when you start"), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                 }
                 if (st.coverImporting) {
-                    Text(tr("正在导入歌曲…"), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = CoverSummary)
+                    Text(tr("Importing song..."), Modifier.padding(top = 8.dp), fontSize = 13.sp, color = CoverSummary)
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
-                TextButton(tr("选择歌曲"), onClick = { picker.launch(arrayOf("audio/*")) },
+                TextButton(tr("Choose a song"), onClick = { picker.launch(arrayOf("audio/*")) },
                     enabled = !st.coverImporting,
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
@@ -66,7 +66,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
         if (st.coverWarnLow && st.coverEstSec > 0f) {
             Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
                 Text(
-                    tr("预计需要约 {0} 分钟，设备性能可能吃力", ceil(st.coverEstSec / 60.0).toInt().toString()),
+                    tr("Estimated ~{0} min — this device may struggle", ceil(st.coverEstSec / 60.0).toInt().toString()),
                     Modifier.padding(14.dp), fontSize = 14.sp, color = MiuixTheme.colorScheme.error
                 )
             }
@@ -74,7 +74,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
         Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
             Column(Modifier.padding(14.dp)) {
                 Row {
-                    Text(tr("人声音量"), Modifier.weight(1f), fontSize = 14.sp)
+                    Text(tr("Vocal volume"), Modifier.weight(1f), fontSize = 14.sp)
                     Text("%+.0f dB".format(st.coverVocGainDb), fontSize = 14.sp, color = CoverSummary)
                 }
                 Slider(
@@ -83,7 +83,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
                     valueRange = -12f..12f,
                 )
                 Row(Modifier.padding(top = 10.dp)) {
-                    Text(tr("伴奏音量"), Modifier.weight(1f), fontSize = 14.sp)
+                    Text(tr("Backing volume"), Modifier.weight(1f), fontSize = 14.sp)
                     Text("%+.0f dB".format(st.coverInstGainDb), fontSize = 14.sp, color = CoverSummary)
                 }
                 Slider(
@@ -96,14 +96,14 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
         if (st.coverStage > 0 || st.coverDone) {
             Card(Modifier.fillMaxWidth().padding(CoverPagePad)) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(tr("分离人声"), fontSize = 14.sp)
+                    Text(tr("Separating vocals"), fontSize = 14.sp)
                     LinearProgressIndicator(progress = st.coverSepProgress, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     if (st.coverEstSec > 0f) {
-                        Text(tr("预计总耗时约 {0} 秒", st.coverEstSec.toInt().toString()), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
+                        Text(tr("Estimated total ~{0} s", st.coverEstSec.toInt().toString()), Modifier.padding(top = 6.dp), fontSize = 13.sp, color = CoverSummary)
                     }
-                    Text(tr("转换人声"), Modifier.padding(top = 12.dp), fontSize = 14.sp)
+                    Text(tr("Converting voice"), Modifier.padding(top = 12.dp), fontSize = 14.sp)
                     LinearProgressIndicator(progress = st.progress, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                    Text(tr("混合伴奏") + if (st.coverDone) " ✓" else "…", Modifier.padding(top = 12.dp), fontSize = 14.sp, color = CoverSummary)
+                    Text(tr("Mixing with the backing track") + if (st.coverDone) " ✓" else "…", Modifier.padding(top = 12.dp), fontSize = 14.sp, color = CoverSummary)
                 }
             }
         }
@@ -114,7 +114,7 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
             Column(Modifier.padding(14.dp)) {
                 if (st.coverStage == 0 && !st.coverDone) {
                     top.yukonga.miuix.kmp.basic.TextButton(
-                        tr("开始制作"),
+                        tr("Start making"),
                         onClick = { vm.startCover() },
                         enabled = st.coverReady && !st.coverImporting,
                         modifier = Modifier.fillMaxWidth(),
@@ -122,20 +122,20 @@ fun CoverPage(vm: MainViewModel, st: UiState) {
                     )
                 } else if (st.coverStage > 0) {
                     top.yukonga.miuix.kmp.basic.TextButton(
-                        tr("取消"),
+                        tr("Cancel"),
                         onClick = { vm.cancelCover() },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (st.coverDone) {
                     top.yukonga.miuix.kmp.basic.TextButton(
-                        tr("保存 MP3"),
+                        tr("Save MP3"),
                         onClick = { vm.exportCover(true) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
                     )
                     top.yukonga.miuix.kmp.basic.TextButton(
-                        tr("保存 WAV（无损）"),
+                        tr("Save WAV (lossless)"),
                         onClick = { vm.exportCover(false) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )

@@ -84,7 +84,7 @@ object AlkoveStore {
         val f = printFile(ctx); f.parentFile?.mkdirs()
         val tmp = File(f.path + ".tmp")
         tmp.writeText(json)
-        f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException(tr("改名失败：{0}", f.name))
+        f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException(tr("Rename failed: {0}", f.name))
     }
 
     // ---------------------------------------------------------------- 学习声纹（Timbre）
@@ -103,23 +103,23 @@ object AlkoveStore {
      */
     @SuppressLint("MissingPermission")
     fun enroll(ctx: Context, cancel: () -> Boolean, tick: (Int, Float, Float) -> Unit): Result {
-        val tf = MODELS.first { it.key == "timbre" }.let { modelFile(ctx, it) } ?: throw IllegalStateException(tr("声纹聚焦模型还没下载"))
+        val tf = MODELS.first { it.key == "timbre" }.let { modelFile(ctx, it) } ?: throw IllegalStateException(tr("Voice focus models are not downloaded yet"))
         val min = AudioRecord.getMinBufferSize(SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val t0 = System.nanoTime()
         Models.load(listOf("timbre"), files = mapOf("timbre" to tf)).use { models ->
             VoiceprintLearner(models).use { learner ->
                 Resampler(SR, SR16).use { rs ->
                     val rec = AudioRecord(MediaRecorder.AudioSource.MIC, SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SR / 5 * 2))
-                    if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("无法创建 AudioRecord（麦克风被占用？）")) }
+                    if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("Can't create AudioRecord (microphone in use?)")) }
                     val buf = ShortArray(SR / 10); val fb = FloatArray(buf.size)
                     val acc = FloatArray(WIN16 * 2); var nAcc = 0
                     var accepted = 0; var rejected = 0; var got = 0; var lastSec = -1; var progress = 0.0
                     try {
                         rec.startRecording()
                         while (got < SR * ENROLL_MAX_S) {
-                            if (cancel()) throw IllegalStateException(tr("已取消"))
+                            if (cancel()) throw IllegalStateException(tr("Cancelled"))
                             val k = rec.read(buf, 0, buf.size)
-                            if (k < 0) throw IllegalStateException(tr("麦克风读取失败（{0}）", k))
+                            if (k < 0) throw IllegalStateException(tr("Microphone read failed ({0})", k))
                             var e = 0.0
                             for (i in 0 until k) { val v = buf[i] / 32768f; fb[i] = v; e += v.toDouble() * v }
                             got += k
@@ -142,7 +142,7 @@ object AlkoveStore {
                     } finally { runCatching { rec.stop() }; rec.release() }
                     val vp = learner.voiceprint
                     L.i("声纹聚焦注册：接受 $accepted 窗、拒绝 $rejected 窗，录音 ${got / SR} 秒，用时 ${(System.nanoTime() - t0) / 1_000_000}ms，结果=${vp ?: "无"}")
-                    if (vp == null) throw IllegalStateException(tr("有效语音不足：请离麦克风近一些，用平常的音量连续说话后重试"))
+                    if (vp == null) throw IllegalStateException(tr("Not enough usable speech: move closer to the mic, speak continuously at your normal volume, and try again"))
                     savePrint(ctx, vp.toJson())
                     return Result(accepted, rejected, got / SR)
                 }

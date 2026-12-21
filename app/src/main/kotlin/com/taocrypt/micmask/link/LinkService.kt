@@ -137,12 +137,12 @@ class LinkService : Service() {
 
     private fun channel() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, tr("传音"), NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH, tr("Link"), NotificationManager.IMPORTANCE_LOW))
     }
 
     private fun minimalNotification(): Notification {
         channel()
-        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_notify).setContentTitle(tr("传音")).setOngoing(true).build()
+        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_notify).setContentTitle(tr("Link")).setOngoing(true).build()
     }
 
     private fun buildNotification(): Notification {
@@ -151,17 +151,17 @@ class LinkService : Service() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 21, Intent(this, LinkService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val st = LinkHub.state.value
-        val what = listOfNotNull(if (st.txOn) tr("发送中") else null, if (st.rxOn) tr("接收中") else null).joinToString(" · ").ifEmpty { tr("传音") }
+        val what = listOfNotNull(if (st.txOn) tr("Sending") else null, if (st.rxOn) tr("Receiving") else null).joinToString(" · ").ifEmpty { tr("Link") }
         // 第 6 轮：作为推理节点时通知写明「正在为 X 变声」（类型仍是 mediaPlayback：节点把变声结果作为音频流实时回传）
         val node = st.vcServing.isNotEmpty() && st.vcNode
         val crypto = listOf(st.txCrypto, st.rxCrypto).firstOrNull { it.isNotEmpty() }
         return Notification.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(if (node) tr("正在为「{0}」变声", st.vcServing) else tr("传音 {0}", what))
-            .setContentText(if (LinkHub.proto != LinkHub.PROTO_MM) tr("局域网明文传输，请只在可信网络使用")
-                else if (crypto != null && crypto != tr("已加密")) tr("MicMask 自有协议，音频{0}", crypto) else tr("MicMask 自有协议，已加密"))
+            .setContentTitle(if (node) tr("Changing voice for \"{0}\"", st.vcServing) else tr("Link {0}", what))
+            .setContentText(if (LinkHub.proto != LinkHub.PROTO_MM) tr("Unencrypted LAN audio; use only on trusted networks")
+                else if (crypto != null && crypto != tr("Encrypted")) tr("MicMask protocol, audio {0}", crypto) else tr("MicMask Link, encrypted"))
             .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, tr("停止"), stop).build())
+            .addAction(Notification.Action.Builder(null, tr("Stop"), stop).build())
             .build()
     }
 }

@@ -76,28 +76,32 @@ class I18nIdJsonTest {
         Regex("""\{\d+}""").findAll(s).map { it.value }.toSet()
 
     @Test
-    fun idJsonMatchesEnglishKeysAndPlaceholders() {
-        val en = parseFlat(asset("en.json").readText(Charsets.UTF_8))
+    fun translationMapsUseEnglishKeysAndMatchingPlaceholders() {
+        // Base language is English: keys come from tr("...") literals in code.
+        val zh = parseFlat(asset("zh.json").readText(Charsets.UTF_8))
         val id = parseFlat(asset("id.json").readText(Charsets.UTF_8))
-        check(en.size >= 2277) { "en.json harus minimal 2277 key (fork menambah key dialog), dapat ${en.size}" }
+        check(zh.size >= 2277) { "zh.json harus minimal 2277 key, dapat ${zh.size}" }
+        check(id.size >= 2277) { "id.json harus minimal 2277 key, dapat ${id.size}" }
         val han = Regex("\\p{IsHan}")
         val missing = ArrayList<String>(); val extra = ArrayList<String>()
         val empty = ArrayList<String>(); val badPh = ArrayList<String>()
-        val withHan = ArrayList<String>(); val withEmDash = ArrayList<String>()
-        for ((k, _) in en) {
+        val hanKey = ArrayList<String>(); val hanInId = ArrayList<String>(); val emDashId = ArrayList<String>()
+        for ((k, z) in zh) {
             val v = id[k]
             if (v == null) { missing += k; continue }
-            if (v.isBlank()) empty += k
-            if (placeholders(k) != placeholders(v)) badPh += k
-            if (han.containsMatchIn(v)) withHan += k
-            if (v.contains('\u2014')) withEmDash += k
+            if (z.isBlank() || v.isBlank()) empty += k
+            if (placeholders(k) != placeholders(z) || placeholders(k) != placeholders(v)) badPh += k
+            if (han.containsMatchIn(k)) hanKey += k
+            if (han.containsMatchIn(v)) hanInId += k
+            if (v.contains('\u2014')) emDashId += k
         }
-        for (k in id.keys) if (k !in en) extra += k
-        check(missing.isEmpty() && extra.isEmpty() && empty.isEmpty() && badPh.isEmpty() && withHan.isEmpty() && withEmDash.isEmpty()) {
+        for (k in id.keys) if (k !in zh) extra += k
+        check(missing.isEmpty() && extra.isEmpty() && empty.isEmpty() && badPh.isEmpty() &&
+            hanKey.isEmpty() && hanInId.isEmpty() && emDashId.isEmpty()) {
             "missing=${missing.size} extra=${extra.size} empty=${empty.size} placeholder=${badPh.size} " +
-                "han=${withHan.size} emDash=${withEmDash.size}; contoh missing=${missing.take(3)} " +
-                "extra=${extra.take(3)} ph=${badPh.take(3)} han=${withHan.take(3)}"
+                "hanKey=${hanKey.size} hanId=${hanInId.size} emDash=${emDashId.size}; contoh missing=${missing.take(3)} " +
+                "extra=${extra.take(3)} ph=${badPh.take(3)} hanKey=${hanKey.take(3)} hanId=${hanInId.take(3)}"
         }
-        println("I18nIdJson: ${id.size} keys konsisten (placeholder/Han/em-dash bersih), passed.")
+        println("I18nIdJson: ${id.size} keys (English base) konsisten, passed.")
     }
 }

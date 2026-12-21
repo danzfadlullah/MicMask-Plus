@@ -70,7 +70,7 @@ object MeanVc2Store {
 
     /** 仓库清单里说话人编码器套装的总大小（字节），给首次使用弹窗显示实际大小；取不到抛异常 */
     fun speakerBytes(repos: List<String>): Long {
-        if (repos.isEmpty()) throw java.io.IOException(tr("没有启用的模型仓库"))
+        if (repos.isEmpty()) throw java.io.IOException(tr("No model repository is enabled"))
         val errs = ArrayList<String>()
         for (repo in repos) {
             val r = runCatching {
@@ -87,7 +87,7 @@ object MeanVc2Store {
     /** models.json 的地址 → 同目录 meanvc2/hashes.json */
     fun hashesUrl(repoInput: String): String {
         val mu = ModelRepo.manifestUrl(ModelRepo.normalizeInput(repoInput))
-        require(mu.isNotEmpty()) { tr("还没填模型仓库地址") }
+        require(mu.isNotEmpty()) { tr("No model repository set yet") }
         return mu.substringBeforeLast('/') + "/meanvc2/hashes.json"
     }
 
@@ -113,7 +113,7 @@ object MeanVc2Store {
     }
 
     private fun fromRepos(repos: List<String>, one: (String) -> Unit) {
-        if (repos.isEmpty()) throw java.io.IOException(tr("没有启用的模型仓库"))
+        if (repos.isEmpty()) throw java.io.IOException(tr("No model repository is enabled"))
         val errs = ArrayList<String>()
         for (repo in repos) {
             val r = runCatching { one(repo) }
@@ -130,10 +130,10 @@ object MeanVc2Store {
 
     private fun setItems(root: JSONObject, set: String): Pair<List<String>, List<JSONObject>> {
         val want = root.optJSONObject("sets")?.optJSONArray(set)?.let { a -> List(a.length()) { a.getString(it) } }
-            ?: throw java.io.IOException(tr("仓库里没有 MeanVC2 模型"))
+            ?: throw java.io.IOException(tr("The repository has no MeanVC2 models"))
         val files = root.getJSONArray("files")
         val byPath = (0 until files.length()).map { files.getJSONObject(it) }.associateBy { it.getString("path") }
-        return want to want.map { p -> byPath[p] ?: throw java.io.IOException(tr("仓库清单缺 {0}", p)) }
+        return want to want.map { p -> byPath[p] ?: throw java.io.IOException(tr("The repository manifest is missing {0}", p)) }
     }
 
     private fun downloadFrom(ctx: Context, repo: String, set: String, metaFile: File, progress: (Float, String) -> Unit) {
@@ -187,7 +187,7 @@ object MeanVc2Store {
             progress(have)
         }
         if (resumed > 0) L.i("MeanVC2 模型：${dst.name} 续传，沿用已下好的 $resumed / ${urls.size} 段")
-        if (have != size) { pd.deleteRecursively(); throw java.io.IOException(tr("{0} 下载不完整（文件长度不符），请重新下载", dst.name)) }
+        if (have != size) { pd.deleteRecursively(); throw java.io.IOException(tr("{0}: incomplete download (file length mismatch). Please download again", dst.name)) }
         val tmp = File(dst.parentFile, dst.name + ".part")
         tmp.delete()
         val md = java.security.MessageDigest.getInstance("SHA-256")
@@ -202,10 +202,10 @@ object MeanVc2Store {
         pd.deleteRecursively()
         if (tmp.length() != size || !got.equals(sha, true)) {
             tmp.delete()
-            throw java.io.IOException(tr("{0} 校验失败（sha256 不符）", dst.name))
+            throw java.io.IOException(tr("{0} checksum mismatch (sha256)", dst.name))
         }
         dst.delete()
-        if (!tmp.renameTo(dst)) { tmp.delete(); throw java.io.IOException(tr("改名失败：{0}", dst.name)) }
+        if (!tmp.renameTo(dst)) { tmp.delete(); throw java.io.IOException(tr("Rename failed: {0}", dst.name)) }
     }
 
     // ---------------------------------------------------------------- round5：手动导入（不走仓库）
@@ -224,13 +224,13 @@ object MeanVc2Store {
         if (bad != null) {
             tmp.delete()
             L.w("MeanVC2 手动导入：${spec.name} 校验不符（$bad：${n} 字节 sha256 ${sha.take(12)}…，应为 ${spec.size} 字节 ${spec.sha256.take(12)}…）")
-            return Imported(spec, if (bad == "size") tr("{0} 大小不对（{1} 字节，应为 {2} 字节），可能没下完整或不是官方文件", spec.name, n, spec.size)
-                else tr("{0} 内容校验不符（sha256 不同），不是官方文件或已损坏", spec.name))
+            return Imported(spec, if (bad == "size") tr("{0} has the wrong size ({1} bytes, expected {2}); it may be incomplete or not the official file", spec.name, n, spec.size)
+                else tr("{0} failed verification (sha256 mismatch); it isn't the official file or is corrupted", spec.name))
         }
         if (spec.speaker) speakerMeta(ctx).delete() else meta(ctx).delete()
         OrtLoad.dropCache(dst)
         dst.delete()
-        if (!tmp.renameTo(dst)) { tmp.delete(); return Imported(spec, tr("改名失败：{0}", dst.name)) }
+        if (!tmp.renameTo(dst)) { tmp.delete(); return Imported(spec, tr("Rename failed: {0}", dst.name)) }
         L.i("MeanVC2 手动导入：${spec.name} 校验通过（${n shr 20} MB）→ ${spec.path}")
         return Imported(spec, null)
     }

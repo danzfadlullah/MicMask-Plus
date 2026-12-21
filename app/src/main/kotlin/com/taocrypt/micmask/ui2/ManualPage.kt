@@ -138,12 +138,12 @@ fun ManualPage(jump: String? = null) {
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), state = list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp + com.taocrypt.micmask.ui2.chrome.LocalChromeTopInset.current, bottom = 32.dp)) {
         item(key = "status") {
             Text(when (net) {
-                0 -> tr("正在获取最新版…")
-                1 -> tr("已是最新版")
-                else -> if (first.second) tr("网络不通，显示上次获取的版本") else tr("网络不通，显示内置版本")
+                0 -> tr("Fetching the latest version…")
+                1 -> tr("Up to date")
+                else -> if (first.second) tr("Offline — showing the last downloaded version") else tr("Offline — showing the built-in version")
             }, fontSize = 12.sp, color = summary, modifier = Modifier.padding(bottom = 8.dp))
         }
-        if (blocks.isEmpty()) item(key = "empty") { Text(tr("教程内容为空"), color = summary) }
+        if (blocks.isEmpty()) item(key = "empty") { Text(tr("The guide is empty"), color = summary) }
         itemsIndexed(blocks) { _, b -> MdBlock(b, onLink, 0) }
     }
 }

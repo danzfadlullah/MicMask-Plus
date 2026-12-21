@@ -21,7 +21,7 @@ object FcpeStore {
 
     /** 仓库里拿不到 FCPE：[noRepo] = 没添加 / 没启用任何仓库；否则是已启用的仓库清单里都没有 FCPE */
     class Missing(val noRepo: Boolean) : java.io.IOException(
-        if (noRepo) tr("没有启用的模型仓库") else tr("已添加的模型仓库里没有 FCPE 模型"))
+        if (noRepo) tr("No model repository is enabled") else tr("None of the added model repositories has the FCPE model"))
 
     /** 下载经 .part 改名落地，文件在即完整（下载时已按清单校验 sha256） */
     fun file(ctx: Context): File? = ModelStore.locate(ctx, FILE)?.takeIf { it.length() > 0 }

@@ -23,30 +23,30 @@ import top.yukonga.miuix.kmp.window.WindowDialog
  * 入口 → 锚点见 [ResourcePage.anchors]（DownloadNetHint.TOPIC_* 先经 refine 细化）；[baseReady] = 本机已有 RVC 基础模型（HuBERT + RMVPE）。
  */
 internal fun resourceName(anchor: String): String = when (anchor) {
-    ResourcePage.RVC_BASE -> tr("RVC 基础模型")
-    ResourcePage.RVC_VOICE -> tr("RVC 音色模型")
-    ResourcePage.MV2_BASE -> tr("MeanVC2 基础模型")
-    ResourcePage.MV2_VOICE -> tr("MeanVC2 音色模型")
-    ResourcePage.TTS_BASE -> tr("GPT-SoVITS 基础模型")
-    ResourcePage.TTS_VOICE -> tr("GPT-SoVITS 音色模型")
-    ResourcePage.SOUNDPACK -> tr("音效包")
-    ResourcePage.SHIZUKU -> tr("Shizuku 最新版")
+    ResourcePage.RVC_BASE -> tr("RVC base models")
+    ResourcePage.RVC_VOICE -> tr("RVC voice models")
+    ResourcePage.MV2_BASE -> tr("MeanVC2 base models")
+    ResourcePage.MV2_VOICE -> tr("MeanVC2 voices")
+    ResourcePage.TTS_BASE -> tr("GPT-SoVITS base models")
+    ResourcePage.TTS_VOICE -> tr("GPT-SoVITS voices")
+    ResourcePage.SOUNDPACK -> tr("Sound Pack")
+    ResourcePage.SHIZUKU -> tr("Shizuku (latest)")
     else -> anchor
 }
 
 internal fun resourceTip(topic: Int, baseReady: Boolean): String {
     val a = ResourcePage.anchors(topic, baseReady)
     return when {
-        topic == DownloadNetHint.TOPIC_FCPE -> tr("去官网资源下载页下载「RVC 基础模型」（内含 FCPE 音高模型 fcpe_q8.onnx），下好后回 App 用「导入模型」导入。")
-        a == listOf(ResourcePage.RVC_BASE, ResourcePage.RVC_VOICE) -> tr("这台手机还没有 RVC 基础模型：去官网资源下载页先下载「RVC 基础模型」，再下载需要的「RVC 音色模型」，下好后回 App 用「导入模型」导入。")
-        a == listOf(ResourcePage.TTS_BASE, ResourcePage.TTS_VOICE) -> tr("去官网资源下载页下载「GPT-SoVITS 基础模型」（文字转语音必需）和需要的「GPT-SoVITS 音色模型」，下好后回 App 在文字转语音页用「从手机导入」导入。")
-        a == listOf(ResourcePage.RVC_BASE) -> tr("去官网资源下载页下载「RVC 基础模型」（hubert_dyn8.onnx、rmvpe_q8.onnx、fcpe_q8.onnx，AI 变声与文件变声共用），下好后回 App 用「导入模型」导入。")
-        a == listOf(ResourcePage.RVC_VOICE) -> tr("去官网资源下载页下载「RVC 音色模型」，下好后回 App 用「导入模型」导入。")
-        a == listOf(ResourcePage.MV2_BASE) -> tr("去官网资源下载页下载「MeanVC2 基础模型」（实时套装 + 说话人编码器），下好后回 App 导入。")
-        a == listOf(ResourcePage.TTS_BASE) -> tr("去官网资源下载页下载「GPT-SoVITS 基础模型」，下好后回 App 在文字转语音页用「从手机导入」导入。")
-        a == listOf(ResourcePage.TTS_VOICE) -> tr("去官网资源下载页下载「GPT-SoVITS 音色模型」，下好后回 App 在文字转语音页用「从手机导入」导入。")
-        a == listOf(ResourcePage.SOUNDPACK) -> tr("去官网资源下载页下载「音效包」，下好后回 App 用「导入音效包」导入。")
-        else -> tr("去官网资源下载页按需要下载：RVC 基础模型 / 音色模型（AI 变声、文件变声）、MeanVC2 基础模型 / 音色模型、GPT-SoVITS 基础模型 / 音色模型（文字转语音）、音效包，下好后回 App 导入。")
+        topic == DownloadNetHint.TOPIC_FCPE -> tr("Download \"RVC base models\" (includes the FCPE pitch model fcpe_q8.onnx) from the Downloads page on our website, then come back and import them with \"Import model\".")
+        a == listOf(ResourcePage.RVC_BASE, ResourcePage.RVC_VOICE) -> tr("This phone doesn't have the RVC base models yet: on the Downloads page of our website, first download \"RVC base models\", then the \"RVC voice models\" you need, and import them back here with \"Import model\".")
+        a == listOf(ResourcePage.TTS_BASE, ResourcePage.TTS_VOICE) -> tr("Download \"GPT-SoVITS base models\" (required for text-to-speech) and the \"GPT-SoVITS voices\" you need from the Downloads page on our website, then import them on the Text to Speech page with \"Import from phone\".")
+        a == listOf(ResourcePage.RVC_BASE) -> tr("Download \"RVC base models\" (hubert_dyn8.onnx, rmvpe_q8.onnx, fcpe_q8.onnx; shared by AI Voice and File Conversion) from the Downloads page on our website, then import them with \"Import model\".")
+        a == listOf(ResourcePage.RVC_VOICE) -> tr("Download \"RVC voice models\" from the Downloads page on our website, then import them with \"Import model\".")
+        a == listOf(ResourcePage.MV2_BASE) -> tr("Download \"MeanVC2 base models\" (real-time pack + speaker encoder) from the Downloads page on our website, then import them in the app.")
+        a == listOf(ResourcePage.TTS_BASE) -> tr("Download \"GPT-SoVITS base models\" from the Downloads page on our website, then import them on the Text to Speech page with \"Import from phone\".")
+        a == listOf(ResourcePage.TTS_VOICE) -> tr("Download \"GPT-SoVITS voices\" from the Downloads page on our website, then import them on the Text to Speech page with \"Import from phone\".")
+        a == listOf(ResourcePage.SOUNDPACK) -> tr("Download \"Sound packs\" from the Downloads page on our website, then import them with \"Import sound pack\".")
+        else -> tr("Download what you need from the Downloads page on our website: RVC base / voice models (AI Voice, File Conversion), MeanVC2 base models / voices, GPT-SoVITS base models / voices (text-to-speech) and sound packs, then import them in the app.")
     }
 }
 
@@ -60,12 +60,12 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
     val ctx = LocalContext.current
     if (anchors.size <= 1) {
         val a = anchors.firstOrNull()
-        TextButton(tr("打开资源下载页"), onClick = {
+        TextButton(tr("Open Downloads page"), onClick = {
             runCatching { com.taocrypt.micmask.L.i("下载提示：打开资源下载页 ${a ?: "(顶部)"}") }
             openUrl(ctx, ResourcePage.url(a)); onOpen()
         }, modifier = Modifier.fillMaxWidth().padding(top = top))
     } else anchors.forEachIndexed { i, a ->
-        TextButton(tr("打开资源下载页：{0}", resourceName(a)), onClick = {
+        TextButton(tr("Open Downloads page: {0}", resourceName(a)), onClick = {
             runCatching { com.taocrypt.micmask.L.i("下载提示：打开资源下载页 $a") }
             openUrl(ctx, ResourcePage.url(a)); onOpen()
         }, modifier = Modifier.fillMaxWidth().padding(top = if (i == 0) top else 8.dp))
@@ -80,15 +80,15 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
 internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) {
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
         // 用户 12-16 23:06：加「去腾讯频道」按钮，说明可以去频道的「素材分享」板块找
-        Text(tr("可以去官网资源下载页下载「{0}」，也可以去腾讯频道的「素材分享」板块找，下好后回来再选。", resourceName(anchor)), fontSize = 14.sp)
+        Text(tr("You can download \"{0}\" from the resources page on our website, or look in the \"Material Sharing\" section of our QQ Channel, then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
         ResourcePageButtons(listOf(anchor), top = 12.dp, onOpen = onDismiss)
         val ctx = LocalContext.current
-        TextButton(tr("去腾讯频道"), onClick = {
+        TextButton(tr("Open QQ Channel"), onClick = {
             runCatching { com.taocrypt.micmask.L.i("未选文件弹窗：去腾讯频道（$anchor）") }
             onDismiss(); openQqChannel(ctx)
         }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         // 用户 12-16 23:35：取消按钮着主色（与「知道了」一致）
-        TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.textButtonColorsPrimary())
     }
 }
@@ -110,17 +110,17 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
     val noRepo = DownloadNetHint.noRepo.value
     val noOff = DownloadNetHint.noOfficial.value
     if (noRepo || noOff) {
-        WindowDialog(show = true, title = if (noRepo) tr("还没有启用模型仓库") else tr("没有启用官方模型仓库"), onDismissRequest = { show = false }) {
-            if (noRepo) Text(tr("在线下载要先在「设置 › 模型仓库」添加并启用官方仓库，地址可在 QQ 群或腾讯频道获取。"), fontSize = 14.sp)
-            else Text(tr("已启用的模型仓库都不是官方仓库。第三方仓库由第三方维护，MicMask 无法审核其内容，里面可能没有基础模型等文件，下载可能失败或用不了。建议在「设置 › 模型仓库」添加并启用官方仓库，地址可在 QQ 群或腾讯频道获取。"), fontSize = 14.sp)
-            Text(tr("也可以：") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        WindowDialog(show = true, title = if (noRepo) tr("No model repository enabled yet") else tr("Official model repository not enabled"), onDismissRequest = { show = false }) {
+            if (noRepo) Text(tr("To download online, first add and enable the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
+            else Text(tr("None of the enabled model repositories is the official one. Third-party repositories are maintained by third parties and MicMask can't review their content; they may lack the base models and other files, so downloads may fail or not work. We recommend adding and enabling the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
+            Text(tr("You can also: ") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             // round9（用户 12-15 16:46）：说明「仍然下载」后不再提醒（noOfficialAck 只在本次运行内有效，与 round6 规则一致）
-            if (noOff) Text(tr("点「仍然下载」后，在你关闭并重新打开 App 之前不会再提醒。"), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            TextButton(tr("打开模型仓库设置"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            if (noOff) Text(tr("After you tap \"Download anyway\", you won't be reminded again until you close and reopen the app."), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            TextButton(tr("Open model repository settings"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
             ResourcePageButtons(anchors)
-            if (noOff) TextButton(tr("仍然下载"), onClick = { show = false; val p = DownloadNetHint.proceed; DownloadNetHint.proceed = null; p?.invoke() },
+            if (noOff) TextButton(tr("Download anyway"), onClick = { show = false; val p = DownloadNetHint.proceed; DownloadNetHint.proceed = null; p?.invoke() },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            TextButton(tr("知道了"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            TextButton(tr("Got it"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
         return
@@ -128,27 +128,27 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
     // round6（第 9 项）：文件变声 / TTS 模型下载失败（非网络）→ 说明 + 去官网资源下载页手动下载（round8）
     val fail = DownloadNetHint.failMsg.value
     if (fail.isNotEmpty()) {
-        WindowDialog(show = true, title = tr("模型下载失败"), onDismissRequest = { show = false }) {
+        WindowDialog(show = true, title = tr("Model download failed"), onDismissRequest = { show = false }) {
             Text(fail, fontSize = 14.sp)
-            Text(tr("可以检查「设置 › 模型仓库」里是否启用了官方仓库；也可以：") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            TextButton(tr("打开模型仓库设置"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            Text(tr("Check whether the official repository is enabled in \"Settings › Model repository\"; you can also: ") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            TextButton(tr("Open model repository settings"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
             ResourcePageButtons(anchors)
-            TextButton(tr("知道了"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            TextButton(tr("Got it"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
         return
     }
-    WindowDialog(show = true, title = tr("下载慢或中断？"), onDismissRequest = { show = false }) {
-        Text(tr("这通常是网络问题，与 App 无关。可以试试："), fontSize = 14.sp)
+    WindowDialog(show = true, title = tr("Slow or interrupted download?"), onDismissRequest = { show = false }) {
+        Text(tr("This is usually a network issue, not the app. Try:"), fontSize = 14.sp)
         listOf(
-            if (sfx) tr("1. 换用备用仓库：在模型仓库设置里添加或切换，地址可在 QQ 群或腾讯频道获取（音效包素材也来自模型仓库）")
-            else tr("1. 换用备用仓库：在模型仓库设置里添加或切换，地址可在 QQ 群或腾讯频道获取"),
-            tr("2. 换个网络，比如改用移动数据（很多用户反馈会变快）"),
+            if (sfx) tr("1. Switch to a backup repository: add or switch it in model repository settings; addresses are available in the QQ group or QQ Channel (sound pack items also come from the model repository)")
+            else tr("1. Use a backup repository: add or switch it in model repository settings; get the address from the QQ group or QQ Channel"),
+            tr("2. Switch networks, e.g. to mobile data (many users report it's faster)"),
             "3. " + resourceTip(topic, baseReady),
         ).forEach { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-        TextButton(tr("打开模型仓库设置"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        TextButton(tr("Open model repository settings"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         ResourcePageButtons(anchors)
-        TextButton(tr("知道了"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        TextButton(tr("Got it"), onClick = { show = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.textButtonColorsPrimary())
     }
 }

@@ -68,7 +68,7 @@ object Voiceprint {
             o.writeInt(MAGIC); o.writeInt(2); o.writeInt(d.emb.size); d.emb.forEach { o.writeFloat(it) }
             o.writeLong(d.time); o.writeFloat(d.consistency); o.writeInt(d.windows); o.writeInt(d.source)
         }
-        f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException(tr("改名失败：{0}", f.name))
+        f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException(tr("Rename failed: {0}", f.name))
     }
 
     fun delete(ctx: Context) { file(ctx).delete() }
@@ -82,7 +82,7 @@ object Voiceprint {
     fun record(cancel: () -> Boolean, tick: (Int, Float) -> Unit): FloatArray {
         val min = AudioRecord.getMinBufferSize(SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.MIC, SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SR / 5 * 2))
-        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("无法创建 AudioRecord（麦克风被占用？）")) }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IllegalStateException(tr("Can't create AudioRecord (microphone in use?)")) }
         val total = SR * ENROLL_S
         val out = FloatArray(total); var n = 0
         val buf = ShortArray(SR / 10)
@@ -90,9 +90,9 @@ object Voiceprint {
             rec.startRecording()
             var lastSec = -1
             while (n < total) {
-                if (cancel()) throw IllegalStateException(tr("已取消"))
+                if (cancel()) throw IllegalStateException(tr("Cancelled"))
                 val k = rec.read(buf, 0, minOf(buf.size, total - n))
-                if (k < 0) throw IllegalStateException(tr("麦克风读取失败（{0}）", k))
+                if (k < 0) throw IllegalStateException(tr("Microphone read failed ({0})", k))
                 var e = 0.0
                 for (i in 0 until k) { val v = buf[i] / 32768f; out[n + i] = v; e += v.toDouble() * v }
                 n += k
@@ -105,11 +105,11 @@ object Voiceprint {
 
     /** 由录音算声纹并保存；返回结果。有效语音不够时抛异常（消息给用户看） */
     fun enroll(ctx: Context, x48: FloatArray): Data {
-        val mf = modelFile(ctx) ?: throw IllegalStateException(tr("声纹模型还没下载"))
+        val mf = modelFile(ctx) ?: throw IllegalStateException(tr("The voiceprint model hasn't been downloaded"))
         val t0 = System.nanoTime()
         val embs = SpeakerEmbedder(mf, 2).use { e -> SpeakerGate.enrollEmbeddings(e, x48, ENROLL_FLOOR_DB) }
         L.i("声纹录入：有效窗 ${embs.size} 个，用时 ${(System.nanoTime() - t0) / 1_000_000}ms")
-        if (embs.size < MIN_WINDOWS) throw IllegalStateException(tr("有效语音太少：请离麦克风近一些，用平常的音量连续说话后重录"))
+        if (embs.size < MIN_WINDOWS) throw IllegalStateException(tr("Too little usable speech: move closer to the mic, speak continuously at normal volume and record again"))
         val (ref, cons) = SpeakerGate.meanRef(embs)
         L.i("声纹录入：自洽度 ${"%.2f".format(cons)}（各窗与均值的平均相似度）")
         val d = Data(ref, System.currentTimeMillis(), cons, embs.size)
@@ -119,7 +119,7 @@ object Voiceprint {
 
     /** 保存变声中录入（shell 侧算好）的声纹；维度不对抛异常 */
     fun saveComputed(ctx: Context, emb: FloatArray, consistency: Float, windows: Int): Data {
-        if (emb.size != SpeakerEmbedder.DIM) throw IllegalStateException(tr("声纹维度不对，请重新录入"))
+        if (emb.size != SpeakerEmbedder.DIM) throw IllegalStateException(tr("Voiceprint has the wrong size; please enroll again"))
         val d = Data(SpeakerFbank.normalize(emb), System.currentTimeMillis(), consistency, windows, SRC_LIVE)
         save(ctx, d)
         L.i("声纹录入（变声中，实时链路）：有效窗 $windows 个 自洽度 ${"%.2f".format(consistency)}")

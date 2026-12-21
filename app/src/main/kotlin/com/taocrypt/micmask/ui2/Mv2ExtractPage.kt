@@ -66,11 +66,11 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     var mdlTick by remember { mutableStateOf(0) }
     val live = st.liveOn
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.mvxRecord() else vm.toast(tr("没有麦克风权限，无法录音"))
+        if (ok) vm.mvxRecord() else vm.toast(tr("No microphone permission, can't record"))
     }
     var audioNoPick by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.mvxPickFile(uri) else audioNoPick = true }
-    if (audioNoPick) NoPickDialog(tr("没有想提取音色的音频？"), com.taocrypt.micmask.repo.ResourcePage.MV2_VOICE) { audioNoPick = false }
+    if (audioNoPick) NoPickDialog(tr("No audio to extract a voice from?"), com.taocrypt.micmask.repo.ResourcePage.MV2_VOICE) { audioNoPick = false }
     // round5：MeanVC2 模型 / 说话人编码器手动导入（文件或 zip，可多选；按内置 size + sha256 校验）
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.mv2ImportFiles(uris) }
     /** 编码器手动导入：先走同一个许可 / 本人同意弹窗 */
@@ -80,26 +80,26 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(tr("提取音色（MeanVC2，实验）"), fontWeight = FontWeight.Medium)
+                Text(tr("Extract voice (MeanVC2, experimental)"), fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
-                Text(tr("录 5–10 秒想要的声音，或选一段音频（wav / m4a / mp3 等）。自动转成 16 kHz 单声道、裁掉首尾静音，有效语音至少 3 秒。提取出的声纹存成一个音色，在变声页选它即可用 MeanVC2 实时变声，不需要训练。"),
+                Text(tr("Record 5–10 s of the voice you want, or pick an audio file (wav / m4a / mp3, etc.). It is converted to 16 kHz mono with leading and trailing silence trimmed; at least 3 s of speech is needed. The voiceprint is saved as a voice; pick it on the voice page to use MeanVC2 for live voice changing. No training needed."),
                     fontSize = 12.sp, color = Dim)
-                Text(tr("只提取你本人或已取得本人同意的声音，不得用于冒充、诈骗或侵犯他人权益。"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
-                if (live) Text(tr("正在实时变声，请先停止变声再提取音色"), fontSize = 13.sp, color = MiuixTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                Text(tr("Only extract your own voice or a voice whose owner has consented. Do not use it to impersonate, defraud or infringe on others."), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                if (live) Text(tr("Real-time voice changing is on; stop it before extracting a voice"), fontSize = 13.sp, color = MiuixTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(10.dp))
                 if (recording) {
-                    Text(tr("已录 {0} 秒 · 电平 {1} dB", "%.1f".format(recMs / 1000f), "%.0f".format(recDb)), fontSize = 13.sp)
+                    Text(tr("Recorded {0} s · level {1} dB", "%.1f".format(recMs / 1000f), "%.0f".format(recDb)), fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator(progress = (recMs / (MeanVc2Speaker.REC_MAX_S * 1000f)).coerceIn(0f, 1f))
                     Spacer(Modifier.height(8.dp))
                     val canStop = recMs >= MeanVc2Speaker.REC_MIN_S * 1000
-                    TextButton(if (canStop) tr("停止录音") else tr("至少录 {0} 秒", MeanVc2Speaker.REC_MIN_S), onClick = { vm.mvxStopRecord() }, enabled = canStop,
+                    TextButton(if (canStop) tr("Stop recording") else tr("Record at least {0} s", MeanVc2Speaker.REC_MIN_S), onClick = { vm.mvxStopRecord() }, enabled = canStop,
                         modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(tr("选择音频"), onClick = { if (!encReady || !vm.mvxConsented()) ask = true else picker.launch(arrayOf("audio/*")) },
+                        TextButton(tr("Choose audio"), onClick = { if (!encReady || !vm.mvxConsented()) ask = true else picker.launch(arrayOf("audio/*")) },
                             enabled = !busy && !live, modifier = Modifier.weight(1f))
-                        TextButton(tr("录音"), onClick = {
+                        TextButton(tr("Record"), onClick = {
                             when {
                                 !encReady || !vm.mvxConsented() -> ask = true
                                 vm.hasMicPermission() -> vm.mvxRecord()
@@ -116,32 +116,32 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
                     Text(stage ?: "", fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator()
-                    Text(tr("取消"), Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable { vm.mvxCancelJob() }.padding(vertical = 4.dp),
+                    Text(tr("Cancel"), Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable { vm.mvxCancelJob() }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
                 }
                 msg?.let { Text(it, fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 8.dp)) }
             }
         }
         result?.let { r ->
-            var name by remember(r) { mutableStateOf(tr("声纹 {0}", java.text.SimpleDateFormat("MMdd HHmm", java.util.Locale.ROOT).format(java.util.Date()))) }
+            var name by remember(r) { mutableStateOf(tr("Voiceprint {0}", java.text.SimpleDateFormat("MMdd HHmm", java.util.Locale.ROOT).format(java.util.Date()))) }
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(tr("已提取音色"), fontWeight = FontWeight.Medium)
-                    Text(tr("来源：{0} · 有效语音 {1} 秒 · 送入编码器 {2} 秒", r.src, "%.1f".format(r.voicedMs / 1000f), "%.1f".format(r.usedMs / 1000f)),
+                    Text(tr("Voice extracted"), fontWeight = FontWeight.Medium)
+                    Text(tr("Source: {0} · speech {1} s · encoded {2} s", r.src, "%.1f".format(r.voicedMs / 1000f), "%.1f".format(r.usedMs / 1000f)),
                         fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(8.dp))
-                    TextField(value = name, onValueChange = { name = it.take(40) }, label = tr("音色名称"), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextField(value = name, onValueChange = { name = it.take(40) }, label = tr("Voice name"), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     // P3 试听：内置男声约 6 秒用这个声纹转换后播放（模型不在先下载）；实时变声中禁用
                     val prev by vm.mvxPreview.collectAsStateWithLifecycle()
-                    TextButton(when (prev) { 1 -> tr("正在生成试听…"); 2 -> tr("停止试听"); else -> tr("试听") }, onClick = { vm.mvxPreviewToggle() },
+                    TextButton(when (prev) { 1 -> tr("Generating preview…"); 2 -> tr("Stop preview"); else -> tr("Preview") }, onClick = { vm.mvxPreviewToggle() },
                         enabled = prev != 1 && !live && !busy, modifier = Modifier.fillMaxWidth())
-                    if (live) Text(tr("正在实时变声，停止变声后才能试听"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
-                    else if (prev == 0) Text(tr("用内置的一段男声（约 6 秒）按这个音色转换一遍；首次试听需下载 MeanVC2 模型"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                    if (live) Text(tr("Real-time voice changing is on; stop it to preview"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                    else if (prev == 0) Text(tr("Converts a built-in male clip (about 6 s) with this voice; the first preview downloads the MeanVC2 models"), fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(tr("重来"), onClick = { vm.mvxDiscard() }, modifier = Modifier.weight(1f))
-                        TextButton(tr("保存为音色"), onClick = { vm.mvxSave(name) }, enabled = name.isNotBlank(),
+                        TextButton(tr("Start over"), onClick = { vm.mvxDiscard() }, modifier = Modifier.weight(1f))
+                        TextButton(tr("Save as voice"), onClick = { vm.mvxSave(name) }, enabled = name.isNotBlank(),
                             modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                     }
                 }
@@ -149,18 +149,18 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
         }
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(tr("说话人编码器"), fontWeight = FontWeight.Medium)
-                Text(if (encReady) tr("已下载（{0} MB），只在提取时加载，提取完立即释放", vm.mvxEncoderMb()) else tr("未下载：提取音色前需从已添加的模型仓库下载"),
+                Text(tr("Speaker encoder"), fontWeight = FontWeight.Medium)
+                Text(if (encReady) tr("Downloaded ({0} MB). Loaded only while extracting and released right after", vm.mvxEncoderMb()) else tr("Not downloaded: it is downloaded from your added model repository before extracting"),
                     fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
-                Text(tr("WavLM-Large + ECAPA-TDNN（Microsoft UniSpeech），CC BY-SA 3.0；ONNX 由 kiarina/MeanVC2-ONNX 导出并 int8 量化"),
+                Text(tr("WavLM-Large + ECAPA-TDNN (Microsoft UniSpeech), CC BY-SA 3.0; ONNX export and int8 quantization by kiarina/MeanVC2-ONNX"),
                     fontSize = 11.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (!encReady && !busy) Text(tr("下载说话人编码器"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { ask = true }.padding(vertical = 4.dp),
+                    if (!encReady && !busy) Text(tr("Download speaker encoder"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { ask = true }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                    if (!encReady && !busy && !live) Text(tr("手动导入"), Modifier.clip(RoundedCornerShape(6.dp)).clickable {
+                    if (!encReady && !busy && !live) Text(tr("Manual import"), Modifier.clip(RoundedCornerShape(6.dp)).clickable {
                         if (vm.mvxConsented()) importPicker.launch(arrayOf("*/*")) else importAsk = true }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                    if (encReady && !busy) Text(tr("删除说话人编码器"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { delAsk = true }.padding(vertical = 4.dp),
+                    if (encReady && !busy) Text(tr("Delete speaker encoder"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { delAsk = true }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
                 }
             }
@@ -171,15 +171,15 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
         val mdlSize = remember(stage, msg, prevNow, mdlTick) { com.taocrypt.micmask.SizeFmt.of(vm.mv2ModelBytes()) }
         Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(tr("MeanVC2 模型"), fontWeight = FontWeight.Medium)
-                Text(if (mdlReady) tr("已下载（{0}），MeanVC2 音色实时变声和试听都用它", mdlSize) else tr("未下载：用 MeanVC2 音色实时变声或试听前需要从已添加的模型仓库下载"),
+                Text(tr("MeanVC2 models"), fontWeight = FontWeight.Medium)
+                Text(if (mdlReady) tr("Downloaded ({0}). Used for live voice changing and previews with MeanVC2 voices", mdlSize) else tr("Not downloaded: download from your added model repository before live voice changing or previewing with MeanVC2 voices"),
                     fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (!mdlReady && !busy) Text(tr("下载 MeanVC2 模型"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { vm.mv2ModelDownload() }.padding(vertical = 4.dp),
+                    if (!mdlReady && !busy) Text(tr("Download MeanVC2 models"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { vm.mv2ModelDownload() }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                    if (!mdlReady && !busy && !live) Text(tr("手动导入"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { importPicker.launch(arrayOf("*/*")) }.padding(vertical = 4.dp),
+                    if (!mdlReady && !busy && !live) Text(tr("Manual import"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { importPicker.launch(arrayOf("*/*")) }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
-                    if (mdlReady && !busy && prevNow != 1) Text(tr("删除 MeanVC2 模型"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { mdlDelAsk = true }.padding(vertical = 4.dp),
+                    if (mdlReady && !busy && prevNow != 1) Text(tr("Delete MeanVC2 models"), Modifier.clip(RoundedCornerShape(6.dp)).clickable { mdlDelAsk = true }.padding(vertical = 4.dp),
                         fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
                 }
             }
@@ -188,21 +188,21 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     if (ask && !busy) Mv2EncoderDialog(vm, encReady, onDismiss = { ask = false })
     if (importAsk && !busy) Mv2EncoderDialog(vm, encReady, onDismiss = { importAsk = false }, onImport = { importPicker.launch(arrayOf("*/*")) })
     // P3：删除编码器二次确认（再提取要重新下载约 369 MB）
-    if (delAsk) WindowDialog(show = true, title = tr("删除说话人编码器？"),
-        summary = tr("删除后再提取音色需要重新下载约 {0} MB。已保存的音色不受影响。", vm.mvxEncoderMb().takeIf { it > 0 } ?: 369), onDismissRequest = { delAsk = false }) {
+    if (delAsk) WindowDialog(show = true, title = tr("Delete the speaker encoder?"),
+        summary = tr("Extracting a voice afterwards will need to download about {0} MB again. Saved voices are not affected.", vm.mvxEncoderMb().takeIf { it > 0 } ?: 369), onDismissRequest = { delAsk = false }) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(tr("取消"), onClick = { delAsk = false }, modifier = Modifier.weight(1f))
-            TextButton(tr("删除"), onClick = { delAsk = false; vm.mvxDeleteEncoder(); vm.mvxDiscard() }, modifier = Modifier.weight(1f),
+            TextButton(tr("Cancel"), onClick = { delAsk = false }, modifier = Modifier.weight(1f))
+            TextButton(tr("Delete"), onClick = { delAsk = false; vm.mvxDeleteEncoder(); vm.mvxDiscard() }, modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
     // MeanVC2 模型删除二次确认（删后 MeanVC2 音色实时变声 / 试听要重新下载）
-    if (mdlDelAsk) WindowDialog(show = true, title = tr("删除 MeanVC2 模型？"),
-        summary = tr("删除后，用 MeanVC2 音色实时变声或试听前需要在本页重新下载（约 {0}）。已保存的音色不受影响。", com.taocrypt.micmask.SizeFmt.of(vm.mv2ModelBytes())),
+    if (mdlDelAsk) WindowDialog(show = true, title = tr("Delete MeanVC2 models?"),
+        summary = tr("After deleting, you'll need to download them again on this page (about {0}) before live voice changing or previewing with MeanVC2 voices. Saved voices are not affected.", com.taocrypt.micmask.SizeFmt.of(vm.mv2ModelBytes())),
         onDismissRequest = { mdlDelAsk = false }) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(tr("取消"), onClick = { mdlDelAsk = false }, modifier = Modifier.weight(1f))
-            TextButton(tr("删除"), onClick = { mdlDelAsk = false; vm.mv2ModelDelete(); mdlTick++ }, modifier = Modifier.weight(1f),
+            TextButton(tr("Cancel"), onClick = { mdlDelAsk = false }, modifier = Modifier.weight(1f))
+            TextButton(tr("Delete"), onClick = { mdlDelAsk = false; vm.mv2ModelDelete(); mdlTick++ }, modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
@@ -215,31 +215,31 @@ internal fun Mv2EncoderDialog(vm: MainViewModel, have: Boolean, onDismiss: () ->
     var size by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(have) {
         // round5：手动导入不需要仓库，大小用内置的官方文件大小
-        if (onImport != null && !have) size = tr("{0} MB（{1} 字节）", "%.0f".format(com.taocrypt.micmask.Mv2Import.SPEAKER.size / 1048576.0), "%,d".format(java.util.Locale.ROOT, com.taocrypt.micmask.Mv2Import.SPEAKER.size))
-        else if (have) size = tr("{0} MB（已下载）", vm.mvxEncoderMb())
+        if (onImport != null && !have) size = tr("{0} MB ({1} bytes)", "%.0f".format(com.taocrypt.micmask.Mv2Import.SPEAKER.size / 1048576.0), "%,d".format(java.util.Locale.ROOT, com.taocrypt.micmask.Mv2Import.SPEAKER.size))
+        else if (have) size = tr("{0} MB (downloaded)", vm.mvxEncoderMb())
         else {
-            size = tr("正在获取大小…")
+            size = tr("Getting size…")
             vm.mvxSpeakerBytes { b, err ->
-                size = if (b != null) tr("{0} MB（{1} 字节）", "%.0f".format(b / 1048576.0), "%,d".format(java.util.Locale.ROOT, b))
-                    else tr("大小未知（{0}）", err ?: "?")
+                size = if (b != null) tr("{0} MB ({1} bytes)", "%.0f".format(b / 1048576.0), "%,d".format(java.util.Locale.ROOT, b))
+                    else tr("Size unknown ({0})", err ?: "?")
             }
         }
     }
-    WindowDialog(show = true, title = tr("提取音色需要说话人编码器"), onDismissRequest = onDismiss) {
+    WindowDialog(show = true, title = tr("Extracting a voice needs the speaker encoder"), onDismissRequest = onDismiss) {
         Column {
-            Text(if (onImport != null) tr("手动导入说话人编码器 speaker.int8.onnx：{0}。导入时按官方文件的大小和 sha256 校验，只存在本机，只在提取时加载、提取完立即释放，可随时在本页删除。", size ?: "")
-                else tr("需要从已添加的模型仓库下载说话人编码器：{0}。下载后校验完整性，只存在本机，只在提取时加载、提取完立即释放，可随时在本页删除。", size ?: ""), fontSize = 14.sp)
+            Text(if (onImport != null) tr("Manually import the speaker encoder speaker.int8.onnx: {0}. It is checked against the official file's size and sha256 on import, stays on this phone only, is loaded only while extracting and released right after, and can be deleted any time on this page.", size ?: "")
+                else tr("The speaker encoder will be downloaded from your added model repository: {0}. It is verified after download, stays on this phone only, is loaded only while extracting and released right after, and can be deleted any time on this page.", size ?: ""), fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
-            Text(tr("许可与署名：该编码器以 CC BY-SA 3.0（知识共享 署名—相同方式共享 3.0 未本地化版本）发布，与 MicMask 其余部分的许可不同。它是 Microsoft 在 microsoft/UniSpeech 发布的 WavLM-Large + ECAPA-TDNN 说话人验证模型（wavlm_large_finetune.pth；WavLM-Large © Microsoft Corporation，MIT；WavLM 模型代码来自 s3prl，Apache-2.0；ECAPA-TDNN 代码来自 ASLP-lab/MeanVC2），由 kiarina 在 MeanVC2-ONNX 中导出为 ONNX 并做 int8 量化（已修改），修改后的文件同样以 CC BY-SA 3.0 发布。原作者不为本应用背书。许可全文：https://creativecommons.org/licenses/by-sa/3.0/"),
+            Text(tr("License and attribution: this encoder is released under CC BY-SA 3.0 (Creative Commons Attribution-ShareAlike 3.0 Unported), unlike the rest of MicMask. It is the WavLM-Large + ECAPA-TDNN speaker verification model published by Microsoft in microsoft/UniSpeech (wavlm_large_finetune.pth; WavLM-Large © Microsoft Corporation, MIT; WavLM model code from s3prl, Apache-2.0; ECAPA-TDNN code from ASLP-lab/MeanVC2), exported to ONNX and int8-quantized by kiarina in MeanVC2-ONNX (modified); the modified files are also released under CC BY-SA 3.0. No endorsement by the original authors is implied. Full license: https://creativecommons.org/licenses/by-sa/3.0/"),
                 fontSize = 12.sp, color = Dim)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { agree = !agree }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(state = ToggleableState(agree), onClick = { agree = !agree })
-                Text(tr("我确认只提取我本人或已取得声音本人同意的声音"), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                Text(tr("I confirm I will only extract my own voice or voices whose owners have consented"), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
             }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(if (onImport != null) tr("同意并选择文件") else if (have) tr("同意") else tr("同意并下载"),
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(if (onImport != null) tr("Agree and choose file") else if (have) tr("Agree") else tr("Agree and download"),
                     onClick = { if (onImport != null) { vm.mvxConsent(); onDismiss(); onImport() } else { vm.mvxAcceptAndDownload(); onDismiss() } }, enabled = agree,
                     modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }

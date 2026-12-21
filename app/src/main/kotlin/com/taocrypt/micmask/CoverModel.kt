@@ -59,12 +59,12 @@ object CoverModel {
                 val code = conn!!.responseCode
                 if (code in 300..399) {
                     val loc = conn!!.getHeaderField("Location")
-                        ?: throw IllegalStateException(tr("HTTP {0} 无重定向地址", code))
+                        ?: throw IllegalStateException(tr("HTTP {0}: no redirect location", code))
                     conn!!.disconnect()
                     u = URL(u, loc)
                     return@repeat
                 }
-                if (code != 200) throw IllegalStateException(tr("HTTP {0}：{1}", code, u.toString()))
+                if (code != 200) throw IllegalStateException(tr("HTTP {0}: {1}", code, u.toString()))
                 conn!!.inputStream.use { ins ->
                     part.outputStream().use { out ->
                         val buf = ByteArray(1 shl 16)
@@ -78,14 +78,14 @@ object CoverModel {
                         }
                     }
                 }
-                if (part.length() != SIZE) throw IllegalStateException(tr("下载大小不符：{0} != {1}", part.length(), SIZE))
+                if (part.length() != SIZE) throw IllegalStateException(tr("Download size mismatch: {0} != {1}", part.length(), SIZE))
                 val sha = sha256(part)
-                if (sha != SHA256) throw IllegalStateException(tr("sha256 不符：{0}", sha))
+                if (sha != SHA256) throw IllegalStateException(tr("SHA-256 mismatch: {0}", sha))
                 if (dst.exists()) dst.delete()
-                check(part.renameTo(dst)) { tr("改名失败") }
+                check(part.renameTo(dst)) { tr("Rename failed") }
                 return dst
             }
-            throw IllegalStateException(tr("重定向次数过多"))
+            throw IllegalStateException(tr("Too many redirects"))
         } finally {
             conn?.disconnect()
             val ok = dst.isFile && dst.length() == SIZE

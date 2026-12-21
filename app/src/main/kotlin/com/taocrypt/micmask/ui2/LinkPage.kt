@@ -106,9 +106,9 @@ private val Amber = Color(0xFFF29A0C)
 
 internal fun LazyListScope.linkPage(vm: MainViewModel, st: UiState) {
     // alpha.25：回到 alpha.17 的布局——「发送」「接收」两张卡，可以同时开（去掉 alpha.19 的四选一模式）；「为对方变声」移到高级区
-    item(key = "link_send_t") { SmallTitle(tr("发送")) }
+    item(key = "link_send_t") { SmallTitle(tr("Send")) }
     item(key = "link_send") { LinkSendCard(st) }
-    item(key = "link_recv_t") { SmallTitle(tr("接收")) }
+    item(key = "link_recv_t") { SmallTitle(tr("Receive")) }
     item(key = "link_recv") { LinkRecvCard(st) }
     item(key = "link_adv") { LinkAdvanced(st) }
     // 远程连接（Tailscale，实验）只在传音页（2.1.1-alpha.17 从设置挪来；第 6 轮删掉设置里的跳转）
@@ -138,7 +138,7 @@ private data class Chip(val text: String, val icon: ImageVector? = null)
 
 /** 加密状态标签：「已加密」配锁图标，其他（如「未加密（… 隧道内）」）配警告图标；不用表情符号 */
 private fun cryptoChip(crypto: String): Chip =
-    if (crypto == tr("已加密")) Chip(tr("已加密"), Icons.Outlined.Lock) else Chip(crypto, Icons.Outlined.WarningAmber)
+    if (crypto == tr("Encrypted")) Chip(tr("Encrypted"), Icons.Outlined.Lock) else Chip(crypto, Icons.Outlined.WarningAmber)
 
 /** 状态：0 空闲 / 1 进行中（闪烁）/ 2 正常 / 3 出错 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -190,7 +190,7 @@ private fun DeviceRow(phone: Boolean, title: String, sub: String, tag: String?, 
         }
         if (tag != null) Text(tag, fontSize = 12.sp, color = Green, maxLines = 1,
             modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(8.dp)).background(Green.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 2.dp))
-        if (onEdit != null) IconButton(onClick = onEdit) { Icon(MiuixIcons.Edit, tr("编辑"), Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
+        if (onEdit != null) IconButton(onClick = onEdit) { Icon(MiuixIcons.Edit, tr("Edit"), Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
     }
 }
 
@@ -200,8 +200,8 @@ private fun latencyChips(ls: LinkState): List<Chip> = buildList {
     if (ls.txCrypto.isNotEmpty()) add(cryptoChip(ls.txCrypto))
     // 第 6 轮：有端到端实测（代为变声打点 / 监听流往返）时优先显示它
     val lat = if (ls.e2eMs >= 0) ls.e2eMs else if (ls.txPeerLatency >= 0) ls.txPeerLatency else if (ls.txRtt >= 0) ls.txRtt / 2 + 10 else -1
-    add(Chip(if (lat >= 0) tr("端到端 {0} ms", lat) else tr("延迟 —")))
-    if (ls.txPeerLoss >= 0f) add(Chip(tr("丢包 {0}%", "%.1f".format(ls.txPeerLoss * 100))))
+    add(Chip(if (lat >= 0) tr("End-to-end {0} ms", lat) else tr("Latency —")))
+    if (ls.txPeerLoss >= 0f) add(Chip(tr("Loss {0}%", "%.1f".format(ls.txPeerLoss * 100))))
     if (ls.txKbps > 0) add(Chip("${ls.txKbps} kbps"))
 }
 
@@ -224,7 +224,7 @@ private fun LinkSendCard(st: UiState) {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val primary = MiuixTheme.colorScheme.primary
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) pendingGo?.invoke() else toast(ctx, tr("需要录音权限才能发送原始麦克风"))
+        if (ok) pendingGo?.invoke() else toast(ctx, tr("Microphone permission is required to send the raw microphone"))
         pendingGo = null
     }
     LaunchedEffect(Unit) { LinkHub.onForeground() }
@@ -232,9 +232,9 @@ private fun LinkSendCard(st: UiState) {
         if (!com.taocrypt.micmask.inject.MicInjector.liveOn && !LinkHub.hasMic()) { pendingGo = go; perm.launch(android.Manifest.permission.RECORD_AUDIO) } else go()
     }
     val scanner = rememberQrScanner(onText = { t ->
-        if (com.taocrypt.micmask.link.MmPairUri.parse(t) == null) toast(ctx, tr("不是 MicMask 配对二维码"))
+        if (com.taocrypt.micmask.link.MmPairUri.parse(t) == null) toast(ctx, tr("Not a MicMask pairing QR code"))
         else withMic { LinkHub.connectScanned(t) }
-    }, onDenied = { toast(ctx, tr("没有相机权限：请在下面手填对方地址和配对码")) })
+    }, onDenied = { toast(ctx, tr("No camera permission: enter the address and pairing code below")) })
     fun connectTo(h: String, p: Int, label: String, id: String, known: String) {
         if (mm && known.length != 6) ask = PendingConn(h, p, label, id)
         else withMic { LinkHub.startSend(h, p, label, known, id) }
@@ -245,32 +245,32 @@ private fun LinkSendCard(st: UiState) {
         // alpha.25：代为变声改为自动（本机「接收」开着、对方开着「为对方变声」时才请求），这里只显示状态
         val vcReq = mm && ls.vcRemote
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (vcReq) Text(tr("对方正在为本机变声（发原声，回传的变声声音注入本机目标应用）") + if (ls.vcPeer.isNotEmpty()) "\n" + ls.vcPeer else "", fontSize = 14.sp, color = primary)
+            if (vcReq) Text(tr("The other device is changing your voice (your raw voice goes out; the changed voice coming back is injected into the target app here)") + if (ls.vcPeer.isNotEmpty()) "\n" + ls.vcPeer else "", fontSize = 14.sp, color = primary)
             if (ls.modeNote.isNotEmpty()) Text(ls.modeNote, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
             // 状态
             when {
-                ls.txPhase == 2 -> StatusLine(if (ls.vcRemote && ls.vcPeerMissing) 3 else 2, tr("已连接 {0}", ls.txTarget), latencyChips(ls),
-                    listOfNotNull(if (ls.txSource.isNotEmpty()) tr("音源：{0}", ls.txSource) else null, ls.vcSegLine.ifEmpty { null },
-                        if (ls.monSrc.isNotEmpty()) tr("耳返：{0}{1}", ls.monSrc, if (ls.monMs >= 0) tr(" · {0} ms", ls.monMs) else "") else null,
+                ls.txPhase == 2 -> StatusLine(if (ls.vcRemote && ls.vcPeerMissing) 3 else 2, tr("Connected to {0}", ls.txTarget), latencyChips(ls),
+                    listOfNotNull(if (ls.txSource.isNotEmpty()) tr("Source: {0}", ls.txSource) else null, ls.vcSegLine.ifEmpty { null },
+                        if (ls.monSrc.isNotEmpty()) tr("Monitor: {0}{1}", ls.monSrc, if (ls.monMs >= 0) tr(" · {0} ms", ls.monMs) else "") else null,
                         ls.tunnelHint.ifEmpty { null }).joinToString("\n"))
-                ls.txPhase == 1 || ls.txPhase == 3 -> StatusLine(1, ls.txStatus.ifEmpty { tr("正在连接…") })
+                ls.txPhase == 1 || ls.txPhase == 3 -> StatusLine(1, ls.txStatus.ifEmpty { tr("Connecting…") })
                 ls.txError && ls.txStatus.isNotEmpty() -> StatusLine(3, ls.txStatus)
-                else -> StatusLine(0, if (ls.txStatus.isNotEmpty() && ls.txStatus != tr("已停止")) ls.txStatus else tr("未连接"),
-                    detail = if (mm) tr("把对方实际听到的声音发到电脑或另一台手机") else tr("发到 MicYou 电脑端或另一台手机（明文）"))
+                else -> StatusLine(0, if (ls.txStatus.isNotEmpty() && ls.txStatus != tr("Stopped")) ls.txStatus else tr("Not connected"),
+                    detail = if (mm) tr("Send what the other party hears to a PC or another phone") else tr("Send to MicYou desktop or another phone (unencrypted)"))
             }
 
             // 已保存设备
             val saved = ls.saved.filter { it.proto == ls.proto }
             if (saved.isNotEmpty()) {
-                SectionLabel(tr("已保存设备"))
+                SectionLabel(tr("Saved devices"))
                 saved.forEach { d ->
                     val online = ls.devices.any { x -> LinkHub.savedFor(x)?.key == d.key && LinkHub.deviceFits(x) }
                     val sub = buildList {
-                        add(if (d.host.isNotEmpty()) "${d.host}${if (d.port != defPort) ":${d.port}" else ""}" else tr("地址未知"))
-                        if (!d.isTarget) add(tr("曾连到本机"))
-                        if (mm && d.isTarget && d.code.length != 6) add(tr("需要配对码"))
+                        add(if (d.host.isNotEmpty()) "${d.host}${if (d.port != defPort) ":${d.port}" else ""}" else tr("Address unknown"))
+                        if (!d.isTarget) add(tr("Connected to this phone"))
+                        if (mm && d.isTarget && d.code.length != 6) add(tr("Code needed"))
                     }.joinToString(" · ")
-                    DeviceRow(d.phone, d.label, sub, if (online) tr("在线") else null, enabled = !ls.txOn,
+                    DeviceRow(d.phone, d.label, sub, if (online) tr("Online") else null, enabled = !ls.txOn,
                         active = ls.txOn && ls.txTarget == d.label,
                         onClick = { connectTo(d.host, d.port, d.label, d.id, if (d.isTarget) d.code else "") }, onEdit = { edit = d })
                 }
@@ -278,63 +278,63 @@ private fun LinkSendCard(st: UiState) {
 
             // 附近设备
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(tr("附近设备"), Modifier.weight(1f))
-                Text(if (ls.discovering) tr("搜索中…") else tr("搜索"), fontSize = 15.sp, color = if (ls.discovering || ls.txOn) summary else primary,
+                SectionLabel(tr("Nearby devices"), Modifier.weight(1f))
+                Text(if (ls.discovering) tr("Searching…") else tr("Search"), fontSize = 15.sp, color = if (ls.discovering || ls.txOn) summary else primary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ls.discovering && !ls.txOn) { LinkHub.discoverFor(20_000) }.padding(horizontal = 8.dp, vertical = 4.dp))
             }
             // 按 mDNS 能力位过滤：列出能接收或能「为对方变声」的设备
             val nearby = ls.devices.filter { LinkHub.savedFor(it) == null && LinkHub.deviceFits(it) }
             if (nearby.isEmpty()) Text(when {
-                ls.discovering -> if (mm) tr("正在查找开着「接收」的 MicMask 电脑版或手机…") else tr("正在查找 MicYou 电脑端或开着「接收」的手机…")
-                ls.searchEmpty -> tr("没有找到。两台设备要在同一个 Wi-Fi / 热点里；跨网段或用 EasyTier、Tailscale 组网时搜不到，请在下面手填对方 IP")
-                ls.txOn -> tr("发送中，停止后可搜索其他设备")
-                else -> tr("点「搜索」查找同一 Wi-Fi 里的设备")
+                ls.discovering -> if (mm) tr("Looking for MicMask PCs or phones with Receive on…") else tr("Looking for MicYou desktop or phones with Receive on…")
+                ls.searchEmpty -> tr("Nothing found. Both devices must be on the same Wi-Fi or hotspot; across subnets or over EasyTier/Tailscale, enter the IP below")
+                ls.txOn -> tr("Sending; stop to search for other devices")
+                else -> tr("Tap Search to find devices on the same Wi-Fi")
             }, fontSize = 14.sp, color = summary)
             nearby.forEach { d ->
                 val node = d.caps >= 0 && d.caps and MmLink.CAP_VC_NODE != 0
-                DeviceRow(d.phone, d.name, "${d.host}:${d.port}" + (if (node) " · " + tr("可为对方变声") else ""), null, enabled = !ls.txOn, active = false,
+                DeviceRow(d.phone, d.name, "${d.host}:${d.port}" + (if (node) " · " + tr("can change voice for others") else ""), null, enabled = !ls.txOn, active = false,
                     onClick = { connectTo(d.host, d.port, d.name, "", LinkHub.codeFor(d)) })
             }
 
             // 远程连接（Tailscale，实验）：tailnet 里没有组播，搜不到 mDNS，改从节点的 peers 列表选
             if (mm && tsu.phase == LinkTailscale.RUNNING) {
-                SectionLabel(tr("Tailscale 里的设备"))
+                SectionLabel(tr("Devices in Tailscale"))
                 val peers = tsu.peers.filter { it.ips.isNotEmpty() }
-                if (peers.isEmpty()) Text(tr("tailnet 里还没有别的设备：在另一台设备的 MicMask 里也打开「远程连接」并登录同一个账号"), fontSize = 14.sp, color = summary)
+                if (peers.isEmpty()) Text(tr("No other devices in the tailnet yet: turn on \"Remote connection\" in MicMask on the other device and sign in to the same account"), fontSize = 14.sp, color = summary)
                 peers.forEach { pe ->
                     val ip = pe.ips.firstOrNull { !it.contains(':') } ?: pe.ips.first()
                     val sv = ls.saved.firstOrNull { it.isTarget && it.host == ip && it.proto == LinkHub.PROTO_MM }
                     DeviceRow(!pe.os.contains("windows", true), sv?.label ?: pe.name, "$ip · ${pe.os.ifEmpty { "?" }}" + (if (pe.name.startsWith("micmask", true)) " · MicMask" else ""),
-                        if (pe.online) tr("在线") else null, enabled = !ls.txOn && pe.online, active = ls.txOn && ls.txTarget == (sv?.label ?: pe.name),
+                        if (pe.online) tr("Online") else null, enabled = !ls.txOn && pe.online, active = ls.txOn && ls.txTarget == (sv?.label ?: pe.name),
                         onClick = { connectTo(ip, MmLink.DEFAULT_PORT, sv?.label ?: pe.name, sv?.id ?: "", sv?.code ?: "") })
                 }
             }
 
             // 手动连接（自有协议可扫码）
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(tr("手动连接"), Modifier.weight(1f))
-                if (mm) Text(tr("扫码"), fontSize = 15.sp, color = if (ls.txOn) summary else primary,
+                SectionLabel(tr("Manual connection"), Modifier.weight(1f))
+                if (mm) Text(tr("Scan"), fontSize = 15.sp, color = if (ls.txOn) summary else primary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ls.txOn) { scanner() }.padding(horizontal = 8.dp, vertical = 4.dp))
             }
-            if (mm && !ls.txOn) Text(tr("点「扫码」扫接收端页面上的二维码，自动填好地址和配对码并记住设备"), fontSize = 13.sp, color = summary)
-            TextField(value = host, onValueChange = { host = it.trim().take(64) }, label = tr("对方 IP（USB 填 127.0.0.1）"), singleLine = true,
+            if (mm && !ls.txOn) Text(tr("Tap \"Scan\" and scan the QR code on the receiver's page to fill in the address and pairing code and remember the device"), fontSize = 13.sp, color = summary)
+            TextField(value = host, onValueChange = { host = it.trim().take(64) }, label = tr("Other side's IP (USB: 127.0.0.1)"), singleLine = true,
                 modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             if (mm) Row(verticalAlignment = Alignment.CenterVertically) {
-                TextField(value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6) }, label = tr("配对码（6 位数字）"), singleLine = true,
+                TextField(value = code, onValueChange = { v -> code = v.filter(Char::isDigit).take(6) }, label = tr("Pairing code (6 digits)"), singleLine = true,
                     modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                IconButton(onClick = { val c = clipCode(ctx); if (c.isNotEmpty()) { code = c; toast(ctx, tr("已粘贴配对码")) } else toast(ctx, tr("剪贴板里没有 6 位数字")) }) {
-                    Icon(MiuixIcons.Paste, tr("粘贴"), Modifier.size(22.dp), tint = primary)
+                IconButton(onClick = { val c = clipCode(ctx); if (c.isNotEmpty()) { code = c; toast(ctx, tr("Pairing code pasted")) } else toast(ctx, tr("No 6-digit code on the clipboard")) }) {
+                    Icon(MiuixIcons.Paste, tr("Paste"), Modifier.size(22.dp), tint = primary)
                 }
             }
             val parsed = MmNet.parseHostPort(host, defPort)
             val reason = when {
                 ls.txOn -> null
-                host.isBlank() -> tr("点上方设备直接连接，或填写对方 IP")
-                parsed == null -> tr("地址格式不对，例如 192.168.1.8 或 10.144.144.2:47310")
-                mm && code.length != 6 -> tr("还需要接收端显示的 6 位配对码")
+                host.isBlank() -> tr("Tap a device above, or enter the other side's IP")
+                parsed == null -> tr("Invalid address, e.g. 192.168.1.8 or 10.144.144.2:47310")
+                mm && code.length != 6 -> tr("Enter the 6-digit code shown on the receiver")
                 else -> null
             }
-            TextButton(when (ls.txPhase) { 1 -> tr("取消连接"); 3 -> tr("停止重连"); 2 -> tr("停止发送"); else -> tr("连接并发送") },
+            TextButton(when (ls.txPhase) { 1 -> tr("Cancel"); 3 -> tr("Stop reconnecting"); 2 -> tr("Stop sending"); else -> tr("Connect and send") },
                 modifier = Modifier.fillMaxWidth(), enabled = ls.txOn || reason == null,
                 colors = if (ls.txOn) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
                 onClick = {
@@ -358,19 +358,19 @@ private fun CodeDialog(pc: PendingConn, onDismiss: () -> Unit, onOk: (String) ->
     var v by remember(pc) { mutableStateOf("") }
     var fromClip by remember(pc) { mutableStateOf(false) }
     LaunchedEffect(pc) { clipCode(ctx).takeIf { it.isNotEmpty() }?.let { v = it; fromClip = true } }
-    WindowDialog(show = true, title = tr("输入配对码"), summary = tr("「{0}」的接收页上显示的 6 位数字，连上后会记住", pc.label.ifEmpty { pc.host }), onDismissRequest = onDismiss) {
+    WindowDialog(show = true, title = tr("Enter pairing code"), summary = tr("The 6 digits on {0}'s Receive screen; remembered after connecting", pc.label.ifEmpty { pc.host }), onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextField(value = v, onValueChange = { x -> v = x.filter(Char::isDigit).take(6); fromClip = false }, label = tr("配对码"), singleLine = true,
+                TextField(value = v, onValueChange = { x -> v = x.filter(Char::isDigit).take(6); fromClip = false }, label = tr("Pairing code"), singleLine = true,
                     modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                IconButton(onClick = { val c = clipCode(ctx); if (c.isNotEmpty()) { v = c; fromClip = true } else toast(ctx, tr("剪贴板里没有 6 位数字")) }) {
-                    Icon(MiuixIcons.Paste, tr("粘贴"), Modifier.size(22.dp), tint = MiuixTheme.colorScheme.primary)
+                IconButton(onClick = { val c = clipCode(ctx); if (c.isNotEmpty()) { v = c; fromClip = true } else toast(ctx, tr("No 6-digit code on the clipboard")) }) {
+                    Icon(MiuixIcons.Paste, tr("Paste"), Modifier.size(22.dp), tint = MiuixTheme.colorScheme.primary)
                 }
             }
-            if (fromClip) Text(tr("已从剪贴板填入"), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            if (fromClip) Text(tr("Filled in from clipboard"), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("连接"), onClick = { onOk(v) }, enabled = v.length == 6, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("Connect"), onClick = { onOk(v) }, enabled = v.length == 6, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
     }
@@ -382,11 +382,11 @@ private fun SavedEditDialog(d: SavedDevice, onDismiss: () -> Unit) {
     WindowDialog(show = true, title = d.label, summary = listOfNotNull(d.host.takeIf { it.isNotEmpty() }?.let { "$it:${d.port}" }, d.name.takeIf { it.isNotEmpty() && it != d.label },
         d.id.takeIf { it.isNotEmpty() }?.let { "ID ${it.take(8)}" }).joinToString(" · "), onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextField(value = name, onValueChange = { name = it.take(24) }, label = tr("显示名称"), singleLine = true, modifier = Modifier.fillMaxWidth())
+            TextField(value = name, onValueChange = { name = it.take(24) }, label = tr("Display name"), singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("删除"), onClick = { LinkHub.deleteSaved(d.key); onDismiss() }, modifier = Modifier.weight(1f))
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("保存"), onClick = { LinkHub.renameSaved(d.key, name); onDismiss() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                TextButton(tr("Delete"), onClick = { LinkHub.deleteSaved(d.key); onDismiss() }, modifier = Modifier.weight(1f))
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("Save"), onClick = { LinkHub.renameSaved(d.key, name); onDismiss() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
     }
@@ -397,9 +397,9 @@ private fun SavedEditDialog(d: SavedDevice, onDismiss: () -> Unit) {
 
 /** 网卡类型（不含接口名），给地址分块的标题用 */
 private fun addrKind(a: MmNet.LocalAddr): String = when (a.kind) {
-    "wifi" -> "Wi-Fi"; "hotspot" -> tr("热点"); "usb" -> "USB"; "ethernet" -> tr("有线"); "cellular" -> tr("移动数据")
+    "wifi" -> "Wi-Fi"; "hotspot" -> tr("Hotspot"); "usb" -> "USB"; "ethernet" -> tr("Ethernet"); "cellular" -> tr("Mobile data")
     "vpn" -> if (a.vpn.isNotEmpty()) "VPN · ${a.vpn}" else "VPN"
-    else -> tr("其他")
+    else -> tr("Other")
 } + if (a.v6) " · IPv6" else ""
 
 /** 本机地址的一个分块：圆角浅底，标题行（类型 · 接口名），地址行（IP:端口，等宽），右侧复制按钮；点整块也复制 */
@@ -410,7 +410,7 @@ private fun AddrBlock(a: MmNet.LocalAddr, port: Int) {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val hostPort = if (a.v6) "[${a.ip}]:$port" else "${a.ip}:$port"
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MiuixTheme.colorScheme.secondaryContainer)
-        .clickable { copyText(ctx, a.ip, tr("已复制 {0}", a.ip)) }
+        .clickable { copyText(ctx, a.ip, tr("Copied {0}", a.ip)) }
         .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -420,7 +420,7 @@ private fun AddrBlock(a: MmNet.LocalAddr, port: Int) {
             }
             Text(hostPort, fontSize = 15.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = { copyText(ctx, a.ip, tr("已复制 {0}", a.ip)) }) { Icon(MiuixIcons.Copy, tr("复制"), Modifier.size(20.dp), tint = primary) }
+        IconButton(onClick = { copyText(ctx, a.ip, tr("Copied {0}", a.ip)) }) { Icon(MiuixIcons.Copy, tr("Copy"), Modifier.size(20.dp), tint = primary) }
     }
 }
 
@@ -434,68 +434,68 @@ private fun LinkRecvCard(st: UiState) {
     val mm = ls.proto == LinkHub.PROTO_MM
     LaunchedEffect(Unit) { LinkHub.refreshIps() }
     Card(Modifier.fillMaxWidth().padding(LinkPad)) {
-        SwitchPreference(checked = ls.rxWant, onCheckedChange = { LinkHub.setReceive(it) }, title = tr("接收"),
-            summary = if (st.speakerMode) tr("普通模式只能外放播放，不能注入其他应用") else tr("收到的声音替代麦克风送进目标应用"))
+        SwitchPreference(checked = ls.rxWant, onCheckedChange = { LinkHub.setReceive(it) }, title = tr("Receive"),
+            summary = if (st.speakerMode) tr("Normal mode can only play on the speaker, not inject into apps") else tr("Received audio replaces your mic in the target app"))
         // alpha.25：「为对方变声」开关在高级区；开着时监听端也在运行，这里只显示一行状态
         if (mm && ls.vcNode) Text(when {
-                ls.vcServing.isNotEmpty() -> tr("正在为「{0}」变声 · {1}", ls.vcServing, ls.vcNodeLine.ifEmpty { tr("运行中") })
-                ls.rxWant -> tr("「为对方变声」已开（高级）：等待对方请求")
-                else -> tr("「为对方变声」已开（高级）：本机在监听但不注入收到的声音，配对码和地址见下")
+                ls.vcServing.isNotEmpty() -> tr("Changing voice for \"{0}\" · {1}", ls.vcServing, ls.vcNodeLine.ifEmpty { tr("Running") })
+                ls.rxWant -> tr("\"Change voice for others\" is on (Advanced): waiting for a request")
+                else -> tr("\"Change voice for others\" is on (Advanced): this phone is listening but won't inject what it receives; pairing code and addresses below")
             }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 14.sp, color = primary)
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // rxUsb = USB 接收（端口被电脑版 USB 映射占着，经本机连 127.0.0.1 的发送连接接收），按「接收开着」显示
             val rxLive = ls.rxOn || ls.rxUsb
             if (rxLive && ls.rxWant) {
-                if (ls.rxPeer != null) StatusLine(2, tr("已连接 {0}", ls.rxPeer!!), buildList {
+                if (ls.rxPeer != null) StatusLine(2, tr("Connected to {0}", ls.rxPeer!!), buildList {
                     if (ls.rxCrypto.isNotEmpty()) add(cryptoChip(ls.rxCrypto))
-                    add(Chip(if (ls.rxLatency >= 0) tr("延迟 {0} ms", ls.rxLatency) else tr("延迟 —")))
-                    add(Chip(tr("丢包 {0}", ls.rxLost)))
-                    add(Chip(tr("缓冲 {0} ms", ls.rxBufMs)))
-                    add(Chip(if (ls.rxInjecting) tr("注入中") else if (ls.rxPlayback) tr("外放中") else tr("未出声")))
+                    add(Chip(if (ls.rxLatency >= 0) tr("Latency {0} ms", ls.rxLatency) else tr("Latency —")))
+                    add(Chip(tr("Lost {0}", ls.rxLost)))
+                    add(Chip(tr("Buffer {0} ms", ls.rxBufMs)))
+                    add(Chip(if (ls.rxInjecting) tr("injecting") else if (ls.rxPlayback) tr("on speaker") else tr("silent")))
                 }, if (!ls.rxInjecting && !ls.rxPlayback) ls.rxStatus else "")
-                else if (ls.rxUsb) StatusLine(1, tr("USB 接收：等待电脑回传声音…"), detail = ls.rxStatus)
-                else StatusLine(1, tr("等待发送端连接…"), detail = ls.rxStatus.takeIf { it.isNotEmpty() && !it.startsWith(tr("等待发送端连接…")) } ?: "")
-            } else if (!rxLive && ls.rxStatus.isNotEmpty() && ls.rxStatus != tr("已关闭")) StatusLine(3, ls.rxStatus)
+                else if (ls.rxUsb) StatusLine(1, tr("USB receive: waiting for audio from the PC…"), detail = ls.rxStatus)
+                else StatusLine(1, tr("Waiting for a sender…"), detail = ls.rxStatus.takeIf { it.isNotEmpty() && !it.startsWith(tr("Waiting for a sender…")) } ?: "")
+            } else if (!rxLive && ls.rxStatus.isNotEmpty() && ls.rxStatus != tr("Off")) StatusLine(3, ls.rxStatus)
             // 12-09：mDNS 广播没生效 / 本机开着热点 → 提示电脑扫码或手填本机 IP（已连上时不显示）
             if (rxLive && ls.rxPeer == null && ls.rxNetHint.isNotEmpty()) Text(ls.rxNetHint, fontSize = 14.sp, color = primary)
-            if (rxLive && ls.rxWant && st.liveOn && !ls.rxInjecting) Text(tr("变声正在运行：接收的声音改为外放（停止变声后自动改回注入）"), fontSize = 14.sp, color = primary)
-            if (rxLive && ls.rxWant && ls.txOn && ls.biDir) Text(tr("双向会开本机麦，部分 App 可能被系统静音"), fontSize = 14.sp, color = primary)
-            if (rxLive && ls.rxWant && ls.txOn) Text(tr("同时在发送：接收注入时发送取的是真麦，不会把收到的声音发回去；外放播放时请戴耳机，否则对方会听到回声"), fontSize = 13.sp, color = summary)
+            if (rxLive && ls.rxWant && st.liveOn && !ls.rxInjecting) Text(tr("Voice changer is running: received audio plays on the speaker instead (switches back to injection after you stop the voice changer)"), fontSize = 14.sp, color = primary)
+            if (rxLive && ls.rxWant && ls.txOn && ls.biDir) Text(tr("Two-way turns on this phone's mic; some apps may be muted by the system"), fontSize = 14.sp, color = primary)
+            if (rxLive && ls.rxWant && ls.txOn) Text(tr("Also sending: while injecting received audio, sending uses the real microphone, so received audio is not sent back. When playing on the speaker, use headphones or the other side will hear an echo"), fontSize = 13.sp, color = summary)
 
             if (mm) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionLabel(tr("配对码"))
+                SectionLabel(tr("Pairing code"))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(ls.code.chunked(3).joinToString(" "), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = primary, fontFamily = FontFamily.Monospace,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp))
-                            .combinedClickable(onClick = { copyText(ctx, ls.code, tr("配对码已复制")) }, onLongClick = { copyText(ctx, ls.code, tr("配对码已复制")) })
+                            .combinedClickable(onClick = { copyText(ctx, ls.code, tr("Pairing code copied")) }, onLongClick = { copyText(ctx, ls.code, tr("Pairing code copied")) })
                             .padding(horizontal = 4.dp, vertical = 2.dp))
-                    IconButton(onClick = { copyText(ctx, ls.code, tr("配对码已复制")) }) { Icon(MiuixIcons.Copy, tr("复制"), Modifier.size(22.dp), tint = primary) }
+                    IconButton(onClick = { copyText(ctx, ls.code, tr("Pairing code copied")) }) { Icon(MiuixIcons.Copy, tr("Copy"), Modifier.size(22.dp), tint = primary) }
                     Spacer(Modifier.weight(1f))
-                    Text(tr("换一个"), fontSize = 15.sp, color = if (ls.rxPeer == null) primary else summary,
+                    Text(tr("Change"), fontSize = 15.sp, color = if (ls.rxPeer == null) primary else summary,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                            if (ls.rxPeer == null) LinkHub.regenCode() else toast(ctx, tr("有设备连着时不能换配对码，先让对方断开"))
+                            if (ls.rxPeer == null) LinkHub.regenCode() else toast(ctx, tr("Can't change the code while a device is connected; disconnect it first"))
                         }.padding(horizontal = 8.dp, vertical = 6.dp))
                 }
-                Text(tr("在发送端输入这 6 位数字，点数字可复制"), fontSize = 13.sp, color = summary)
+                Text(tr("Enter these 6 digits on the sender; tap to copy"), fontSize = 13.sp, color = summary)
                 if (ls.rxOn) {
                     val qr = remember(ls.addrs, ls.code, ls.name) { LinkHub.pairUri() }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         QrImage(qr, Modifier.size(176.dp))
                         Spacer(Modifier.width(12.dp))
-                        Text(tr("或在发送端点「扫码」扫这个二维码：自动填好本机地址和配对码，连上后记住本机"), Modifier.weight(1f), fontSize = 13.sp, color = summary)
+                        Text(tr("Or tap \"Scan\" on the sender and scan this QR code: it fills in this device's address and the pairing code, and remembers this device once connected"), Modifier.weight(1f), fontSize = 13.sp, color = summary)
                     }
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(tr("本机地址"))
-                if (ls.addrs.isEmpty()) Text(tr("没有可用网络：请连接 Wi-Fi、热点或 VPN"), fontSize = 14.sp, color = summary)
+                SectionLabel(tr("This device's addresses"))
+                if (ls.addrs.isEmpty()) Text(tr("No network: connect to Wi-Fi, a hotspot or a VPN"), fontSize = 14.sp, color = summary)
                 val port = if (mm) MmLink.DEFAULT_PORT else MicYou.DEFAULT_PORT
                 // 每个地址一个圆角分块：上行网卡类型 + 名称，下行 IP:端口（等宽），右侧复制
                 ls.addrs.forEach { a -> AddrBlock(a, port) }
-                Text(if (mm) tr("端口 {0}（TCP/UDP）· 本机名称「{1}」· 点地址可复制", MmLink.DEFAULT_PORT, ls.name)
-                     else tr("端口 {0}（TCP）/ {1}（UDP）· 本机名称「{2}」", MicYou.DEFAULT_PORT, MicYou.DEFAULT_PORT + 1, ls.name), fontSize = 13.sp, color = summary)
+                Text(if (mm) tr("Port {0} (TCP/UDP) · Name \"{1}\" · Tap an address to copy", MmLink.DEFAULT_PORT, ls.name)
+                     else tr("Port {0} (TCP) / {1} (UDP) · Name \"{2}\"", MicYou.DEFAULT_PORT, MicYou.DEFAULT_PORT + 1, ls.name), fontSize = 13.sp, color = summary)
             }
         }
     }
@@ -511,9 +511,9 @@ private fun LinkTailscaleSection() {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            SmallTitle(tr("远程连接"), Modifier.weight(1f))
-            if (!open) Text((if (!ts.enabled) tr("已关") else if (ts.phase == LinkTailscale.RUNNING) tr("在线") else tr("已开")) + "  ", fontSize = 13.sp, color = summary, maxLines = 1)
-            Text(if (open) tr("收起") else tr("展开"), fontSize = 13.sp, color = summary)
+            SmallTitle(tr("Remote connection"), Modifier.weight(1f))
+            if (!open) Text((if (!ts.enabled) tr("Off") else if (ts.phase == LinkTailscale.RUNNING) tr("Online") else tr("On")) + "  ", fontSize = 13.sp, color = summary, maxLines = 1)
+            Text(if (open) tr("Collapse") else tr("Expand"), fontSize = 13.sp, color = summary)
             FoldArrow(open, summary, Modifier.padding(start = 2.dp, end = 24.dp), size = 18.dp)
         }
         FoldContent(open) { TailscaleSetting() }
@@ -535,36 +535,36 @@ private fun LinkAdvanced(st: UiState) {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            SmallTitle(tr("高级"), Modifier.weight(1f))
-            if (!open) Text(listOfNotNull(if (ls.auto) tr("自动连接开") else tr("自动连接关"), if (ls.proto == LinkHub.PROTO_MM) "MicMask" else "MicYou",
-                if (ls.vcNode && ls.proto == LinkHub.PROTO_MM) tr("为对方变声开") else null).joinToString(" · ") + "  ",
+            SmallTitle(tr("Advanced"), Modifier.weight(1f))
+            if (!open) Text(listOfNotNull(if (ls.auto) tr("Auto-connect on") else tr("Auto-connect off"), if (ls.proto == LinkHub.PROTO_MM) "MicMask" else "MicYou",
+                if (ls.vcNode && ls.proto == LinkHub.PROTO_MM) tr("Voice for others on") else null).joinToString(" · ") + "  ",
                 fontSize = 13.sp, color = summary, maxLines = 1)
-            Text(if (open) tr("收起") else tr("展开"), fontSize = 13.sp, color = summary)
+            Text(if (open) tr("Collapse") else tr("Expand"), fontSize = 13.sp, color = summary)
             FoldArrow(open, summary, Modifier.padding(start = 2.dp, end = 24.dp), size = 18.dp)
         }
         FoldContent(open) { Card(Modifier.fillMaxWidth().padding(LinkPad)) {
-            SwitchPreference(checked = ls.auto, onCheckedChange = { LinkHub.setAuto(it) }, title = tr("自动连接"),
-                summary = tr("打开 App 时恢复接收、连上配对过的设备；断线后自动重连"))
-            ArrowPreference(title = tr("本机名称"), summary = ls.name, onClick = { rename = true })
-            GlassDropdownPreference(items = listOf(tr("MicMask 自有（加密，推荐）"), tr("兼容 MicYou")), selectedIndex = ls.proto, title = tr("传输协议"),
-                summary = if (busy) tr("收发进行中不能切换，先停止") else if (ls.proto == LinkHub.PROTO_MM) tr("与 MicMask 电脑版或另一台 MicMask 互传，加密") else tr("与 MicYou 电脑端互通，明文、只发 PCM"),
+            SwitchPreference(checked = ls.auto, onCheckedChange = { LinkHub.setAuto(it) }, title = tr("Auto-connect"),
+                summary = tr("Resume Receive and connect to paired devices when the app opens; reconnect after drops"))
+            ArrowPreference(title = tr("Device name"), summary = ls.name, onClick = { rename = true })
+            GlassDropdownPreference(items = listOf(tr("MicMask Link (encrypted, recommended)"), tr("MicYou compatible")), selectedIndex = ls.proto, title = tr("Transport protocol"),
+                summary = if (busy) tr("Stop sending/receiving before switching") else if (ls.proto == LinkHub.PROTO_MM) tr("With MicMask desktop or another MicMask, encrypted") else tr("With MicYou desktop, unencrypted, PCM only"),
                 enabled = !busy, onSelectedIndexChange = { LinkHub.setProto(it) })
-            if (ls.proto == LinkHub.PROTO_MM) GlassDropdownPreference(items = listOf(tr("Opus（省流量、抗丢包）"), tr("PCM（USB / 热点直连）")), selectedIndex = codec, title = tr("编码偏好"),
-                summary = (if (codec == 0) tr("约 45 kbps，丢包时能补回") else tr("约 800 kbps，无压缩，丢包只能跳过")) + tr("。本机接收时，对方按这里的编码发给本机；本机发送时，按接收方的设置发（如电脑版「接收编码」），不看这里") +
-                    tr("。改了立即通知已连接的设备"),
+            if (ls.proto == LinkHub.PROTO_MM) GlassDropdownPreference(items = listOf(tr("Opus (less data, loss-resilient)"), tr("PCM (USB / hotspot)")), selectedIndex = codec, title = tr("Codec preference"),
+                summary = (if (codec == 0) tr("About 45 kbps, recovers lost packets") else tr("About 800 kbps, uncompressed, lost packets are skipped")) + tr(". When this device receives, the sender uses this codec; when this device sends, it uses the receiver's setting (e.g. Receive codec in MicMask for PC), not this one") +
+                    tr(". Changes are sent to connected devices right away"),
                 onSelectedIndexChange = { codec = it; LinkHub.setCodecPref(it) })
             if (ls.proto == LinkHub.PROTO_MM) {
-                GlassDropdownPreference(items = listOf(tr("关"), tr("自动（远端回传优先，没有时听原声）"), tr("只听远端回传")), selectedIndex = ls.monMode, title = tr("传音耳返"),
-                    summary = tr("耳返放最终送进目标应用的那路：接收注入时放收到并注入的声音（例如电脑变声软件传回的）；只发送且本机在变声时放本机变声结果；只发送、没变声时请对方回传它收到的声音（低码率），都没有时可放本地原声（会标明是原声）。请戴耳机") +
-                        if (ls.monSrc.isNotEmpty()) "\n" + tr("当前：{0}{1}", ls.monSrc, if (ls.monMs >= 0) tr(" · 延迟 {0} ms", ls.monMs) else "") else "",
+                GlassDropdownPreference(items = listOf(tr("Off"), tr("Auto (peer's return first, raw voice otherwise)"), tr("Peer's return only")), selectedIndex = ls.monMode, title = tr("Link monitor"),
+                    summary = tr("The monitor plays what finally goes into the target app: while receiving & injecting, the received sound (e.g. what a PC voice changer sends back); when only sending with voice changing on here, this phone's changed voice; when only sending without voice changing, the other side sends back what it receives (low bitrate), or your raw voice if nothing comes back (labeled as raw). Use headphones") +
+                        if (ls.monSrc.isNotEmpty()) "\n" + tr("Now: {0}{1}", ls.monSrc, if (ls.monMs >= 0) tr(" · latency {0} ms", ls.monMs) else "") else "",
                     onSelectedIndexChange = { LinkHub.setMonMode(it) })
-                if (ls.monMode != 0) GlassDropdownPreference(items = listOf(tr("原样"), "+6 dB", "+12 dB", "+18 dB"), selectedIndex = ls.monGain, title = tr("耳返音量"),
-                    summary = tr("对方传回的声音偏小时调大，只影响你自己听到的耳返，不改变送进目标应用和发给对方的声音；放大后自动软限幅，不会爆音"),
+                if (ls.monMode != 0) GlassDropdownPreference(items = listOf(tr("Original"), "+6 dB", "+12 dB", "+18 dB"), selectedIndex = ls.monGain, title = tr("Monitor volume"),
+                    summary = tr("Turn up if the audio sent back is too quiet. Only affects what you hear in the monitor, not what goes into the target app or to the other side; a soft limiter prevents clipping"),
                     onSelectedIndexChange = { LinkHub.setMonGain(it) })
             }
             // 协议修订 2（B9b）：立体声发送（默认关；alpha.10 去掉「实验」并移到传音耳返 / 耳返音量下面）
-            if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.stereoTx, onCheckedChange = { LinkHub.setStereoTx(it) }, title = tr("立体声发送"),
-                summary = tr("只在发原始麦克风（没开变声）、对方支持立体声（新版电脑版）时用双声道发送，适合用手机录音乐 / 环境声；对方是旧版或手机时自动按单声道。很多手机的麦克风本身是单声道，打开也不一定有立体声效果"))
+            if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.stereoTx, onCheckedChange = { LinkHub.setStereoTx(it) }, title = tr("Stereo send"),
+                summary = tr("Sends two channels only when sending the raw mic (voice changer off) and the other side supports stereo (new PC version). Good for recording music or ambience; older versions and phones automatically get mono. Many phone mics are mono, so turning this on may not give a stereo effect"))
             val ctxA = LocalContext.current
             // round8：从系统授权页回来（ON_RESUME）时重新检查，已允许就直接打开，不用再点一次
             var overlayPending by remember { mutableStateOf(false) }
@@ -574,7 +574,7 @@ private fun LinkAdvanced(st: UiState) {
                     if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && overlayPending) {
                         overlayPending = false
                         if (com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "从授权页返回")) { LinkHub.setOverlay(true); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
-                        else toast(ctxA, tr("仍未检测到悬浮窗权限：请在系统设置里允许 MicMask「显示在其他应用上层」"))
+                        else toast(ctxA, tr("Overlay permission still not detected: allow MicMask to \"Display over other apps\" in system settings"))
                     }
                 }
                 lifeOwner.lifecycle.addObserver(obs)
@@ -582,78 +582,78 @@ private fun LinkAdvanced(st: UiState) {
             }
             SwitchPreference(checked = ls.overlay, onCheckedChange = { on ->
                 if (on && !com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "打开性能悬浮窗")) {
-                    toast(ctxA, tr("请允许 MicMask 显示在其他应用上层，然后再打开"))
+                    toast(ctxA, tr("Allow MicMask to display over other apps, then turn this on again"))
                     overlayPending = true
                     runCatching { ctxA.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctxA.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         .onFailure { com.taocrypt.micmask.L.w("打开悬浮窗授权页失败：${it.message}") }
                 } else { LinkHub.setOverlay(on); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
-            }, title = tr("性能悬浮窗"), summary = tr("屏幕顶部状态栏下方一个小胶囊：端到端延迟、抖动 / 缓冲、丢包、码率、对方推理耗时、CPU。单击切换完整 / 精简，长按后拖动"))
+            }, title = tr("Performance overlay"), summary = tr("A small pill just below the status bar: end-to-end latency, jitter / buffer, loss, bitrate, peer inference time, CPU. Tap to switch full / compact; long-press, then drag to move"))
             // round10：隧道内不加密排在最后（顺序：自动连接 → 本机名称 → 传输协议 → 编码偏好 → 传音耳返 → 立体声发送 → 性能悬浮窗 → 隧道内不加密）
             if (ls.proto == LinkHub.PROTO_MM) {
                 var warnPlain by remember { mutableStateOf(false) }
-                SwitchPreference(checked = ls.plainOn, onCheckedChange = { if (it) warnPlain = true else LinkHub.setPlain(false) }, title = tr("隧道内不加密"),
-                    summary = tr("只对经 Tailscale / WireGuard / ZeroTier / EasyTier 等 VPN 隧道的连接生效（隧道本身已加密），省去音频加解密；局域网 / 公网直连始终加密。双方都打开才生效，下次连接起作用"))
-                if (warnPlain) WindowDialog(show = true, title = tr("隧道内不加密"), onDismissRequest = { warnPlain = false }) {
-                    Text(tr("打开后，经 VPN 隧道的连接里音频不再由 MicMask 加密，只靠隧道（如 Tailscale 的 WireGuard）保护；配对码认证和控制消息仍加密。\n\n局域网、热点、公网直连不经隧道，仍会加密——这一点无法关闭。确定打开？"), fontSize = 14.sp)
+                SwitchPreference(checked = ls.plainOn, onCheckedChange = { if (it) warnPlain = true else LinkHub.setPlain(false) }, title = tr("No encryption inside tunnels"),
+                    summary = tr("Only for connections inside a VPN tunnel such as Tailscale / WireGuard / ZeroTier / EasyTier (the tunnel is already encrypted); skips audio encryption. LAN and direct internet connections are always encrypted. Both sides must turn it on; applies from the next connection"))
+                if (warnPlain) WindowDialog(show = true, title = tr("No encryption inside tunnels"), onDismissRequest = { warnPlain = false }) {
+                    Text(tr("When on, audio on connections inside a VPN tunnel is no longer encrypted by MicMask and is protected only by the tunnel (e.g. Tailscale's WireGuard); pairing-code authentication and control messages stay encrypted.\n\nLAN, hotspot and direct internet connections do not go through a tunnel and stay encrypted — that cannot be turned off. Turn it on?"), fontSize = 14.sp)
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextButton(tr("取消"), onClick = { warnPlain = false }, modifier = Modifier.weight(1f))
-                        TextButton(tr("打开"), onClick = { warnPlain = false; LinkHub.setPlain(true) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                        TextButton(tr("Cancel"), onClick = { warnPlain = false }, modifier = Modifier.weight(1f))
+                        TextButton(tr("Open"), onClick = { warnPlain = false; LinkHub.setPlain(true) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                     }
                 }
             }
             // 协议修订 2（E8）：允许已配对设备切换本机音色（默认关）
-            if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.voiceRemote, onCheckedChange = { LinkHub.setVoiceRemote(it) }, title = tr("允许已配对设备切换本机音色"),
-                summary = tr("打开后，已用配对码连上的电脑可以查看本机音色列表并切换当前音色（只在加密连接里，每次切换本机都会提示）。默认关"))
+            if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.voiceRemote, onCheckedChange = { LinkHub.setVoiceRemote(it) }, title = tr("Let paired devices switch this phone's voice"),
+                summary = tr("When on, a PC connected with the pairing code can see this phone's voice list and switch the current voice (encrypted connections only; this phone shows a notice every time). Off by default"))
             // alpha.25：「为对方变声」从模式选择移到高级区，与「发送」「接收」独立
             if (ls.proto == LinkHub.PROTO_MM) {
                 var load by remember { mutableStateOf("") }
                 LaunchedEffect(ls.vcNode) { while (ls.vcNode) { load = LinkHub.loadText(); kotlinx.coroutines.delay(2000) } }
-                SwitchPreference(checked = ls.vcNode, onCheckedChange = { LinkHub.setVcNode(it) }, title = tr("为对方变声"),
+                SwitchPreference(checked = ls.vcNode, onCheckedChange = { LinkHub.setVcNode(it) }, title = tr("Change voice for others"),
                     summary = when {
-                        !ls.vcNode -> tr("本机当推理节点：连过来的设备（另一台手机或电脑）请求时，用本机当前音色替它变声并传回。只帮对方变声，不会把对方的声音注入本机（要注入请打开「接收」）")
-                        ls.vcServing.isNotEmpty() -> tr("正在为「{0}」变声 · {1}", ls.vcServing, ls.vcNodeLine.ifEmpty { load })
-                        else -> tr("等待对方请求") + (if (ls.vcNodeLine.isNotEmpty()) " · " + ls.vcNodeLine else "") + (if (load.isNotEmpty()) " · $load" else "")
-                    } + if (ls.vcNode && st.liveOn) "\n" + tr("⚠ 本机也在变声：两路推理同时跑会抢算力，可能卡顿") else "")
+                        !ls.vcNode -> tr("Use this phone as an inference node: when a connected device (another phone or a PC) asks, change its voice with the current voice here and send it back. It only changes their voice; their sound is not injected here (turn on \"Receive\" for that)")
+                        ls.vcServing.isNotEmpty() -> tr("Changing voice for \"{0}\" · {1}", ls.vcServing, ls.vcNodeLine.ifEmpty { load })
+                        else -> tr("Waiting for a request") + (if (ls.vcNodeLine.isNotEmpty()) " · " + ls.vcNodeLine else "") + (if (load.isNotEmpty()) " · $load" else "")
+                    } + if (ls.vcNode && st.liveOn) "\n" + tr("⚠ Voice changing is also running here: two inference jobs compete for CPU and may stutter") else "")
                 if (ls.vcNode) {
                     // 第 6 轮：推理前处理（沿用本机的降噪 / 静音门限 / 声纹门限）
-                    GlassDropdownPreference(items = listOf(tr("跟随本机设置"), tr("开"), tr("关")), selectedIndex = ls.vcNodeDn, title = tr("对方原声降噪"),
-                        summary = tr("推理前先降噪（本机的输入降噪），避免把对方的环境噪声也变声"), onSelectedIndexChange = { LinkHub.setVcNodeCfg(dn = it) })
-                    SwitchPreference(checked = ls.vcNodeGate, onCheckedChange = { LinkHub.setVcNodeCfg(gate = it) }, title = tr("对方静音时不推理"),
-                        summary = tr("沿用本机的静音门限：对方没说话的块直接回静音，省算力、底噪不会被唱出来"))
-                    SwitchPreference(checked = ls.vcNodeVp, onCheckedChange = { LinkHub.setVcNodeCfg(vp = it) }, title = tr("用对方的声纹过滤旁人"),
-                        summary = tr("对方开了声纹门限时，它的声纹会发过来，本机推理前按它判断（需要本机已下载声纹模型）"))
+                    GlassDropdownPreference(items = listOf(tr("Follow this phone's setting"), tr("On"), tr("Off")), selectedIndex = ls.vcNodeDn, title = tr("Denoise peer's voice"),
+                        summary = tr("Denoise before inference (this phone's input denoiser) so the peer's background noise is not voice-changed"), onSelectedIndexChange = { LinkHub.setVcNodeCfg(dn = it) })
+                    SwitchPreference(checked = ls.vcNodeGate, onCheckedChange = { LinkHub.setVcNodeCfg(gate = it) }, title = tr("Skip inference when the peer is silent"),
+                        summary = tr("Uses this phone's silence gate: blocks where the peer is not talking return silence directly, saving compute and keeping noise from being \"sung\""))
+                    SwitchPreference(checked = ls.vcNodeVp, onCheckedChange = { LinkHub.setVcNodeCfg(vp = it) }, title = tr("Use the peer's voiceprint to filter others"),
+                        summary = tr("If the peer has the voiceprint gate on, its voiceprint is sent here and checked before inference (needs the voiceprint model on this phone)"))
                 }
-                SwitchPreference(checked = ls.vcAuto, onCheckedChange = { LinkHub.setVcAuto(it) }, title = tr("自动请对方变声"),
-                    summary = tr("本机「接收」开着时，连上开着「为对方变声」的设备就请它替本机变声：发原声，传回的变声声音注入本机。关掉则只做普通收发"))
+                SwitchPreference(checked = ls.vcAuto, onCheckedChange = { LinkHub.setVcAuto(it) }, title = tr("Ask the other side to change my voice"),
+                    summary = tr("While \"Receive\" is on here, connecting to a device with \"Change voice for others\" on asks it to change your voice: your raw voice goes out and the changed voice coming back is injected here. Turn off for plain send/receive only"))
             }
-            ArrowPreference(title = tr("使用说明"), summary = tr("电脑端、USB、跨网络（EasyTier / Tailscale）"), onClick = { help = true })
+            ArrowPreference(title = tr("How to use"), summary = tr("PC, USB, across networks (EasyTier / Tailscale)"), onClick = { help = true })
         } }
     }
     if (rename) DeviceNameDialog { rename = false }
-    if (help) WindowDialog(show = true, title = tr("使用说明"), onDismissRequest = { help = false }) {
+    if (help) WindowDialog(show = true, title = tr("How to use"), onDismissRequest = { help = false }) {
         // 说明很长：正文放进限高的滚动区（不定高，最多屏高 55%），「知道了」固定在下面，不会被弹窗裁掉
         val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(modifier = Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState()), text = (if (ls.proto == LinkHub.PROTO_MM) listOf(
-                tr("· 加密：配对码换算出密钥（SPAKE2 + AES-GCM），不知道配对码的人连不上、也听不到。"),
-                tr("· 电脑：装 MicMask 电脑版并打开「接收」，这里点它、输入电脑上的配对码。USB 连接：电脑版点「USB 一键连接」（或执行 adb reverse tcp:47310 tcp:47310），这里「发送」手填 127.0.0.1。USB 下本机「接收」端口被映射占用，电脑传给手机的声音走这条发送连接（同一连接双向），本机「接收」开着即可。"),
-                tr("· 手机之间：一台打开「接收」（注入需要 Shizuku / ROOT / 系统权限），另一台在「发送」里点它；建议同一个 5 GHz Wi-Fi 或一台开热点。"),
-                tr("· 跨网络：两台设备用 EasyTier、Tailscale、ZeroTier 组网后，手填对方「本机地址」里标着 VPN 的那个 IP（局域网搜索跨不了网段）。连接超时多半是电脑防火墙没放行 TCP/UDP 47310，Windows 常把虚拟网卡当成「公用网络」。"),
-                tr("· 自动连接：连上过的设备会被记住（按设备 ID，换了 IP 也认得），打开 App 时自动连上，断线后自动重连。"),
-                tr("· 远程连接：在传音页最下方（默认收起）。两台设备不在同一网络时，打开后下载插件并登录同一个 Tailscale 账号，再从列表里选对方。"),
-                tr("· 扫码：接收端打开「接收」后页面上有二维码，发送端点「扫码」即可连上，不用手填地址和配对码。"),
-                tr("· 同时收发：「发送」和「接收」可以同时开。发送的内容自动选：接收注入时发真麦（不会把收到的声音发回去）；否则本机在变声就发变声后的声音；没变声时发原声。变声运行时接收的声音改为外放。"),
-                tr("· 为对方变声（高级）：本机当推理节点，替连过来的设备变声并传回；只帮变声，不注入对方的声音。本机「接收」开着时，连上开着「为对方变声」的设备会自动请它代为变声（高级里可关）。"),
-                tr("· 电脑上的变声软件（RVC 等）：手机打开「发送」和「接收」并连电脑；电脑开「接收」和「发送」，「播放到」选软件的输入、软件输出接回电脑的「输入通道」。手机发原声，电脑软件处理后传回，手机注入目标应用。"),
-                tr("· 耳返：放最终送进目标应用的那路——接收注入时听到的是传回并注入的声音，只发送时是本机变声结果。"),
-                tr("· 跨网络很卡：UDP 不通时声音走 TCP，延迟和断流都会多一些，接收缓冲会自动加大；Windows 防火墙放行 UDP 47310 后通常能切到 UDP。"),
+                tr("· Encrypted: the pairing code derives the keys (SPAKE2 + AES-GCM); without the code nobody can connect or listen."),
+                tr("· PC: install MicMask desktop and turn on Receive, then tap it here and enter the code shown on the PC. Over USB: click \"One-click USB connect\" in MicMask desktop (or run adb reverse tcp:47310 tcp:47310), then in Send enter 127.0.0.1. Over USB this phone's Receive port is taken by the mapping, so audio from the PC comes back on this Send connection (two-way on one connection); just keep Receive on."),
+                tr("· Phone to phone: turn on \"Receive\" on one (injection needs Shizuku / root / system permission mode) and tap it under \"Send\" on the other; the same 5 GHz Wi-Fi or one phone's hotspot works best."),
+                tr("· Across networks: after joining both devices with EasyTier, Tailscale or ZeroTier, enter the other side's address marked VPN (search doesn't cross subnets). Timeouts usually mean the PC firewall blocks TCP/UDP 47310; Windows often treats virtual adapters as Public networks."),
+                tr("· Auto-connect: devices you've connected to are remembered by device ID (even if the IP changes), connected when the app opens, and reconnected after drops."),
+                tr("· Remote connection: at the bottom of the Link page (collapsed by default). When the two devices are not on the same network, turn it on, download the plugin, sign in to the same Tailscale account, then pick the other device from the list."),
+                tr("· Scan: once the receiver turns on \"Receive\", its page shows a QR code. Tap \"Scan\" on the sender to connect without typing the address or pairing code."),
+                tr("· Send and receive together: \"Send\" and \"Receive\" can both be on. What is sent is picked automatically: while receiving & injecting, the real mic (received sound is never sent back); otherwise the changed voice if voice changing is on here; else your raw voice. While voice changing runs, received sound plays on the speaker instead."),
+                tr("· Change voice for others (Advanced): this phone acts as an inference node, changing a connected device's voice and sending it back; it does not inject their sound. While \"Receive\" is on, connecting to a device with \"Change voice for others\" on automatically asks it to change your voice (can be turned off in Advanced)."),
+                tr("· Voice changer software on a PC (RVC etc.): on the phone turn on \"Send\" and \"Receive\" and connect to the PC; on the PC turn on \"Receive\" and \"Send\", set \"Play to\" as the software's input and route the software's output back into the PC's \"Input\". The phone sends raw voice, the software processes it and sends it back, and the phone injects it into the target app."),
+                tr("· Monitor: plays what finally goes into the target app — while receiving & injecting you hear the sound that came back and was injected; when only sending, this phone's changed voice."),
+                tr("· Choppy across networks: when UDP can't get through, audio goes over TCP with more delay and dropouts, and the receive buffer grows automatically. Allowing UDP 47310 in the Windows firewall usually lets it switch to UDP."),
             ) else listOf(
-                tr("· 不加密：只在自己的 Wi-Fi 或手机热点里使用，公共网络下别人可能截获声音。"),
-                tr("· 电脑端：装 MicYou 电脑端并打开，选它或填电脑 IP 即可；USB 连接时在电脑上执行 adb reverse tcp:8554 tcp:8554，再填 127.0.0.1。"),
-                tr("· 手机之间：一台打开「接收」（需要 Shizuku/ROOT/系统权限才能注入），另一台在「发送」里选它；建议连同一个 5 GHz Wi-Fi 或一台开热点。"),
-                tr("· 暂不支持电脑 → 手机（MicYou 电脑端只收不发），后续版本提供。接收只支持 PCM，MicYou 安卓端（Opus）暂不能当发送端。"),
+                tr("· Not encrypted: use only on your own Wi-Fi or hotspot; on public networks others could capture the audio."),
+                tr("· PC: install and open the MicYou desktop app, then pick it or enter the PC's IP. For USB, run adb reverse tcp:8554 tcp:8554 on the PC and enter 127.0.0.1."),
+                tr("· Phone to phone: turn on \"Receive\" on one (injection needs Shizuku/root/system permission mode) and pick it under \"Send\" on the other; the same 5 GHz Wi-Fi or one phone's hotspot works best."),
+                tr("· PC → phone is not supported yet (the MicYou desktop app only receives); planned for a later version. Receive only supports PCM, so the MicYou Android app (Opus) cannot send to it yet."),
             )).joinToString("\n\n"), fontSize = 14.sp, lineHeight = 21.sp)
-            TextButton(tr("知道了"), onClick = { help = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton(tr("Got it"), onClick = { help = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
 }
@@ -666,17 +666,17 @@ private fun DeviceNameDialog(onDismiss: () -> Unit) {
     val ls by LinkHub.state.collectAsStateWithLifecycle()
     var v by remember { mutableStateOf(ls.name) }
     val clean = LinkHub.sanitizeName(v)
-    WindowDialog(show = true, title = tr("设备名称"), summary = tr("局域网搜索和连接时对方看到的名字，最多 24 个字"), onDismissRequest = onDismiss) {
+    WindowDialog(show = true, title = tr("Device name"), summary = tr("The name others see when searching and connecting, up to 24 characters"), onDismissRequest = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(value = v, onValueChange = { v = it.take(32) }, label = tr("设备名称"), singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text(if (clean.isEmpty()) tr("留空则用默认名称「{0}」", LinkHub.defaultDeviceName()) else if (clean != v.trim()) tr("将显示为「{0}」（已去掉不支持的符号）", clean) else tr("支持中英文、数字、空格和 _ . -"),
+            TextField(value = v, onValueChange = { v = it.take(32) }, label = tr("Device name"), singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text(if (clean.isEmpty()) tr("Leave empty to use the default \"{0}\"", LinkHub.defaultDeviceName()) else if (clean != v.trim()) tr("Will show as \"{0}\" (unsupported symbols removed)", clean) else tr("Letters, digits, spaces and _ . - are allowed"),
                 fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("恢复默认"), onClick = { LinkHub.setDeviceName(""); toast(ctx, tr("已恢复默认名称")); onDismiss() }, modifier = Modifier.weight(1f))
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("保存"), onClick = {
+                TextButton(tr("Reset to defaults"), onClick = { LinkHub.setDeviceName(""); toast(ctx, tr("Default name restored")); onDismiss() }, modifier = Modifier.weight(1f))
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("Save"), onClick = {
                     val n = LinkHub.setDeviceName(clean)
-                    toast(ctx, if (ls.rxOn && ls.rxPeer != null) tr("已保存，下次打开接收时生效") else tr("设备名称已改为「{0}」", n)); onDismiss()
+                    toast(ctx, if (ls.rxOn && ls.rxPeer != null) tr("Saved; takes effect next time Receive starts") else tr("Device name changed to \"{0}\"", n)); onDismiss()
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
@@ -696,64 +696,64 @@ internal fun TailscaleSetting() {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val primary = MiuixTheme.colorScheme.primary
     fun open(u: String) = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        .onFailure { toast(ctx, tr("没有可用的浏览器")) }
+        .onFailure { toast(ctx, tr("No browser available")) }
     Card(Modifier.fillMaxWidth().padding(LinkPad)) {
         SwitchPreference(checked = ts.enabled || asking, onCheckedChange = { on ->
-            if (on) { if (!LinkTailscale.supported()) toast(ctx, tr("这台手机不是 64 位 arm64，插件没有对应版本")) else if (LinkTailscale.consented) LinkTailscale.enable() else asking = true }
+            if (on) { if (!LinkTailscale.supported()) toast(ctx, tr("This phone isn't 64-bit arm64; the plugin has no build for it")) else if (LinkTailscale.consented) LinkTailscale.enable() else asking = true }
             else { asking = false; LinkTailscale.disable() }
-        }, title = tr("通过 Tailscale 远程连接"),
-            summary = tr("两台设备不在同一网络（4G ↔ 家里 Wi-Fi）时也能传音。需要下载插件（不随安装包附带）并登录 Tailscale 账号或自建 Headscale；同一 Wi-Fi 下仍走直连。"))
+        }, title = tr("Connect remotely via Tailscale"),
+            summary = tr("Link audio between devices on different networks (4G ↔ home Wi-Fi). Requires downloading a plugin (not bundled) and signing in to a Tailscale account or your own Headscale; on the same Wi-Fi the direct link is still used."))
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (asking) {
-                Text(tr("开启前请了解"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("Before you turn it on"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 listOf(
-                    tr("· 插件从 GitHub 发布页在线下载（大小以清单为准，下载时显示；国内会自动测速选镜像），按清单里的 SHA-256 校验后加载；不开就不下载、不联网。"),
-                    tr("· 控制服务器（Tailscale 公司或你的 Headscale）会知道账号、设备名、系统、tailnet 地址、公网地址和在线状态；声音内容端到端加密（WireGuard + MicMask 自身加密），中继也看不到。"),
-                    tr("· 遥测默认关闭：不向 log.tailscale.com 上传日志。节点在 App 进程里运行，App 被系统冻结或关掉时远程连接会断开。"),
-                    tr("· 使用 Tailscale 托管服务即表示同意其服务条款与隐私政策。Tailscale 是 Tailscale Inc. 的商标，本功能不是 Tailscale 官方产品。"),
+                    tr("· The plugin is downloaded from the GitHub release page (size per the manifest, shown while downloading; mirrors are speed-tested automatically) and loaded only after its SHA-256 matches the manifest. Nothing is downloaded or contacted unless you turn this on."),
+                    tr("· The control server (Tailscale Inc. or your Headscale) learns your account, device name, OS, tailnet address, public address and online status. Audio is end-to-end encrypted (WireGuard plus MicMask's own encryption); relays can't see it either."),
+                    tr("· Telemetry is off by default: no logs are uploaded to log.tailscale.com. The node runs inside the app process; the remote connection drops when the app is frozen or closed by the system."),
+                    tr("· Using Tailscale's hosted service means you agree to its Terms of Service and Privacy Policy. Tailscale is a trademark of Tailscale Inc.; this feature is not an official Tailscale product."),
                 ).forEach { Text(it, fontSize = 13.sp, color = summary) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(tr("服务条款"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { open(LinkTailscale.TERMS) })
-                    Text(tr("隐私政策"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { open(LinkTailscale.PRIVACY) })
+                    Text(tr("Terms of Service"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { open(LinkTailscale.TERMS) })
+                    Text(tr("Privacy Policy"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { open(LinkTailscale.PRIVACY) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton(tr("取消"), onClick = { asking = false }, modifier = Modifier.weight(1f))
-                    TextButton(tr("同意并开启"), onClick = { asking = false; LinkTailscale.setConsented(true); LinkTailscale.enable() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    TextButton(tr("Cancel"), onClick = { asking = false }, modifier = Modifier.weight(1f))
+                    TextButton(tr("Agree and turn on"), onClick = { asking = false; LinkTailscale.setConsented(true); LinkTailscale.enable() }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                 }
             }
             if (ts.enabled) {
                 val c = when (ts.phase) { LinkTailscale.ERROR -> MiuixTheme.colorScheme.error; LinkTailscale.RUNNING -> primary; else -> summary }
                 Text(when (ts.phase) {
-                    LinkTailscale.RUNNING -> tr("在线 · tailnet {0}", ts.tailnet.ifEmpty { "?" })
-                    LinkTailscale.ERROR -> tr("出错：{0}", ts.message)
-                    else -> ts.message.ifEmpty { tr("准备中…") }
+                    LinkTailscale.RUNNING -> tr("Online · tailnet {0}", ts.tailnet.ifEmpty { "?" })
+                    LinkTailscale.ERROR -> tr("Error: {0}", ts.message)
+                    else -> ts.message.ifEmpty { tr("Preparing…") }
                 }, fontSize = 14.sp, color = c)
-                if (ts.phase == LinkTailscale.DOWNLOADING && ts.progress >= 0f) Text(tr("已下载 {0}%", (ts.progress * 100).toInt()), fontSize = 13.sp, color = summary)
+                if (ts.phase == LinkTailscale.DOWNLOADING && ts.progress >= 0f) Text(tr("Downloaded {0}%", (ts.progress * 100).toInt()), fontSize = 13.sp, color = summary)
                 ts.loginUrl?.let { u ->
-                    TextButton(tr("在浏览器中登录"), onClick = { open(u) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
-                    Text(tr("登录完成后这里会自动变成「在线」。也可以复制网址到别的设备上登录（点这里复制）"), fontSize = 13.sp, color = summary,
-                        modifier = Modifier.clickable { copyText(ctx, u, tr("登录网址已复制")) })
+                    TextButton(tr("Log in in browser"), onClick = { open(u) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+                    Text(tr("This turns \"Online\" automatically after you sign in. You can also copy the URL and sign in on another device (tap here to copy)"), fontSize = 13.sp, color = summary,
+                        modifier = Modifier.clickable { copyText(ctx, u, tr("Sign-in URL copied")) })
                 }
                 if (ts.phase == LinkTailscale.RUNNING) {
-                    ts.ips.forEach { ip -> Text("$ip  ·  Tailscale", fontSize = 13.sp, color = summary, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable { copyText(ctx, ip, tr("地址已复制")) }) }
+                    ts.ips.forEach { ip -> Text("$ip  ·  Tailscale", fontSize = 13.sp, color = summary, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable { copyText(ctx, ip, tr("Address copied")) }) }
                     if (ts.selfName.isNotEmpty()) Text(ts.selfName, fontSize = 13.sp, color = summary, fontFamily = FontFamily.Monospace)
-                    Text(tr("tailnet 地址已并入传音页的「本机地址」和二维码；发送时可在「Tailscale 里的设备」里直接选。"), fontSize = 13.sp, color = summary)
-                    if (ts.health.isNotEmpty()) Text(tr("提示：{0}", ts.health.joinToString("；")), fontSize = 13.sp, color = summary)
+                    Text(tr("Tailnet addresses are added to \"This device's addresses\" and the QR code on the Link page; when sending, pick a device under \"Devices in Tailscale\"."), fontSize = 13.sp, color = summary)
+                    if (ts.health.isNotEmpty()) Text(tr("Note: {0}", ts.health.joinToString("；")), fontSize = 13.sp, color = summary)
                 }
                 if (ts.phase == LinkTailscale.ERROR || ts.phase == LinkTailscale.NOT_PUBLISHED)
-                    Text(tr("重试"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.enable() })
+                    Text(tr("Retry"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.enable() })
                 if (ts.phase == LinkTailscale.PAUSED)
-                    Text(tr("启动"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.enable() })
+                    Text(tr("Start"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.enable() })
             }
             if (ts.notice.isNotEmpty()) Text(ts.notice, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
             var ctl by remember { mutableStateOf(LinkTailscale.controlUrl) }
-            TextField(value = ctl, onValueChange = { ctl = it.trim().take(200) }, label = tr("控制服务器（留空 = Tailscale；自建 Headscale 填 https://…）"), singleLine = true, modifier = Modifier.fillMaxWidth(),
+            TextField(value = ctl, onValueChange = { ctl = it.trim().take(200) }, label = tr("Control server (empty = Tailscale; for your own Headscale enter https://…)"), singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            if (ctl != LinkTailscale.controlUrl) Text(tr("保存（重新打开开关后生效）"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.setControlUrl(ctl); toast(ctx, tr("已保存")) })
+            if (ctl != LinkTailscale.controlUrl) Text(tr("Save (takes effect after turning the switch off and on)"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.setControlUrl(ctl); toast(ctx, tr("Saved")) })
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (ts.pluginVersion.isNotEmpty()) Text(tr("插件 {0} · 遥测上传：关", ts.pluginVersion), fontSize = 13.sp, color = summary)
+                if (ts.pluginVersion.isNotEmpty()) Text(tr("Plugin {0} · telemetry upload: off", ts.pluginVersion), fontSize = 13.sp, color = summary)
                 Spacer(Modifier.weight(1f))
-                Text(tr("登出并删除插件"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.logoutAndRemove(); asking = false })
+                Text(tr("Log out and remove plugin"), fontSize = 14.sp, color = primary, modifier = Modifier.clickable { LinkTailscale.logoutAndRemove(); asking = false })
             }
         }
     }

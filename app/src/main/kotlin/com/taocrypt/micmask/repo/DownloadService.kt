@@ -62,7 +62,7 @@ class DownloadService : Service() {
         private fun nm(ctx: Context): NotificationManager {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null)
-                nm.createNotificationChannel(NotificationChannel(CH, tr("模型下载"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+                nm.createNotificationChannel(NotificationChannel(CH, tr("Model downloads"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
             return nm
         }
 
@@ -70,7 +70,7 @@ class DownloadService : Service() {
             nm(ctx)
             val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
                 PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
-            val text = (if (pct >= 0) "$pct%" else tr("准备下载…")) + if (sub.isNotEmpty()) " · $sub" else ""
+            val text = (if (pct >= 0) "$pct%" else tr("Preparing download…")) + if (sub.isNotEmpty()) " · $sub" else ""
             return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(title).setContentText(text)
                 .setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setShowWhen(false)
@@ -82,7 +82,7 @@ class DownloadService : Service() {
 
         /** 开始下载时调用（应用在前台时才能启动前台服务）；[topic] = DownloadNetHint.TOPIC_*（网络提示第 3 条资源下载页锚点；原为去腾讯频道搜什么） */
         fun start(ctx: Context, what: String, topic: Int = DownloadNetHint.TOPIC_GENERIC) {
-            title = tr("正在下载 {0}", what); pct = -1; sub = ""; running = true
+            title = tr("Downloading {0}", what); pct = -1; sub = ""; running = true
             DownloadNetHint.begin(topic)   // dl-net-hint：一次下载只弹一次网络说明
             gate.onStartRequested()
             runCatching {

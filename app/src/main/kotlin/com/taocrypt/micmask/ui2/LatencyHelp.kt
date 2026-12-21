@@ -54,22 +54,22 @@ internal object LatencyHelpUi {
     fun open(after: (() -> Unit)? = null) { onClosed = after; show.value = true }
 }
 
-private fun tierLabel(t: Int) = when (t) { 3 -> tr("高级 0.25s"); 1 -> tr("标准 0.3s"); 2 -> tr("省电 0.5s"); else -> tr("自动") }
+private fun tierLabel(t: Int) = when (t) { 3 -> tr("Pro 0.25s"); 1 -> tr("Standard 0.3s"); 2 -> tr("Power saving 0.5s"); else -> tr("Auto") }
 
 @Composable
 private fun levelText(l: LatLevel): Pair<String, Color> = when (l) {
-    LatLevel.OK -> tr("正常") to Color(0xFF2E9E5B)
-    LatLevel.WARN -> tr("注意") to Color(0xFFD08A00)
-    LatLevel.BAD -> tr("影响大") to Color(0xFFE5484D)
-    LatLevel.NA -> tr("读不到") to MiuixTheme.colorScheme.onSurfaceVariantSummary
+    LatLevel.OK -> tr("OK") to Color(0xFF2E9E5B)
+    LatLevel.WARN -> tr("Check") to Color(0xFFD08A00)
+    LatLevel.BAD -> tr("High impact") to Color(0xFFE5484D)
+    LatLevel.NA -> tr("Unavailable") to MiuixTheme.colorScheme.onSurfaceVariantSummary
 }
 
 private fun itemName(i: LatItem) = when (i) {
-    LatItem.CHIP -> tr("芯片"); LatItem.THERMAL -> tr("温度"); LatItem.POWER -> tr("电量与省电"); LatItem.MEMORY -> tr("内存")
-    LatItem.CPU -> tr("CPU"); LatItem.RUNTIME -> tr("运行状态"); LatItem.OUTPUT -> tr("输出设备"); LatItem.BACKGROUND -> tr("前后台对比")
+    LatItem.CHIP -> tr("Chip"); LatItem.THERMAL -> tr("Temperature"); LatItem.POWER -> tr("Battery & power saving"); LatItem.MEMORY -> tr("Memory")
+    LatItem.CPU -> tr("CPU"); LatItem.RUNTIME -> tr("Runtime"); LatItem.OUTPUT -> tr("Output device"); LatItem.BACKGROUND -> tr("Foreground vs background")
 }
 
-private fun thermalName(t: Int) = when (t) { 0 -> tr("无"); 1 -> tr("轻微"); 2 -> tr("中等"); 3 -> tr("严重"); 4 -> tr("紧急"); else -> tr("极限") }
+private fun thermalName(t: Int) = when (t) { 0 -> tr("none"); 1 -> tr("light"); 2 -> tr("moderate"); 3 -> tr("severe"); 4 -> tr("critical"); else -> tr("emergency") }
 
 /** 每项一句结论 */
 private fun conclusion(f: LatFinding, s: LatencySnapshot): String {
@@ -77,49 +77,49 @@ private fun conclusion(f: LatFinding, s: LatencySnapshot): String {
         .filter { it.isNotBlank() }.distinct().joinToString(" / ").ifEmpty { "?" }
     return when (f.item) {
         LatItem.CHIP -> when (f.reasons.first()) {
-            LatReason.CHIP_HIGH -> tr("{0}：骁龙 8 Gen 3 及以上", chip)
-            LatReason.CHIP_MTK_HIGH -> tr("{0}：天玑 9400 及以上（建议开 NPU）", chip)
-            LatReason.CHIP_LOWER -> tr("{0}：低于骁龙 8 Gen 3 档次", chip)
-            LatReason.CHIP_OTHER -> tr("{0}：低于天玑 9400 档次或其他处理器，延迟可能更高", chip)
-            LatReason.CHIP_UNKNOWN_OK -> tr("{0}：型号未识别，按实时率看算力够用", chip)
-            LatReason.CHIP_UNKNOWN_SLOW -> tr("{0}：型号未识别，实时率偏高", chip)
-            else -> tr("{0}：型号未识别，变声时再按实时率判断", chip)
+            LatReason.CHIP_HIGH -> tr("{0}: Snapdragon 8 Gen 3 or newer", chip)
+            LatReason.CHIP_MTK_HIGH -> tr("{0}: Dimensity 9400 or newer (NPU recommended)", chip)
+            LatReason.CHIP_LOWER -> tr("{0}: below Snapdragon 8 Gen 3 class", chip)
+            LatReason.CHIP_OTHER -> tr("{0}: below Dimensity 9400 class or another chip, latency may be higher", chip)
+            LatReason.CHIP_UNKNOWN_OK -> tr("{0}: unknown model, RTF shows enough power", chip)
+            LatReason.CHIP_UNKNOWN_SLOW -> tr("{0}: unknown model, RTF is high", chip)
+            else -> tr("{0}: unknown model, judged by RTF while running", chip)
         }
         LatItem.THERMAL -> {
             val parts = listOfNotNull(
-                s.thermalStatus.takeIf { it >= 0 }?.let { tr("温控 {0}", thermalName(it)) },
-                s.thermalHeadroom?.let { tr("温控余量 {0}", "%.2f".format(it)) },
+                s.thermalStatus.takeIf { it >= 0 }?.let { tr("Thermal {0}", thermalName(it)) },
+                s.thermalHeadroom?.let { tr("Thermal headroom {0}", "%.2f".format(it)) },
                 s.cpuTempC?.let { tr("CPU {0}°C", "%.0f".format(it)) },
-                s.batteryTempC?.let { tr("电池 {0}°C", "%.0f".format(it)) },
-                s.freqCapRatio?.let { tr("大核频率上限 {0}%", (it * 100).toInt()) })
-            if (parts.isEmpty()) tr("读不到温度") else parts.joinToString(" · ") + if (f.reasons.first() == LatReason.THERMAL_HOT) tr("，可能在降频") else ""
+                s.batteryTempC?.let { tr("battery {0}°C", "%.0f".format(it)) },
+                s.freqCapRatio?.let { tr("Big-core cap {0}%", (it * 100).toInt()) })
+            if (parts.isEmpty()) tr("Temperature unavailable") else parts.joinToString(" · ") + if (f.reasons.first() == LatReason.THERMAL_HOT) tr(", likely throttling") else ""
         }
         LatItem.POWER -> {
-            val b = s.batteryPct?.let { tr("电量 {0}%", it) + if (s.charging == true) tr(" · 充电中") else "" }
+            val b = s.batteryPct?.let { tr("Battery {0}%", it) + if (s.charging == true) tr(" · charging") else "" }
             val r = f.reasons.map { when (it) {
-                LatReason.POWER_SAVE -> tr("省电模式开着"); LatReason.BATTERY_LOW -> tr("电量低")
-                LatReason.BATTERY_OPT_ON -> tr("受电池优化限制"); else -> tr("正常") } }
+                LatReason.POWER_SAVE -> tr("Power saving on"); LatReason.BATTERY_LOW -> tr("Low battery")
+                LatReason.BATTERY_OPT_ON -> tr("Battery optimization on"); else -> tr("OK") } }
             listOfNotNull(b, r.joinToString("，")).joinToString(" · ")
         }
-        LatItem.MEMORY -> if (s.availMemMb == null || s.totalMemMb == null) tr("读不到内存") else
-            tr("可用 {0} / {1} MB", s.availMemMb, s.totalMemMb) + (s.procPssMb?.let { tr(" · 本 App {0} MB", it) } ?: "") +
-                if (f.reasons.first() == LatReason.MEM_LOW) tr("，后台占用多") else ""
+        LatItem.MEMORY -> if (s.availMemMb == null || s.totalMemMb == null) tr("Memory unavailable") else
+            tr("Free {0} / {1} MB", s.availMemMb, s.totalMemMb) + (s.procPssMb?.let { tr(" · this app {0} MB", it) } ?: "") +
+                if (f.reasons.first() == LatReason.MEM_LOW) tr(", heavy background use") else ""
         LatItem.CPU -> when (f.reasons.first()) {
-            LatReason.CPU_PROC_ONLY -> if (s.procCpuPct == null) tr("读不到 CPU 占用") else tr("本 App {0}%；系统整体占用读不到", "%.0f".format(s.procCpuPct))
-            LatReason.CPU_BUSY -> tr("系统 {0}%，有其他应用在抢 CPU", "%.0f".format(s.sysCpuPct ?: 0f))
-            else -> tr("系统 {0}%", "%.0f".format(s.sysCpuPct ?: 0f))
+            LatReason.CPU_PROC_ONLY -> if (s.procCpuPct == null) tr("CPU usage unavailable") else tr("This app {0}%; system-wide usage unavailable", "%.0f".format(s.procCpuPct))
+            LatReason.CPU_BUSY -> tr("System {0}%, other apps are using the CPU", "%.0f".format(s.sysCpuPct ?: 0f))
+            else -> tr("System {0}%", "%.0f".format(s.sysCpuPct ?: 0f))
         }
-        LatItem.RUNTIME -> if (!s.live || s.rtf == null) tr("未在 AI 变声") else
-            tr("{0} · 块长 {1} ms · 延迟约 {2} ms", tierLabel(s.tierSetting), s.blockMs, s.latencyMs ?: 0) + (if (s.backend.isNotEmpty()) " · ${s.backend}" else "")
+        LatItem.RUNTIME -> if (!s.live || s.rtf == null) tr("AI voice changer not running") else
+            tr("{0} · block {1} ms · latency ≈{2} ms", tierLabel(s.tierSetting), s.blockMs, s.latencyMs ?: 0) + (if (s.backend.isNotEmpty()) " · ${s.backend}" else "")
         LatItem.OUTPUT -> when (f.reasons.first()) {
-            LatReason.OUT_BT_SCO -> tr("蓝牙耳机（通话模式），额外延迟较大")
-            LatReason.OUT_BT -> tr("蓝牙耳机，本身多约 100–300 ms")
-            else -> when (s.output) { LatOutput.WIRED -> tr("有线耳机"); LatOutput.USB -> tr("USB 耳机"); LatOutput.SPEAKER -> tr("扬声器"); else -> tr("读不到") }
+            LatReason.OUT_BT_SCO -> tr("Bluetooth headset (call mode), large extra delay")
+            LatReason.OUT_BT -> tr("Bluetooth headset, adds about 100–300 ms")
+            else -> when (s.output) { LatOutput.WIRED -> tr("Wired headphones"); LatOutput.USB -> tr("USB headset"); LatOutput.SPEAKER -> tr("Speaker"); else -> tr("Unavailable") }
         }
         LatItem.BACKGROUND -> when (f.reasons.first()) {
-            LatReason.BG_NO_DATA -> tr("还没有切到其他应用后的数据")
-            else -> tr("在 MicMask 内：{0} ms / 切到其他应用后：{1} ms", s.fg?.latencyMs ?: 0, s.bg?.latencyMs ?: 0) +
-                if (f.reasons.first() == LatReason.BG_WORSE) tr("，切走后明显变慢") else ""
+            LatReason.BG_NO_DATA -> tr("No data from other apps yet")
+            else -> tr("In MicMask: {0} ms / in other apps: {1} ms", s.fg?.latencyMs ?: 0, s.bg?.latencyMs ?: 0) +
+                if (f.reasons.first() == LatReason.BG_WORSE) tr(", much slower when switched away") else ""
         }
     }
 }
@@ -127,33 +127,33 @@ private fun conclusion(f: LatFinding, s: LatencySnapshot): String {
 private fun verdictText(r: LatencyReport, s: LatencySnapshot): String {
     val rtf = s.rtf?.let { "%.2f".format(it) } ?: ""
     return when (r.verdict) {
-        LatVerdict.NO_DATA -> tr("开始 AI 变声后再检测，可看到实时率和延迟。")
-        LatVerdict.BUFFER_BOUND -> tr("实时率 {0}：算力够用，延迟主要来自块长和缓冲。", rtf)
-        LatVerdict.MARGINAL -> tr("实时率 {0}：算力余量不多。", rtf)
-        LatVerdict.COMPUTE_BOUND -> if (s.recentDrops > 0) tr("实时率 {0}，最近丢块 {1}：本机已到极限，调快档位没用。", rtf, s.recentDrops)
-            else tr("实时率 {0}：本机已到极限，调快档位没用。", rtf)
+        LatVerdict.NO_DATA -> tr("Start the AI voice changer, then check again to see RTF and latency.")
+        LatVerdict.BUFFER_BOUND -> tr("RTF {0}: enough power; latency comes mostly from block length and buffering.", rtf)
+        LatVerdict.MARGINAL -> tr("RTF {0}: little headroom left.", rtf)
+        LatVerdict.COMPUTE_BOUND -> if (s.recentDrops > 0) tr("RTF {0}, {1} recent dropped blocks: this phone is at its limit; a faster tier won't help.", rtf, s.recentDrops)
+            else tr("RTF {0}: this phone is at its limit; a faster tier won't help.", rtf)
     }
 }
 
 private fun tipText(t: LatTip, s: LatencySnapshot) = when (t) {
     LatTip.APP_THROTTLED -> s.slowApp?.let {
-        tr("{0} 在前台录音时变声跟不上（最近一次丢块 {1}%，大核约 {2} MHz，只有峰值的 {3}%），像是系统给这个应用限了频。建议：调度方式改「自动」、积压处理选「3 块」，并在系统设置里打开性能模式；说完多按 1–2 秒再松手",
+        tr("Voice changing can't keep up while {0} records in the foreground (last time: dropped blocks {1}%, big cores about {2} MHz, peak share only {3}%); the system seems to throttle this app. Try: set Scheduling mode to \"Auto\", Input backlog handling to \"3 blocks\", and turn on performance mode in system settings; keep holding 1–2 s after you finish speaking",
             com.taocrypt.micmask.inject.MicInjector.appLabel(it.pkg), it.dropPct, it.bigMhz, it.freqPct)
-    } ?: tr("某个应用在前台录音时被系统限频，变声跟不上")
-    LatTip.THROTTLED -> tr("手机发热降频：建议先降温、关掉后台不用的应用，再看延迟")
-    LatTip.FASTER_TIER -> tr("换更快档位：算力有余，块长越短延迟越低")
-    LatTip.CHIP_UPGRADE -> tr("延迟偏高主要受芯片性能限制，最有效的办法是换性能更强的手机（实测骁龙 8 Gen 3 及以上、天玑 9400 及以上开 NPU 可在 1000 ms 以内）")
-    LatTip.USE_LINK -> tr("用传音：把变声交给电脑或另一台手机")
-    LatTip.POWER_SAVE_OFF -> tr("关闭省电模式")
-    LatTip.COOL_DOWN -> tr("降温：摘手机壳、别边充边玩、远离热源")
-    LatTip.CHARGE -> tr("插上充电器")
-    LatTip.CLEAR_BG -> tr("清理后台不用的应用")
-    LatTip.BG_LOCK_RECENTS -> tr("在最近任务里锁定 MicMask")
-    LatTip.BATTERY_OPT -> tr("关闭 MicMask 的电池优化")
-    LatTip.BG_FLOAT -> tr("开着悬浮窗，系统不易压低 MicMask")
-    LatTip.BG_GAME_QUALITY -> tr("游戏降低画质和帧率")
-    LatTip.LIGHT_VOICE -> tr("换轻量音色，或关掉检索和降噪")
-    LatTip.WIRED -> tr("换有线耳机")
+    } ?: tr("An app is throttled by the system while recording in the foreground, so voice changing can't keep up")
+    LatTip.THROTTLED -> tr("Phone is hot and throttling: cool it down and close background apps first, then check latency again")
+    LatTip.FASTER_TIER -> tr("Use a faster tier: you have headroom, shorter blocks mean lower latency")
+    LatTip.CHIP_UPGRADE -> tr("High latency here is mainly limited by the chip. The most effective fix is a more powerful phone (measured under 1000 ms on Snapdragon 8 Gen 3 or newer, and on Dimensity 9400 or newer with the NPU on).")
+    LatTip.USE_LINK -> tr("Use Link: let a PC or another phone do the voice changing")
+    LatTip.POWER_SAVE_OFF -> tr("Turn off power saving")
+    LatTip.COOL_DOWN -> tr("Cool down: remove the case, don't play while charging, keep away from heat")
+    LatTip.CHARGE -> tr("Plug in the charger")
+    LatTip.CLEAR_BG -> tr("Close unused background apps")
+    LatTip.BG_LOCK_RECENTS -> tr("Lock MicMask in recent apps")
+    LatTip.BATTERY_OPT -> tr("Turn off battery optimization for MicMask")
+    LatTip.BG_FLOAT -> tr("Keep the floating window on so the system is less likely to deprioritize MicMask")
+    LatTip.BG_GAME_QUALITY -> tr("Lower game graphics and frame rate")
+    LatTip.LIGHT_VOICE -> tr("Use a lighter voice, or turn off index and denoise")
+    LatTip.WIRED -> tr("Use wired headphones")
 }
 
 /** 「延迟太高？」弹窗：通俗说明 → 常见因素 → 本机检测 → 建议；底部「还是觉得高」 */
@@ -171,37 +171,37 @@ internal fun LatencyHelpDialog(vm: MainViewModel, st: UiState, openLink: () -> U
         res = withContext(Dispatchers.IO) { runCatching { vm.latencyCheck() }.onFailure { L.w("延迟自检失败：${it.message}") }.getOrNull() }
     }
     fun close() { show = false; confirm = false; LatencyHelpUi.onClosed?.also { LatencyHelpUi.onClosed = null }?.invoke() }
-    WindowDialog(show = true, title = if (confirm) tr("还是觉得高") else tr("延迟太高？"), onDismissRequest = { close() }) {
+    WindowDialog(show = true, title = if (confirm) tr("Still too high") else tr("Latency too high?"), onDismissRequest = { close() }) {
         if (confirm) {
-            Text(tr("延迟只影响说话衔接，不影响对方听到的音质；开黑、语音聊天等大部分场景不必在意。"), fontSize = 14.sp)
-            Text(tr("确认后状态行改为显示「流畅 / 偏慢」，长按可看数字；在 AI 高级设置「显示延迟数值」里可恢复。"), fontSize = 13.sp, color = sum, modifier = Modifier.padding(top = 8.dp))
-            TextButton(tr("改为显示流畅 / 偏慢"), onClick = { vm.setShowLatNum(false); close() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            Text(tr("Latency only affects conversational timing, not the sound quality others hear. For gaming voice chat and most calls it's fine."), fontSize = 14.sp)
+            Text(tr("The status line will show \"Smooth / Slow\" instead; long-press to see numbers. Restore it with \"Show latency numbers\" in AI advanced settings."), fontSize = 13.sp, color = sum, modifier = Modifier.padding(top = 8.dp))
+            TextButton(tr("Show Smooth / Slow"), onClick = { vm.setShowLatNum(false); close() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 colors = ButtonDefaults.textButtonColorsPrimary())
-            TextButton(tr("返回"), onClick = { confirm = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            TextButton(tr("Back"), onClick = { confirm = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             return@WindowDialog
         }
         Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(tr("AI 变声完全在手机本地运行，不上传云端，所以很吃性能，建议用旗舰机。打大型游戏等高消耗场景，建议用「传音」把变声交给电脑或另一台手机，本机只收发声音。"), fontSize = 14.sp)
-            TextButton(tr("打开传音"), onClick = { close(); openLink() }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            Text(tr("The AI voice changer runs entirely on your phone (nothing goes to the cloud), so it needs a powerful phone; a flagship is recommended. For heavy games, use Link to let a PC or another phone do the voice changing while this phone only sends and receives audio."), fontSize = 14.sp)
+            TextButton(tr("Open Link"), onClick = { close(); openLink() }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
 
-            Text(tr("常见因素"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Text(tr("Common factors"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             listOf(
-                tr("芯片：影响最大，决定能跑多快"),
-                tr("系统调度：系统分给 MicMask 的 CPU 时间"),
-                tr("电量与省电：省电模式、低电量会限速"),
-                tr("温度：发热后降频"),
-                tr("后台占用：其他应用占内存和 CPU"),
-                tr("切到其他应用：系统会降低 MicMask 的优先级，游戏还会抢 CPU / GPU，延迟通常更高"),
-                tr("蓝牙耳机：蓝牙本身多约 100–300 ms"),
+                tr("Chip: the biggest factor, sets how fast it can run"),
+                tr("System scheduling: CPU time the system gives MicMask"),
+                tr("Battery: power saving and low battery slow it down"),
+                tr("Temperature: heat causes throttling"),
+                tr("Background apps: other apps use memory and CPU"),
+                tr("Switching to other apps: the system lowers MicMask's priority and games compete for CPU / GPU, so latency is usually higher"),
+                tr("Bluetooth headsets: Bluetooth itself adds about 100–300 ms"),
             ).forEach { Text("· $it", fontSize = 13.sp, color = sum) }
 
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("本机检测"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                if (res != null) Text(tr("重新检测"), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
+                Text(tr("This phone"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                if (res != null) Text(tr("Check again"), fontSize = 13.sp, color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.clickable { gen++ }.padding(4.dp))
             }
             val r = res
-            if (r == null) Text(tr("检测中…"), fontSize = 13.sp, color = sum)
+            if (r == null) Text(tr("Checking…"), fontSize = 13.sp, color = sum)
             else {
                 val (s, rep) = r
                 Text(verdictText(rep, s), fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -214,31 +214,31 @@ internal fun LatencyHelpDialog(vm: MainViewModel, st: UiState, openLink: () -> U
                     Text(conclusion(f, s), fontSize = 12.sp, color = sum)
                 }
                 if (rep.tips.isNotEmpty()) {
-                    Text(tr("建议"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    Text(tr("Suggestions"), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     rep.tips.forEachIndexed { i, t ->
                         Text("${i + 1}. ${tipText(t, s)}", fontSize = 13.sp)
                         when (t) {
-                            LatTip.FASTER_TIER -> if (rep.fasterTier >= 0) TextButton(tr("改用 {0}", tierLabel(rep.fasterTier)), onClick = {
+                            LatTip.FASTER_TIER -> if (rep.fasterTier >= 0) TextButton(tr("Switch to {0}", tierLabel(rep.fasterTier)), onClick = {
                                 L.i("延迟自检：一键换档 → ${rep.fasterTier}")
                                 vm.setAiTune(tier = rep.fasterTier); vm.commitAiTune(); close()
                             }, modifier = Modifier.fillMaxWidth())
-                            LatTip.USE_LINK -> TextButton(tr("打开传音"), onClick = { close(); openLink() }, modifier = Modifier.fillMaxWidth())
+                            LatTip.USE_LINK -> TextButton(tr("Open Link"), onClick = { close(); openLink() }, modifier = Modifier.fillMaxWidth())
                             LatTip.APP_THROTTLED -> if (vm.aiSchedMode() != com.taocrypt.micmask.RvcSched.AUTO || vm.aiBacklog() != com.taocrypt.micmask.RvcBacklog.CAP_3)
-                                TextButton(tr("调度改自动、积压 3 块"), onClick = {
+                                TextButton(tr("Scheduling Auto, backlog 3 blocks"), onClick = {
                                     L.i("延迟自检：限频应用一键 → 调度自动、积压 3 块")
                                     vm.setAiSchedMode(com.taocrypt.micmask.RvcSched.AUTO); vm.setAiBacklog(com.taocrypt.micmask.RvcBacklog.CAP_3); gen++
                                 }, modifier = Modifier.fillMaxWidth())
-                            LatTip.POWER_SAVE_OFF -> TextButton(tr("省电设置"), onClick = {
+                            LatTip.POWER_SAVE_OFF -> TextButton(tr("Power saving settings"), onClick = {
                                 runCatching { ctx.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                             }, modifier = Modifier.fillMaxWidth())
-                            LatTip.BATTERY_OPT -> if (s.ignoringBatteryOpt == false) TextButton(tr("电池优化设置"), onClick = { vm.addBatteryWhitelist { gen++ } }, modifier = Modifier.fillMaxWidth())
+                            LatTip.BATTERY_OPT -> if (s.ignoringBatteryOpt == false) TextButton(tr("Battery optimization settings"), onClick = { vm.addBatteryWhitelist { gen++ } }, modifier = Modifier.fillMaxWidth())
                             else -> {}
                         }
                     }
                 }
             }
         }
-        if (st.showLatNum) TextButton(tr("还是觉得高"), onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        TextButton(tr("关闭"), onClick = { close() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.textButtonColorsPrimary())
+        if (st.showLatNum) TextButton(tr("Still too high"), onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        TextButton(tr("Close"), onClick = { close() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.textButtonColorsPrimary())
     }
 }

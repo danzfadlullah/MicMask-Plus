@@ -179,10 +179,10 @@ fun ChromeBackButton(onClick: () -> Unit, hazeState: HazeState?, modifier: Modif
                 } else Modifier.background(fallback)
             )
             .border(0.8.dp, stroke, CircleShape)
-            .clickable(src, indication = null, role = Role.Button, onClickLabel = tr("返回"), onClick = onClick),
+            .clickable(src, indication = null, role = Role.Button, onClickLabel = tr("Back"), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(MiuixIcons.ChevronBackward, tr("返回"), tint = MiuixTheme.colorScheme.onSurface,
+        Icon(MiuixIcons.ChevronBackward, tr("Back"), tint = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.size(26.dp).graphicsLayer { translationX = -1.dp.toPx() })
     }
 }

@@ -46,7 +46,7 @@ class LiveFloatService : Service() {
             val i = Intent(ctx, LiveFloatService::class.java).setAction(if (on) "show" else "hide")
             runCatching { ctx.startService(i) }.onFailure { L.w("LiveFloatService：${it.message}") }
         }
-        private val MODES get() = listOf("AI", tr("普通"), tr("声卡"))
+        private val MODES get() = listOf("AI", tr("Basic"), tr("Card"))
         private const val ACCENT = 0xFF3482FF.toInt()
         private const val RING_OFF = 0x66FFFFFF
         val LOOK_KEYS = setOf("lf_ball_dp", "lf_ball_alpha", "lf_panel_scale", "lf_panel_alpha", "lf_autohide", "lf_panel_w", "lf_panel_h")
@@ -115,11 +115,11 @@ class LiveFloatService : Service() {
 
     private fun foreground() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, tr("变声悬浮窗"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(CH, tr("Voice changer floating window"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         val hide = PendingIntent.getService(this, 2, Intent(this, LiveFloatService::class.java).setAction("hide"), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("变声悬浮窗")).setContentText(tr("点小球展开：切换模式、预设、看性能"))
-            .addAction(Notification.Action.Builder(null, tr("关闭悬浮窗"), hide).build()).setOngoing(true).build()
+            .setContentTitle(tr("Voice changer floating window")).setContentText(tr("Tap the ball to expand: switch mode, presets, performance"))
+            .addAction(Notification.Action.Builder(null, tr("Close floating window"), hide).build()).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(NID, n)
     }
 
@@ -153,13 +153,13 @@ class LiveFloatService : Service() {
             }, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             // round5：麦克风临时静音角标（收起成小球时也看得出在静音）
             val badge = TextView(this@LiveFloatService).apply {
-                text = tr("静音"); setTextColor(Color.WHITE); textSize = 8f; typeface = Typeface.DEFAULT_BOLD; includeFontPadding = false
+                text = tr("Mute"); setTextColor(Color.WHITE); textSize = 8f; typeface = Typeface.DEFAULT_BOLD; includeFontPadding = false
                 gravity = Gravity.CENTER; background = round(MUTE_RED, 6); setPadding(dp(3), dp(1), dp(3), dp(1)); visibility = View.GONE
             }
             muteBadge = badge
             addView(badge, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         }
-        stat = TextView(this).apply { setTextColor(0xFFAAAAAA.toInt()); textSize = 10f * ps; typeface = Typeface.MONOSPACE; text = tr("读取中…") }
+        stat = TextView(this).apply { setTextColor(0xFFAAAAAA.toInt()); textSize = 10f * ps; typeface = Typeface.MONOSPACE; text = tr("Loading…") }
         modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         postRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -199,7 +199,7 @@ class LiveFloatService : Service() {
             addView(space(8)); addView(HorizontalScrollView(this@LiveFloatService).apply { isHorizontalScrollBarEnabled = false; addView(presetRow) })
             addView(postWrap)
             sfxHead.clear()
-            listOf(space(8), TextView(this@LiveFloatService).apply { text = tr("音效包"); setTextColor(0xFF999999.toInt()); textSize = 11f * ps }, space(2))
+            listOf(space(8), TextView(this@LiveFloatService).apply { text = tr("Sound Pack"); setTextColor(0xFF999999.toInt()); textSize = 11f * ps }, space(2))
                 .forEach { v -> sfxHead += v; addView(v) }
             addView(sfxRow)
         }
@@ -258,7 +258,7 @@ class LiveFloatService : Service() {
             if (n != ps) Prefs.main(applicationContext).edit().putFloat("lf_panel_scale", n).apply()
             scaleToast?.cancel()
             scaleToast = android.widget.Toast.makeText(applicationContext,
-                tr("内容缩放 {0}%", Math.round(n * 100)) + (if (n == ps) (if (step > 0) tr("（已最大）") else tr("（已最小）")) else ""), android.widget.Toast.LENGTH_SHORT).also { it.show() }
+                tr("Content scale {0}%", Math.round(n * 100)) + (if (n == ps) (if (step > 0) tr(" (max)") else tr(" (min)")) else ""), android.widget.Toast.LENGTH_SHORT).also { it.show() }
         }
     }
 
@@ -284,7 +284,7 @@ class LiveFloatService : Service() {
             c.drawLine(cx + r, cy + r, cx + r - a, cy + r, pen); c.drawLine(cx + r, cy + r, cx + r, cy + r - a, pen)
         }
     }.apply {
-        contentDescription = tr("调整窗口大小")
+        contentDescription = tr("Resize window")
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = sdp(2) }
         var armed = false; var sx = 0f; var sy = 0f; var w0 = 0; var h0 = 0; var lastTap = 0L
         setOnClickListener {
@@ -521,19 +521,19 @@ class LiveFloatService : Service() {
         if (!speaker) {
             // 耳返（放在声卡后面）：只写「耳返」，颜色标识开关；戴耳机用，外放会啸叫
             val mon = st?.liveMonitor == true
-            modeRow.addView(chip(tr("耳返"), if (mon) ACCENT else 0x33FFFFFF, R1) { if (vm == null) openApp() else vm.requestLiveMonitor(!mon, fromFloat = true) })
+            modeRow.addView(chip(tr("Monitor"), if (mon) ACCENT else 0x33FFFFFF, R1) { if (vm == null) openApp() else vm.requestLiveMonitor(!mon, fromFloat = true) })
             // 降噪（通话录音源，带回声消除/降噪）：变声中切换会自动重启一次
             val aec = st?.liveAec == true
-            modeRow.addView(chip(tr("降噪"), if (aec) ACCENT else 0x33FFFFFF, R1) { if (vm == null) openApp() else vm.toggleLiveAecAnywhere() })
+            modeRow.addView(chip(tr("Noise Reduction"), if (aec) ACCENT else 0x33FFFFFF, R1) { if (vm == null) openApp() else vm.toggleLiveAecAnywhere() })
             // round5：麦克风临时静音（只在注入变声中显示）：人声置零，音效包 / 本地音频照常送出；停止变声自动复位
             if (on && MicInjector.liveOn) {
                 val muted = MicInjector.micMuted
-                modeRow.addView(chip(if (muted) tr("已静音") else tr("静音"), if (muted) MUTE_RED else 0x33FFFFFF, R1) { toggleMute() })
+                modeRow.addView(chip(if (muted) tr("Muted") else tr("Mute"), if (muted) MUTE_RED else 0x33FFFFFF, R1) { toggleMute() })
             }
             // after-211：AI 模式下「后期」按钮，点一下在 后期（无）→ 普通 → 声卡 之间循环，变声中即时生效
             if (mode == 0) {
                 val pf = st?.aiPostFx ?: 0
-                val name = if (pf == com.taocrypt.micmask.AiPostFx.CARD) tr("声卡") else if (pf == com.taocrypt.micmask.AiPostFx.NORMAL) tr("普通") else tr("后期")
+                val name = if (pf == com.taocrypt.micmask.AiPostFx.CARD) tr("Card") else if (pf == com.taocrypt.micmask.AiPostFx.NORMAL) tr("Basic") else tr("Post")
                 modeRow.addView(chip(name, if (pf != 0) ACCENT else 0x33FFFFFF, R1) { if (vm == null) openApp() else vm.toggleAiPostFx() })
             }
         }
@@ -558,7 +558,7 @@ class LiveFloatService : Service() {
             postRow.removeAllViews()
             postWrap.visibility = if (pm == 0 || vm == null || st == null) View.GONE else View.VISIBLE
             if (pm != 0 && vm != null && st != null) {
-                postRow.addView(TextView(this).apply { text = if (pm == 2) tr("声卡") else tr("普通"); setTextColor(0xFFBBBBBB.toInt()); textSize = 10.5f * ps
+                postRow.addView(TextView(this).apply { text = if (pm == 2) tr("Card") else tr("Basic"); setTextColor(0xFFBBBBBB.toInt()); textSize = 10.5f * ps
                     setPadding(0, 0, sdp(6), 0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_VERTICAL } })
                 if (pm == 1) {
                     pitchPresets.forEach { p -> postRow.addView(chip(tr(p.name), if (p.name == psel) ACCENT else 0x33FFFFFF) { vm.setPitchSemis(p.semis); vm.applyFxPreset(1, p.name, p.fx) }) }
@@ -577,9 +577,9 @@ class LiveFloatService : Service() {
             if (lastPresetKey.isNotEmpty() && key != lastPresetKey && st?.speakerMode == true && mode <= 1) vm?.clipReconvertIfStale(mode)
             lastPresetKey = key
             presetRow.removeAllViews()
-            if (vm == null || st == null) { presetRow.addView(chip(tr("先打开 App"), 0x33FFFFFF) { openApp() }); return }
+            if (vm == null || st == null) { presetRow.addView(chip(tr("Open the app first"), 0x33FFFFFF) { openApp() }); return }
             when (mode) {
-                0 -> st.liveVoices.forEach { v -> presetRow.addView(chip(vm.voiceLabel(v) + if (vm.isCompatVoice(v)) tr("·兼容") else "", if (v == sel) ACCENT else 0x33FFFFFF) { vm.setLiveVoice(v) }) }
+                0 -> st.liveVoices.forEach { v -> presetRow.addView(chip(vm.voiceLabel(v) + if (vm.isCompatVoice(v)) tr(" · compat") else "", if (v == sel) ACCENT else 0x33FFFFFF) { vm.setLiveVoice(v) }) }
                 1 -> {
                     pitchPresets.forEach { p -> presetRow.addView(chip(tr(p.name), if (p.name == sel) ACCENT else 0x33FFFFFF) { vm.setPitchSemis(p.semis); vm.applyFxPreset(1, p.name, p.fx) }) }
                     st.userPresets[1].orEmpty().forEach { p -> presetRow.addView(chip("★" + p.name, if (p.name == sel) ACCENT else 0x33FFFFFF) { vm.applyUserPreset(p) }) }
@@ -597,8 +597,8 @@ class LiveFloatService : Service() {
         Thread {
             val err = MicInjector.setMicMute(want)
             h.post {
-                if (err != null) android.widget.Toast.makeText(applicationContext, tr("静音失败：{0}", err), android.widget.Toast.LENGTH_SHORT).show()
-                else android.widget.Toast.makeText(applicationContext, if (want) tr("麦克风已静音：对方听不到你说话，音效和本地音频照常播放") else tr("已取消静音"), android.widget.Toast.LENGTH_SHORT).show()
+                if (err != null) android.widget.Toast.makeText(applicationContext, tr("Couldn't mute: {0}", err), android.widget.Toast.LENGTH_SHORT).show()
+                else android.widget.Toast.makeText(applicationContext, if (want) tr("Mic muted: others can't hear you; sound effects and local audio still play") else tr("Unmuted"), android.widget.Toast.LENGTH_SHORT).show()
                 paintRing(vm()?.state?.value?.liveOn == true); refresh(true)
             }
         }.start()
@@ -617,13 +617,13 @@ class LiveFloatService : Service() {
         sfxRow.removeAllViews(); sfxChips.clear(); sfxScrolls.clear(); sfxStop = null
         sfxHead.forEach { it.visibility = View.VISIBLE }; sfxRow.visibility = View.VISIBLE
         if (vm == null || st == null) return
-        if (st.sounds.isEmpty()) sfxRow.addView(chip(tr("去 App 导入素材"), 0x33FFFFFF) { openApp() })
+        if (st.sounds.isEmpty()) sfxRow.addView(chip(tr("Import sounds in the app"), 0x33FFFFFF) { openApp() })
         val stopWrap = LinearLayout(this).apply { setPadding(0, sdp(2), 0, sdp(2)); visibility = View.GONE
-            addView(chip(tr("■ 停止音效"), 0xFFE5484D.toInt()) { vm()?.stopSound() }) }
+            addView(chip(tr("■ Stop sound"), 0xFFE5484D.toInt()) { vm()?.stopSound() }) }
         sfxStop = stopWrap; sfxRow.addView(stopWrap)
         // 按分组展示：每组一个小标题 + 一行横向滚动
         st.sounds.filter { it.pack !in st.packsOff }.groupBy { it.pack }.forEach { (pack, list) ->
-            val title = when (pack) { SoundBoard.PACK_FX -> tr("预设音效"); SoundBoard.PACK_LOCAL -> tr("本地音频"); else -> PresetSfxNames.displayName(pack, I18n.indonesian) }
+            val title = when (pack) { SoundBoard.PACK_FX -> tr("Preset SFX"); SoundBoard.PACK_LOCAL -> tr("Local Audio"); else -> PresetSfxNames.displayName(pack, I18n.indonesian) }
             sfxRow.addView(TextView(this).apply { text = "▍$title"; setTextColor(0xFFBBBBBB.toInt()); textSize = 10.5f * ps; setPadding(0, sdp(4), 0, sdp(3)) })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             list.forEach { so ->
@@ -658,11 +658,11 @@ class LiveFloatService : Service() {
         if (!::recBtn.isInitialized) return
         val rec = st?.recording == true; val busy = st?.clipBusy == true; val playing = st?.qqPlaying == true
         recBtn.text = when {
-            st == null -> tr("先打开 App")
+            st == null -> tr("Open the app first")
             busy -> "${st.clipStage} ${Math.round(st.clipProgress * 100)}%"
-            recCancel -> tr("松开取消")
-            rec -> tr("录音中 %d:%02d · 松手转换，上滑取消").format(st.recElapsedMs / 60000, st.recElapsedMs / 1000 % 60)
-            else -> tr("按住 录一句")
+            recCancel -> tr("Release to cancel")
+            rec -> tr("Recording %d:%02d · release to convert, slide up to cancel").format(st.recElapsedMs / 60000, st.recElapsedMs / 1000 % 60)
+            else -> tr("Hold to record a line")
         }
         recBtn.background = round(when { recCancel -> 0xFFE5484D.toInt(); rec -> ACCENT; busy -> 0x22FFFFFF; else -> 0x33FFFFFF }, R2)
         if (::playBtn.isInitialized) {
@@ -685,7 +685,7 @@ class LiveFloatService : Service() {
                 vm == null || st == null -> openApp()
                 st.qqPlaying -> vm.stopQqLoop()
                 st.clipBusy || st.recording -> {}
-                st.qqPendingName == null -> android.widget.Toast.makeText(applicationContext, tr("还没有录音，先按住录一句"), android.widget.Toast.LENGTH_SHORT).show()
+                st.qqPendingName == null -> android.widget.Toast.makeText(applicationContext, tr("No recording yet, hold to record first"), android.widget.Toast.LENGTH_SHORT).show()
                 else -> vm.clipPlay(st.liveMode.coerceAtMost(1))
             }
             h.postDelayed({ paintRec(vm()?.state?.value) }, 80); scheduleHide()
@@ -703,7 +703,7 @@ class LiveFloatService : Service() {
                     when {
                         vm == null || st == null -> openApp()
                         st.clipBusy -> {}
-                        !vm.hasMicPermission() -> { android.widget.Toast.makeText(applicationContext, tr("需要麦克风权限才能录音"), android.widget.Toast.LENGTH_SHORT).show(); openApp() }
+                        !vm.hasMicPermission() -> { android.widget.Toast.makeText(applicationContext, tr("Microphone permission is required to record"), android.widget.Toast.LENGTH_SHORT).show(); openApp() }
                         else -> { y0 = e.rawY; active = true; v.parent?.requestDisallowInterceptTouchEvent(true)
                             runCatching { v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY) }; vm.clipStart() }
                     }
@@ -730,11 +730,11 @@ class LiveFloatService : Service() {
         val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         val ss = if (MicInjector.liveOn) MicInjector.sysStat() else null
         val cpu = ss?.cpu?.takeIf { it >= 0 }?.let { "%.0f%%".format(it) } ?: "—"
-        val temp = ss?.temp?.takeIf { it > 0 }?.let { "%.0f℃".format(it) } ?: if (bat > 0) tr("电池%.0f℃").format(bat / 10f) else "—"
+        val temp = ss?.temp?.takeIf { it > 0 }?.let { "%.0f℃".format(it) } ?: if (bat > 0) tr("Battery %.0f℃").format(bat / 10f) else "—"
         val rss = ss?.rssMb?.takeIf { it > 0 }?.let { "${it}M" } ?: "—"
         // 一行显示：段内不断行（不换行空格），宽度不够时才在段与段之间换行
-        val segs = mutableListOf("CPU $cpu", temp, tr("内存 %.1f/%.1fG").format(avail / 1024f, total / 1024f) + if (mi.lowMemory) " ⚠" else "")
-        if (ss != null) { segs += tr("进程 {0}", rss); segs += tr("断流 {0}", ss.underruns) } else segs += tr("未开始变声")
+        val segs = mutableListOf("CPU $cpu", temp, tr("RAM %.1f/%.1fG").format(avail / 1024f, total / 1024f) + if (mi.lowMemory) " ⚠" else "")
+        if (ss != null) { segs += tr("Proc {0}", rss); segs += tr("Underruns {0}", ss.underruns) } else segs += tr("Voice changing not started")
         // 每段内部用不换行空格 + 词连接符（U+2060）粘住，只在段与段之间换行，避免「进/程624M」这种拆字
         return segs.joinToString("  ") { seg -> seg.replace(' ', '\u00A0').toList().joinToString("\u2060") }
     }

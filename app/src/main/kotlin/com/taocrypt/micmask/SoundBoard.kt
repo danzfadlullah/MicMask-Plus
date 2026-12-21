@@ -89,16 +89,16 @@ object SoundBoard {
                     } else if (AUDIO_EXT.containsMatchIn(base)) {
                         val f = File(work, "${files.size}_" + safe(base))
                         f.outputStream().use { o -> val b = ByteArray(1 shl 16); while (true) { val n = z.read(b); if (n < 0) break; total += n
-                            if (total > 300L shl 20) throw java.io.IOException(tr("音效包过大")); o.write(b, 0, n) } }
+                            if (total > 300L shl 20) throw java.io.IOException(tr("Sound pack too large")); o.write(b, 0, n) } }
                         files[base] = f
                     }
                 }
             }
-            val m = manifest ?: throw IllegalArgumentException(tr("音效包缺少 manifest.json"))
-            if (m.optString("format", "mim3") != "mim3") throw IllegalArgumentException(tr("不是 mim3 声明文件"))
-            if (m.optInt("version", 1) > 1) throw IllegalArgumentException(tr("音效包版本过新，请更新 MicMask"))
+            val m = manifest ?: throw IllegalArgumentException(tr("Sound pack is missing manifest.json"))
+            if (m.optString("format", "mim3") != "mim3") throw IllegalArgumentException(tr("Not a mim3 manifest"))
+            if (m.optInt("version", 1) > 1) throw IllegalArgumentException(tr("Sound pack version is too new, please update MicMask"))
             val group = safe(m.optString("group").ifBlank { m.optString("name").ifBlank { fallbackName } })
-            require(group != PACK_LOCAL) { tr("分组名不能叫「本地」") }
+            require(group != PACK_LOCAL) { tr("Group name can't be \"Local\"") }
             val list = m.optJSONArray("sounds")
             val pairs = ArrayList<Pair<File, String>>()
             if (list != null && list.length() > 0) {
@@ -108,9 +108,9 @@ object SoundBoard {
                     pairs += f to o.optString("name").ifBlank { fn.substringBeforeLast('.') }
                 }
             } else files.forEach { (k, f) -> pairs += f to k.substringBeforeLast('.') }
-            require(pairs.isNotEmpty()) { tr("音效包里没有音频") }
+            require(pairs.isNotEmpty()) { tr("No audio in the sound pack") }
             val out = pairs.mapNotNull { (f, n) -> runCatching { importFile(ctx, f, group, n) }.onFailure { L.e("mim3 解码 $n 失败", it) }.getOrNull() }
-            require(out.isNotEmpty()) { tr("音效包里的音频都无法解码") }
+            require(out.isNotEmpty()) { tr("None of the audio in the sound pack could be decoded") }
             runCatching {
                 val meta = org.json.JSONObject().put("group", group).put("author", m.optString("author")).put("description", m.optString("description"))
                     .put("created", m.optString("created")).put("version", m.optInt("version", 1))
@@ -140,8 +140,8 @@ object SoundBoard {
 
     /** 把选中的音频原样（不转码）打包成 .mim3，写到 下载/MicMask/<分组>.mim3，返回路径 */
     fun buildMim3(ctx: Context, group: String, author: String, desc: String, items: List<PackItem>): String {
-        val g = safe(group); require(g != PACK_LOCAL) { tr("分组名不能叫「本地」") }
-        require(items.isNotEmpty()) { tr("至少选一个音频") }
+        val g = safe(group); require(g != PACK_LOCAL) { tr("Group name can't be \"Local\"") }
+        require(items.isNotEmpty()) { tr("Select at least one audio file") }
         val used = HashSet<String>()
         val arr = org.json.JSONArray()
         val entries = items.map { it ->
@@ -155,20 +155,20 @@ object SoundBoard {
             .put("app", "MicMask " + BuildConfig.VERSION_NAME).put("sounds", arr)
         val name = writeMim3(ctx, g, m, entries.map { (fn, u) -> fn to { z: java.io.OutputStream -> ctx.contentResolver.openInputStream(u)!!.use { it.copyTo(z) }; Unit } })
         L.i("mim3 打包 分组=$g 作者=$author 共 ${entries.size} 个 → 下载/MicMask/$name")
-        return tr("下载/MicMask/{0}", name)
+        return tr("Download/MicMask/{0}", name)
     }
 
     /** 写 .mim3（zip）到 下载/MicMask/，返回实际文件名 */
     private fun writeMim3(ctx: Context, g: String, m: org.json.JSONObject, entries: List<Pair<String, (java.io.OutputStream) -> Unit>>): String {
         // round5 lint NewApi：MediaStore.Downloads 是 API 29
-        if (android.os.Build.VERSION.SDK_INT < 29) throw IllegalStateException(tr("Android 9 及以下暂不支持导出音效包到下载目录"))
+        if (android.os.Build.VERSION.SDK_INT < 29) throw IllegalStateException(tr("Exporting sound packs to Downloads isn't supported on Android 9 and below"))
         var name = "$g.mim3"
         val cv = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
             put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
             put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/MicMask")
         }
-        val out = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException(tr("无法在下载目录创建文件"))
+        val out = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException(tr("Can't create a file in the Download folder"))
         try {
             ctx.contentResolver.openOutputStream(out)!!.use { os ->
                 java.util.zip.ZipOutputStream(os).use { z ->
@@ -184,7 +184,7 @@ object SoundBoard {
     /** 把已导入的一个分组导出成 .mim3（音频以 48k 单声道 WAV 存放），返回路径 */
     fun exportGroup(ctx: Context, group: String, author: String = "", desc: String = ""): String {
         val list = list(ctx).filter { it.pack == group }
-        require(list.isNotEmpty()) { tr("这个分组是空的") }
+        require(list.isNotEmpty()) { tr("This group is empty") }
         val info = packInfo(ctx, group)
         val arr = org.json.JSONArray()
         val used = HashSet<String>()
@@ -207,7 +207,7 @@ object SoundBoard {
             .put("app", "MicMask " + BuildConfig.VERSION_NAME).put("sounds", arr)
         val name = writeMim3(ctx, safe(g), m, entries)
         L.i("mim3 导出 分组=$group 共 ${entries.size} 个 → 下载/MicMask/$name")
-        return tr("下载/MicMask/{0}", name)
+        return tr("Download/MicMask/{0}", name)
     }
 
     /** 音效包里已有的分组（用于「添加音效」选择分组） */
@@ -263,10 +263,10 @@ object SoundBoard {
         val tmpDir = File(ctx.cacheDir, "share-import").also { it.mkdirs() }
         val tmp = File(tmpDir, "${System.nanoTime()}.$ext")
         try {
-            val n = (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException(tr("打不开分享的文件"))).use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
-            if (n <= 0L) throw java.io.IOException(tr("分享的文件是空的"))
+            val n = (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException(tr("Can't open the shared file"))).use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+            if (n <= 0L) throw java.io.IOException(tr("The shared file is empty"))
             val head = runCatching { tmp.inputStream().use { s -> ByteArray(12).let { b -> val k = s.read(b); if (k > 0) String(b, 0, k, Charsets.ISO_8859_1) else "" } } }.getOrDefault("")
-            if (head.contains("#!SILK")) throw IllegalArgumentException(tr("这是 QQ/微信的 SILK 语音，手机系统解不开，请先转成 mp3/wav"))
+            if (head.contains("#!SILK")) throw IllegalArgumentException(tr("This is a QQ/WeChat SILK voice clip, which Android can't decode. Convert it to mp3/wav first"))
             return save(ctx, pack, name, decode(null, tmp.absolutePath))
         } finally { tmp.delete() }
     }
@@ -277,7 +277,7 @@ object SoundBoard {
     }
 
     private fun save(ctx: Context, pack: String, name: String, pcm: ShortArray): Sound {
-        require(pcm.size > SR / 20) { tr("解码后没有声音") }
+        require(pcm.size > SR / 20) { tr("No sound after decoding") }
         val d = File(dir(ctx), safe(pack)).also { it.mkdirs() }
         var f = File(d, "$name.pcm"); var k = 2
         while (f.exists()) f = File(d, "$name ($k).pcm").also { k++ }
@@ -301,18 +301,18 @@ object SoundBoard {
      * 预设音效分组（效果包）不能改名：预设音效固定装在这里。
      */
     fun renameGroup(ctx: Context, from: String, input: String): Pair<String?, String?> {
-        if (from == PACK_FX || from == PACK_LOCAL) return null to tr("预设音效和本地音频分组不能改名")
+        if (from == PACK_FX || from == PACK_LOCAL) return null to tr("The preset sounds and local audio groups can't be renamed")
         val src = File(dir(ctx), from)
-        if (!src.isDirectory) return null to tr("分组不存在")
+        if (!src.isDirectory) return null to tr("Group not found")
         val groups = list(ctx).map { it.pack }.distinct() + ((dir(ctx).listFiles() ?: emptyArray()).filter { it.isDirectory }.map { it.name })
         return when (val c = SfxGroups.checkNew(input, groups.distinct(), from)) {
-            is SfxGroups.Check.Empty -> null to tr("分组名不能为空")
-            is SfxGroups.Check.Reserved -> null to tr("「{0}」是保留名，换一个", input.trim())
+            is SfxGroups.Check.Empty -> null to tr("Group name can't be empty")
+            is SfxGroups.Check.Reserved -> null to tr("\"{0}\" is a reserved name; choose another", input.trim())
             is SfxGroups.Check.Same -> from to null
-            is SfxGroups.Check.Exists -> null to tr("已有分组「{0}」：要合并，请多选音效后用「移动到分组」", c.name)
+            is SfxGroups.Check.Exists -> null to tr("A group named \"{0}\" already exists. To merge, multi-select the sounds and use \"Move to group\"", c.name)
             is SfxGroups.Check.Ok -> {
                 val dst = File(dir(ctx), c.name)
-                if (!src.renameTo(dst)) return null to tr("改名失败")
+                if (!src.renameTo(dst)) return null to tr("Rename failed")
                 runCatching {
                     val m = File(dst, META); if (m.exists()) { val o = org.json.JSONObject(m.readText()); o.put("group", c.name); m.writeText(o.toString()) }
                 }.onFailure { L.w("分组改名：更新 $META 失败 ${it.message}") }
@@ -340,7 +340,7 @@ object SoundBoard {
         if (fd != null) ex.setDataSource(fd) else ex.setDataSource(path!!)
         try {
             val ti = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ?: throw IllegalArgumentException(tr("不是音频文件"))
+                ?: throw IllegalArgumentException(tr("Not an audio file"))
             ex.selectTrack(ti)
             val inFmt = ex.getTrackFormat(ti)
             val codec = MediaCodec.createDecoderByType(inFmt.getString(MediaFormat.KEY_MIME)!!)

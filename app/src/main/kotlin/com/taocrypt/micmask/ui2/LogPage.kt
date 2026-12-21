@@ -65,18 +65,18 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class Lv(val c: Char, val name: String, val color: Color)
 private val LEVELS get() = listOf(
-    Lv('E', tr("错误"), Color(0xFFE5484D)),
-    Lv('W', tr("警告"), Color(0xFFF5A524)),
-    Lv('I', tr("信息"), Color(0xFF3B82F6)),
-    Lv('D', tr("调试"), Color(0xFF8B8B8B)),
-    Lv('M', tr("指标"), Color(0xFF14B8A6)),
+    Lv('E', tr("Error"), Color(0xFFE5484D)),
+    Lv('W', tr("Warn"), Color(0xFFF5A524)),
+    Lv('I', tr("Info"), Color(0xFF3B82F6)),
+    Lv('D', tr("Debug"), Color(0xFF8B8B8B)),
+    Lv('M', tr("Metrics"), Color(0xFF14B8A6)),
 )
 private fun lvColor(c: Char) = LEVELS.firstOrNull { it.c == c }?.color ?: Color.Gray
 
 private fun copy(ctx: Context, text: String, what: String) {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
-    cm.setPrimaryClip(ClipData.newPlainText(tr("MicMask 日志"), text))
-    Toast.makeText(ctx, tr("已复制{0}", what), Toast.LENGTH_SHORT).show()
+    cm.setPrimaryClip(ClipData.newPlainText(tr("MicMask logs"), text))
+    Toast.makeText(ctx, tr("Copied {0}", what), Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -127,7 +127,7 @@ fun LogPage(vm: MainViewModel) {
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         // 搜索与筛选固定在顶部，让出模糊顶栏的高度（日志列表在其下方滚动）
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        TextField(value = q, onValueChange = { q = it }, label = tr("搜索内容或线程"), singleLine = true,
+        TextField(value = q, onValueChange = { q = it }, label = tr("Search text or thread"), singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
         // 级别：多选
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -149,12 +149,12 @@ fun LogPage(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf<String?>(null) + cats).forEach { c ->
                 val on = cat == c
-                Text(c ?: tr("全部"), fontSize = 12.sp, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
+                Text(c ?: tr("All"), fontSize = 12.sp, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) primary else chipBg)
                         .clickable { cat = c }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
         }
-        Text(tr("{0} / {1} 条", shown.size, all.size) + (if (paused) tr(" · 已暂停") else tr(" · 实时")) + tr(" · 点按展开，长按复制"),
+        Text(tr("{0} / {1} lines", shown.size, all.size) + (if (paused) tr(" · Paused") else tr(" · Live")) + tr(" · Tap to expand, long-press to copy"),
             fontSize = 11.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -165,7 +165,7 @@ fun LogPage(vm: MainViewModel) {
                         .pointerInput(e.seq) {
                             detectTapGestures(
                                 onTap = { expanded = if (open) expanded - e.seq else expanded + e.seq },
-                                onLongPress = { copy(ctx, e.line(), tr("这一条")) })
+                                onLongPress = { copy(ctx, e.line(), tr("this line")) })
                         }
                         .padding(horizontal = 12.dp, vertical = 4.dp)) {
                         // uiround2：展开 / 收起整条日志时色条长度与行高平滑过渡
@@ -182,7 +182,7 @@ fun LogPage(vm: MainViewModel) {
                 }
             }
             if (!follow && shown.isNotEmpty()) {
-                Text(tr("↓ 回到最新"), fontSize = 13.sp, color = MiuixTheme.colorScheme.onPrimary,
+                Text(tr("↓ Back to latest"), fontSize = 13.sp, color = MiuixTheme.colorScheme.onPrimary,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).clip(RoundedCornerShape(50)).background(primary)
                         .clickable { follow = true }.padding(horizontal = 14.dp, vertical = 8.dp))
             }
@@ -190,20 +190,20 @@ fun LogPage(vm: MainViewModel) {
 
         // 底部操作
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Action(if (paused) tr("继续") else tr("暂停")) { paused = !paused }
-            Action(tr("复制")) { copy(ctx, shown.takeLast(2000).joinToString("\n") { it.line() }, tr("{0} 条", minOf(shown.size, 2000))) }
-            Action(tr("分享")) {
+            Action(if (paused) tr("Resume") else tr("Pause")) { paused = !paused }
+            Action(tr("Copy")) { copy(ctx, shown.takeLast(2000).joinToString("\n") { it.line() }, tr("{0} items", minOf(shown.size, 2000))) }
+            Action(tr("Share")) {
                 val text = shown.takeLast(3000).joinToString("\n") { it.line() }
                 runCatching {
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, tr("MicMask 日志")).putExtra(Intent.EXTRA_TEXT, text), tr("分享日志"))
+                        .putExtra(Intent.EXTRA_SUBJECT, tr("MicMask logs")).putExtra(Intent.EXTRA_TEXT, text), tr("Share logs"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
             // 单击：填写标题和遇到的具体问题后导出；长按：直接导出（不填写，界面与手册均不提示）
-            Action(tr("导出"), onLongClick = { quickExport() }) { exportAsk = true }
-            Action(tr("清屏")) { L.clearView(); expanded = emptySet() }
-            Action(tr("自检")) { selfCheck = true }
+            Action(tr("Export"), onLongClick = { quickExport() }) { exportAsk = true }
+            Action(tr("Clear")) { L.clearView(); expanded = emptySet() }
+            Action(tr("Self-check")) { selfCheck = true }
         }
     }
     if (selfCheck) AdbSelfCheckDialog { selfCheck = false }
@@ -218,18 +218,18 @@ private fun doExportImpl(ctx: Context, scope: kotlinx.coroutines.CoroutineScope,
     scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { L.exportForShare(ctx, title, problem, quick, qq, kind) } }
         r.onSuccess { (f, saved) ->
-            Toast.makeText(ctx, if (saved != null) tr("已导出到 ") + saved else tr("已打包 {0}", f.name), Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, if (saved != null) tr("Exported to ") + saved else tr("Packed {0}", f.name), Toast.LENGTH_LONG).show()
             runCatching {
                 val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
                 val send = Intent(Intent.ACTION_SEND).setType("application/zip")
                     .putExtra(Intent.EXTRA_STREAM, uri)
-                    .putExtra(Intent.EXTRA_SUBJECT, title.trim().ifEmpty { tr("MicMask 日志") })
+                    .putExtra(Intent.EXTRA_SUBJECT, title.trim().ifEmpty { tr("MicMask logs") })
                     .putExtra(Intent.EXTRA_TEXT, problem.trim().take(2000))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 send.clipData = ClipData.newRawUri(f.name, uri)
-                ctx.startActivity(Intent.createChooser(send, tr("分享日志")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                ctx.startActivity(Intent.createChooser(send, tr("Share logs")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }.onFailure { L.w("日志导出：唤起分享失败 ${it.message}") }
-        }.onFailure { Toast.makeText(ctx, tr("导出失败：{0}", it.message), Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(ctx, tr("Export failed: {0}", it.message), Toast.LENGTH_LONG).show() }
     }
 }
 
@@ -244,13 +244,13 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
     var tried by remember { mutableStateOf(false) }
     val chk = remember(title, problem) { com.taocrypt.micmask.LogExportCheck.check(title, problem) }
     val qqOk = com.taocrypt.micmask.LogExportCheck.qqValid(qq)
-    WindowDialog(show = true, title = tr("导出日志"),
-        summary = tr("标题用作导出文件名；遇到的具体问题会写进压缩包里的 report.txt（至少 20 字）。日志不含录音。"),
+    WindowDialog(show = true, title = tr("Export logs"),
+        summary = tr("The title becomes the file name; the problem details go into report.txt inside the archive (at least 20 characters). Logs contain no recordings."),
         onDismissRequest = onDismiss) {
         Column {
-            Text(tr("问题类型（选填）"), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
+            Text(tr("Issue type (optional)"), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("延迟高" to tr("延迟高"), "下载慢或中断" to tr("下载慢或中断"), "断音卡顿" to tr("断音卡顿"), "对方听不到" to tr("对方听不到"), "其他" to tr("其他")).forEach { (k, t) ->
+                listOf("延迟高" to tr("High latency"), "下载慢或中断" to tr("Slow / interrupted download"), "断音卡顿" to tr("Dropouts / stutter"), "对方听不到" to tr("Others can't hear me"), "其他" to tr("Other")).forEach { (k, t) ->
                     val on = kind == k
                     Text(t, fontSize = 12.sp, maxLines = 1, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
@@ -262,40 +262,40 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
                 }
             }
             if (kind == "延迟高") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("先做一次延迟自检，结果会自动附进日志"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                TextButton(tr("延迟自检"), onClick = { LatencyHelpUi.open() })
+                Text(tr("Run a latency check first; the result is attached to the log"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                TextButton(tr("Latency check"), onClick = { LatencyHelpUi.open() })
             }
             if (kind == "下载慢或中断") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("通常是网络问题，与 App 无关；仍可继续导出"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                TextButton(tr("查看办法"), onClick = { com.taocrypt.micmask.repo.DownloadNetHint.open() })
+                Text(tr("Usually a network issue, not the app; you can still export"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                TextButton(tr("See fixes"), onClick = { com.taocrypt.micmask.repo.DownloadNetHint.open() })
             }
             Spacer(Modifier.height(8.dp))
-            TextField(value = title, onValueChange = { title = it.replace('\n', ' ').take(60) }, label = tr("标题（必填）"),
+            TextField(value = title, onValueChange = { title = it.replace('\n', ' ').take(60) }, label = tr("Title (required)"),
                 singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text(tr("请尽量详细描述情况或复现步骤（做了什么、出现了什么、什么时候开始），并建议留下 QQ 号方便联系，否则反馈可能被忽略。"),
+            Text(tr("Please describe what happened or how to reproduce it in as much detail as you can (what you did, what happened, when it started), and consider leaving your QQ number so we can reach you; otherwise the report may be ignored."),
                 fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp, start = 4.dp))
-            TextField(value = problem, onValueChange = { problem = it.take(2000) }, label = tr("遇到的具体问题（必填，至少 20 字）"),
+            TextField(value = problem, onValueChange = { problem = it.take(2000) }, label = tr("Problem details (required, at least 20 characters)"),
                 minLines = 4, maxLines = 10, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            TextField(value = qq, onValueChange = { v -> qq = v.filter { !it.isWhitespace() }.take(20) }, label = tr("QQ 号（选填）"),
+            TextField(value = qq, onValueChange = { v -> qq = v.filter { !it.isWhitespace() }.take(20) }, label = tr("QQ number (optional)"),
                 singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth())
             val fn = L.safeExportName(title)
-            Text(tr("文件名：{0}", (fn ?: "micmask-logs-" + tr("时间")) + ".zip"), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            Text(tr("File name: {0}", (fn ?: "micmask-logs-" + tr("Time")) + ".zip"), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             val hint = when (chk.issue) {
-                com.taocrypt.micmask.LogExportCheck.Issue.NONE -> if (!qqOk) tr("QQ 号应为 5–12 位数字，不想留可以清空") else null
-                com.taocrypt.micmask.LogExportCheck.Issue.TITLE_EMPTY -> tr("请填写标题")
-                com.taocrypt.micmask.LogExportCheck.Issue.REASON_SHORT -> tr("遇到的具体问题至少 {0} 字（现在 {1} 字，标点和空格不算）", com.taocrypt.micmask.LogExportCheck.MIN_REASON, chk.reasonCount)
-                com.taocrypt.micmask.LogExportCheck.Issue.REASON_REPEAT -> tr("请不要用重复的字或句子凑字数，具体说说遇到了什么、怎么复现")
+                com.taocrypt.micmask.LogExportCheck.Issue.NONE -> if (!qqOk) tr("The QQ number should be 5–12 digits; clear it if you'd rather not leave one") else null
+                com.taocrypt.micmask.LogExportCheck.Issue.TITLE_EMPTY -> tr("Please enter a title")
+                com.taocrypt.micmask.LogExportCheck.Issue.REASON_SHORT -> tr("Problem details need at least {0} characters (now {1}; spaces and punctuation don't count)", com.taocrypt.micmask.LogExportCheck.MIN_REASON, chk.reasonCount)
+                com.taocrypt.micmask.LogExportCheck.Issue.REASON_REPEAT -> tr("Please don't pad the problem details with repeated characters or sentences. Describe what happened and how to reproduce it")
             }
             // 没点过「导出」时只在具体问题已经开始写（或 QQ 号已填）之后提示，避免一打开就满屏红字
             if (hint != null && (tried || problem.isNotBlank() || qq.isNotBlank())) Text(hint, fontSize = 12.sp, color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp))
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("取消"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("导出并分享"), onClick = { tried = true; if (chk.ok && qqOk) onConfirm(title, problem, qq.trim(), kind) },
+                TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("Export and share"), onClick = { tried = true; if (chk.ok && qqOk) onConfirm(title, problem, qq.trim(), kind) },
                     modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }
@@ -319,8 +319,8 @@ val ADB_SELF_CHECK: String get() = listOf(
 @Composable
 private fun AdbSelfCheckDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    WindowDialog(show = true, title = tr("adb 自检命令"),
-        summary = tr("连上电脑、打开 USB 调试，在电脑终端逐条执行，把输出连同日志一起发给开发者。不需要 Shizuku。"),
+    WindowDialog(show = true, title = tr("adb self-check commands"),
+        summary = tr("Connect to a computer with USB debugging on, run these in a terminal and send the output with your logs to the developer. Shizuku not needed."),
         onDismissRequest = onDismiss) {
         Column {
             Text(ADB_SELF_CHECK, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
@@ -328,8 +328,8 @@ private fun AdbSelfCheckDialog(onDismiss: () -> Unit) {
                     .horizontalScroll(rememberScrollState()).padding(10.dp))
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(tr("关闭"), onClick = onDismiss, modifier = Modifier.weight(1f))
-                TextButton(tr("复制全部"), onClick = { copy(ctx, ADB_SELF_CHECK, tr("自检命令")); onDismiss() },
+                TextButton(tr("Close"), onClick = onDismiss, modifier = Modifier.weight(1f))
+                TextButton(tr("Copy all"), onClick = { copy(ctx, ADB_SELF_CHECK, tr("self-check commands")); onDismiss() },
                     modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
         }

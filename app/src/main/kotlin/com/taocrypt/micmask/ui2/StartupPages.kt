@@ -61,20 +61,20 @@ fun PermGatePage(vm: MainViewModel, st: UiState) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                tr("需要先授权 Shizuku 或 ROOT"),
+                tr("Authorize Shizuku or ROOT first"),
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
             Text(
-                tr("变声要把声音送进其他应用的麦克风，必须先有 Shizuku（或 ROOT）权限。没有授权就没办法继续，授权后即可使用。"),
+                tr("Voice changing sends your voice into other apps' microphones, which requires Shizuku (or ROOT) permission. Nothing can continue until it is granted; once granted you are good to go."),
                 Modifier.padding(top = 12.dp),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Text(
-                tr("步骤：安装并启动 Shizuku（可用无线调试启动），回到这里点「授权 Shizuku」并允许。"),
+                tr("Steps: install and start Shizuku (wireless debugging works), then come back here, tap Authorize Shizuku and allow it."),
                 Modifier.padding(top = 10.dp),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
@@ -82,18 +82,18 @@ fun PermGatePage(vm: MainViewModel, st: UiState) {
             )
             Spacer(Modifier.height(24.dp))
             TextButton(
-                tr("授权 Shizuku"),
+                tr("Authorize Shizuku"),
                 onClick = { vm.requestShizuku() },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
             TextButton(
-                tr("重新检查"),
+                tr("Check again"),
                 onClick = { vm.refreshInjectState() },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             )
             TextButton(
-                tr("下载 Shizuku"),
+                tr("Download Shizuku"),
                 onClick = {
                     openUrl(ctx, com.taocrypt.micmask.repo.ResourcePage.url(com.taocrypt.micmask.repo.ResourcePage.SHIZUKU))
                 },
@@ -114,9 +114,9 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
     val en = com.taocrypt.micmask.I18n.english
     val id = com.taocrypt.micmask.I18n.indonesian
     val title = when (st.wizardPhase) {
-        2 -> tr("正在测速")
-        3 -> tr("都设置好了")
-        else -> tr("下载必需模型")
+        2 -> tr("Benchmarking device")
+        3 -> tr("All set")
+        else -> tr("Download essential models")
     }
     Column(
         Modifier
@@ -154,7 +154,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                 when (st.wizardPhase) {
                     1 -> {
                         Text(
-                            tr("正在下载 {0}", st.dlName),
+                            tr("Downloading {0}", st.dlName),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -173,14 +173,14 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                     2 -> {
                         LaunchedEffect(st.wizardPhase) { vm.startWizardBenchIfNeeded() }
                         if (st.wizardModelsReady) Text(
-                            tr("模型已就绪，可直接测速"),
+                            tr("Models already downloaded, running the benchmark directly"),
                             Modifier.padding(bottom = 8.dp),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Text(
-                            tr("下载完成后会自动测试 ORT、NEON 和 NPU 三条声码器路径（约 1 分钟），测完会标出推荐路径，你再自己选。"),
+                            tr("After downloading, the ORT, NEON and NPU vocoder paths are tested automatically (about 1 minute). The recommended path is marked; you choose the rest yourself."),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -213,14 +213,14 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         }
                         Spacer(Modifier.height(18.dp))
                         TextButton(
-                            tr("跳过测试"),
+                            tr("Skip test"),
                             onClick = { vm.skipWizardBench() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     3 -> {
                         Text(
-                            tr("必需模型已就绪。选一条声码器路径就能开始变声。"),
+                            tr("Essential models are ready. Pick a vocoder path to start voice changing."),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
@@ -233,7 +233,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         )
                         Spacer(Modifier.height(20.dp))
                         Text(
-                            tr("选择路径"),
+                            tr("Choose a path"),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
@@ -257,7 +257,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        if (ms >= 0) "$name · ${ms}ms" else "$name · ${tr("不可用")}",
+                                        if (ms >= 0) "$name · ${ms}ms" else "$name · ${tr("Unavailable")}",
                                         fontSize = 13.sp, maxLines = 1,
                                         color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                                     )
@@ -265,7 +265,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                             }
                         }
                         if (st.wizardRecommendedPath != 0) Text(
-                            tr("推荐：{0}", when (st.wizardRecommendedPath) { 1 -> "ORT"; 2 -> "NEON"; else -> "NPU" }),
+                            tr("Recommended: {0}", when (st.wizardRecommendedPath) { 1 -> "ORT"; 2 -> "NEON"; else -> "NPU" }),
                             Modifier.padding(top = 10.dp),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -273,7 +273,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         )
                         val anyPath = st.wizardPathMsOrt >= 0 || st.wizardPathMsNeon >= 0 || st.wizardPathMsNpu >= 0
                         if (anyPath && st.wizardPathChoice == 0) Text(
-                            tr("Ketuk salah satu jalur di atas dulu, baru tekan Selesai. Rekomendasi hanya saran."),
+                            tr("Tap one of the paths above first, then press Done. The recommendation is only a suggestion."),
                             Modifier.padding(top = 8.dp),
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -288,7 +288,7 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         )
                         Spacer(Modifier.height(20.dp))
                         TextButton(
-                            tr("完成"),
+                            tr("Done"),
                             onClick = { vm.finishEssentialWizard() },
                             enabled = com.taocrypt.micmask.WizardPathProbe.canFinish(st.wizardPathChoice) { code ->
                                 when (code) { 1 -> st.wizardPathMsOrt; 2 -> st.wizardPathMsNeon; else -> st.wizardPathMsNpu }
@@ -300,12 +300,12 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
 
                     else -> {
                         Text(
-                            tr("变声功能需要先下载几个基础模型（约 380 MB，建议用 Wi-Fi）。下好后会自动测速，选出最适合这台手机的设置，你不用自己调。"),
+                            tr("Voice changing needs a few base models first (~380 MB, Wi-Fi recommended). After downloading, the app auto-benchmarks and picks the best settings for this phone — no manual tweaking needed."),
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            tr("· HuBERT（内容特征）117 MB\n· RMVPE（音调）94 MB\n· ATRI 合成器（实时变声）80 MB\n· 句级合成器 + 检索索引 75 MB"),
+                            tr("· HuBERT (content features) 117 MB\n· RMVPE (pitch) 94 MB\n· ATRI synthesizer (live) 80 MB\n· Sentence synthesizer + index 75 MB"),
                             Modifier.padding(top = 12.dp),
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center,
@@ -320,13 +320,13 @@ fun WizardPage(vm: MainViewModel, st: UiState) {
                         )
                         Spacer(Modifier.height(20.dp))
                         TextButton(
-                            tr("现在下载"),
+                            tr("Download now"),
                             onClick = { vm.downloadEssentialModels() },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                         TextButton(
-                            tr("稍后再说"),
+                            tr("Later"),
                             onClick = { vm.dismissEssentialWizard() },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         )

@@ -71,8 +71,8 @@ object MicInjector {
      * 返回给用户看的结果。需要 Shizuku。
      */
     fun repairAudio(app: Context): String {
-        if (privMode) { runCatching { stopLive() }; return tr("已停止变声并还原麦克风（系统权限模式无法检查其他应用是否被禁止播放声音）") }
-        if (!shizukuPermitted()) return if (rootMode) tr("需要 Root 授权才能还原") else tr("需要 Shizuku 授权才能还原")
+        if (privMode) { runCatching { stopLive() }; return tr("Voice changing stopped and the microphone restored (in system permission mode MicMask can't check whether other apps are blocked from playing audio)") }
+        if (!shizukuPermitted()) return if (rootMode) tr("Root permission is needed to restore") else tr("Shizuku authorization is required to restore")
         runCatching { stopLive() }
         // 注释里一直说「清掉残留注入进程」，以前没做：保留当前连着的，其余结束（exitstuck）
         val connected = binder?.pingBinder() == true
@@ -88,9 +88,9 @@ object MicInjector {
         }
         val names = { l: List<String> -> l.joinToString("、") { p -> runCatching { app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(p, 0)).toString() }.getOrDefault(p) } }
         return when {
-            m.isEmpty() -> tr("已停止变声并还原麦克风；没有应用被禁止播放声音")
-            failed.isEmpty() -> tr("已恢复 {0} 的声音，请把它们彻底关掉再打开", names(fixed))
-            else -> tr("已恢复 {0}；{1} 改不回来，请在系统设置里检查", names(fixed).ifEmpty { tr("无") }, names(failed))
+            m.isEmpty() -> tr("Stopped voice changing and restored the microphone; no apps were blocked from playing audio")
+            failed.isEmpty() -> tr("Restored audio for {0}. Fully close and reopen them", names(fixed))
+            else -> tr("Restored {0}; couldn't restore {1}, check in system settings", names(fixed).ifEmpty { tr("none") }, names(failed))
         }
     }
 
@@ -189,9 +189,9 @@ object MicInjector {
         scopeAuto = sp.getBoolean("scope_auto", sp.getString("qqInjectTarget", null) == null)
     }
 
-    fun notReadyMsg(): String = if (privMode) tr("系统权限不可用：请确认已刷入 MicMask 系统权限模块并重启手机")
-        else if (rootMode) tr("没有获取到 Root 权限，请在 Magisk / KernelSU / APatch 里允许 MicMask")
-        else if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) tr("还没授权 Shizuku") else tr("Shizuku 没有运行")
+    fun notReadyMsg(): String = if (privMode) tr("System permission unavailable: make sure the MicMask system permission module is installed and reboot the phone")
+        else if (rootMode) tr("Couldn't get root. Allow MicMask in Magisk / KernelSU / APatch")
+        else if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) tr("Shizuku not authorized yet") else tr("Shizuku is not running")
 
     /** 变声是否走 Shizuku 注入（已授权且用户没选普通模式） */
     fun shizukuGranted(): Boolean = shizukuPermitted() // fork: 普通模式已移除，不再看 forceNormal
@@ -257,7 +257,7 @@ object MicInjector {
                         if (app != null) {
                             if (!rootMode) runCatching { Shizuku.unbindUserService(args(app), conn, true) }
                             sweepInjectors(app, "注入进程版本不一致")
-                            main.post { selfLaunched = false; setPhase(Phase.CONNECTING, tr("正在启动注入服务…")); if (rootMode) startRoot(app) else startConnect(app) }
+                            main.post { selfLaunched = false; setPhase(Phase.CONNECTING, tr("Starting inject service…")); if (rootMode) startRoot(app) else startConnect(app) }
                         }
                     }.start()
                     return
@@ -294,7 +294,7 @@ object MicInjector {
         override fun onServiceDisconnected(name: ComponentName?) {
             binder = null
             noteDisconnect()
-            setPhase(Phase.IDLE, tr("注入服务断开"))
+            setPhase(Phase.IDLE, tr("Inject service disconnected"))
         }
     }
 
@@ -313,13 +313,13 @@ object MicInjector {
         }
         // alpha.32：已记住本机是第三方 Shizuku 兼容版且自启也不行 → 不再启动注入进程（录音变声、传模型等不经过界面 toggleLive 的入口）
         if (shizukuCompatBlocked(ctx)) {
-            setPhase(Phase.ERROR, tr("启动失败：{0}", tr("当前 Shizuku 不是官方版")))
+            setPhase(Phase.ERROR, tr("Failed to start: {0}", tr("This Shizuku isn't the official one")))
             main.post { onShizukuCompat?.invoke(true) }
             return
         }
         val first = synchronized(pendingAfterBind) { pendingAfterBind.add(then); pendingAfterBind.size == 1 }
         if (!first) return   // 已在连接中，排队
-        setPhase(Phase.CONNECTING, tr("正在启动注入服务…"))
+        setPhase(Phase.CONNECTING, tr("Starting inject service…"))
         bindAttempt = 0; selfLaunched = false
         val app = ctx.applicationContext
         appCtx = app
@@ -370,7 +370,7 @@ object MicInjector {
                     // 兼容版的用户服务已知会把注入进程带崩，自启也不行：不再回退，记住并弹说明
                     L.w("MicInjector 第三方 Shizuku 兼容版：自启 ${waited}s 没交回 binder，记住（${shizukuCompatKey(app)}），之后在这个模式下点开始直接弹说明、不再启动注入")
                     synchronized(pendingAfterBind) { pendingAfterBind.clear() }
-                    setPhase(Phase.ERROR, tr("启动失败：{0}", tr("当前 Shizuku 不是官方版")))
+                    setPhase(Phase.ERROR, tr("Failed to start: {0}", tr("This Shizuku isn't the official one")))
                     main.post { onShizukuCompat?.invoke(true) }
                     return
                 }
@@ -397,7 +397,7 @@ object MicInjector {
     private fun startRoot(app: Context) {
         val attempt = ++bindAttempt
         selfLaunched = true
-        setPhase(Phase.CONNECTING, tr("正在启动注入服务（Root）…"))
+        setPhase(Phase.CONNECTING, tr("Starting injection service (root)…"))
         Thread { selfLaunch(app) }.start()
         val t0 = android.os.SystemClock.elapsedRealtime()
         fun check() {
@@ -412,7 +412,7 @@ object MicInjector {
             } else {
                 synchronized(pendingAfterBind) { pendingAfterBind.clear() }
                 selfLaunched = false
-                setPhase(Phase.ERROR, tr("Root 模式启动注入服务失败，请导出日志反馈"))
+                setPhase(Phase.ERROR, tr("Root mode couldn't start the injection service. Please export logs and report"))
             }
         }
         main.postDelayed({ check() }, 1000)
@@ -500,7 +500,7 @@ object MicInjector {
                 present && code != MODULE_BUILD -> "versionCode $code"
                 else -> null
             }
-            got?.let { tr("模块版本与 App 不一致（手机上的模块：{0}，App 需要：{1}）：请重新刷入与 App 同版本的模块并重启", it, MODULE_BUILD) }
+            got?.let { tr("The module doesn't match this app version (module on phone: {0}, app needs: {1}). Re-flash the module from the same release as the app and reboot.", it, MODULE_BUILD) }
         }.getOrNull()
     }
     /** 进程内供音可用：Zygisk loader 生效 + 共享通道在 */
@@ -509,10 +509,10 @@ object MicInjector {
     fun zygUnavailableWhy(): String = when {
         // 2.1.4：模块上次开机没完成，自动关掉了进程内供音（zygisk → zygisk.off）
         ShmSink.status().lineSequence().any { it == "mode=soft" || it == "mode=partial" } && zygiskVersion() == null ->
-            tr("上次开机异常，模块已自动关闭进程内供音：到「设置 → 运行模式 → 模块自救」里恢复")
-        zygiskVersion() == null && !ShmSink.present() -> tr("没有检测到新版 MicMask 模块（需刷入含进程内供音的模块并重启）")
-        zygiskVersion() == null -> tr("模块已装但 Zygisk 没有生效：请在 Magisk 开启 Zygisk，KernelSU / APatch 需装 Zygisk Next 等")
-        !ShmSink.present() -> tr("Zygisk 已生效但共享通道 /dev/micmask 不存在：请重启手机")
+            tr("The last boot failed, so the module turned off in-process audio automatically. Restore it under Settings → Run mode → Module rescue")
+        zygiskVersion() == null && !ShmSink.present() -> tr("New MicMask module not detected (flash the module with in-process audio and reboot)")
+        zygiskVersion() == null -> tr("Module installed but Zygisk is not active: enable Zygisk in Magisk; KernelSU / APatch need Zygisk Next or similar")
+        !ShmSink.present() -> tr("Zygisk is active but the shared channel /dev/micmask is missing: please reboot")
         else -> ""
     }
     /** 用户开启了进程内供音（设置「运行模式」） */
@@ -529,7 +529,7 @@ object MicInjector {
         val direct = ShmSink.writeTargets(text) ?: return null
         if (binder == null) return direct
         return runCatching {
-            call(InjectorService.TX_SINK, { it.writeInt(2); it.writeString(text) }) { r -> if (r.readInt() == InjectorService.SINK_MAGIC) r.readString() else tr("注入服务版本过旧") }
+            call(InjectorService.TX_SINK, { it.writeInt(2); it.writeString(text) }) { r -> if (r.readInt() == InjectorService.SINK_MAGIC) r.readString() else tr("Injection service is too old") }
         }.getOrElse { it.message ?: direct }
     }
 
@@ -544,7 +544,7 @@ object MicInjector {
         val why = when {
             !want -> null
             !zygAvailable() -> zygUnavailableWhy()
-            ZygDeny.allowed(zygTargets).isEmpty() -> tr("进程内供音的目标应用白名单为空")
+            ZygDeny.allowed(zygTargets).isEmpty() -> tr("The in-process audio target list is empty")
             else -> null
         }
         val wantShm = want && why == null
@@ -589,7 +589,7 @@ object MicInjector {
         } catch (t: Throwable) {
             L.e("MicInjector 系统权限模式启动注入服务失败", t)
             synchronized(pendingAfterBind) { pendingAfterBind.clear() }
-            setPhase(Phase.ERROR, tr("启动注入服务失败：{0}", t.message))
+            setPhase(Phase.ERROR, tr("Failed to start inject service: {0}", t.message))
         }
     }
 
@@ -651,18 +651,18 @@ object MicInjector {
      * 每个 pid、原因、结果都写日志。需要 Shizuku / Root；系统权限模式没有独立进程，直接返回。返回给用户看的摘要。
      */
     fun sweepInjectors(app: Context?, why: String, keep: Int = -1): String = synchronized(sweepLock) {
-        if (privMode) return tr("系统权限模式没有独立的注入进程")
-        if (!shizukuPermitted()) return if (rootMode) tr("需要 Root 授权才能结束注入进程") else tr("需要 Shizuku 授权才能结束注入进程")
+        if (privMode) return tr("System-permission mode has no separate injector process")
+        if (!shizukuPermitted()) return if (rootMode) tr("Root access is required to stop injector processes") else tr("Shizuku authorization is required to stop injector processes")
         val pkg = app?.packageName ?: BuildConfig.APPLICATION_ID
         val dir = InjectorGuard.DIR
         val ps = shell("ps -A -o PID,USER,NAME | grep -F '$pkg:injector' | grep -v grep")
-        if (ps.startsWith("ERR")) { L.w("清理注入进程[$why]：查进程失败 $ps"); return tr("查不到进程：{0}", ps) }
+        if (ps.startsWith("ERR")) { L.w("清理注入进程[$why]：查进程失败 $ps"); return tr("Couldn't list processes: {0}", ps) }
         val rows = ps.lines().mapNotNull { l -> l.trim().split(Regex("\\s+")).takeIf { it.size >= 2 }?.let { a -> a[0].toIntOrNull()?.let { it to a[1] } } }
         val pids = rows.filter { it.first != keep }.map { it.first }
         if (pids.isEmpty()) {
             L.i("清理注入进程[$why]：没有${if (keep > 0) "（保留当前 pid=$keep）" else ""}其他注入进程")
             importGuardLog(app)
-            return tr("没有残留的注入进程")
+            return tr("No leftover injector processes")
         }
         expectExit("清理注入进程[$why]")
         L.w("清理注入进程[$why]：发现 ${rows.filter { it.first != keep }.joinToString { "pid=${it.first}(${it.second})" }}${if (keep > 0) "，保留当前 pid=$keep" else ""}；先发停止请求")
@@ -685,7 +685,7 @@ object MicInjector {
         shell("rm -f ${pids.joinToString(" ") { "$dir/stop.$it" }}")
         importGuardLog(app)
         if (keep < 0 || injPid in pids) { injPid = -1 }
-        return tr("已结束 {0} 个注入进程", pids.size)
+        return tr("Stopped {0} injector process(es)", pids.size)
     }
 
     /**
@@ -835,8 +835,8 @@ object MicInjector {
         runCatching { clearShellNoRoute(app) }
         runCatching { clearShizukuCompat(app) }
         L.i("清除换源记录：注入进程=${viaSvc ?: "未连接/旧版"} shell=${viaShell ?: "不可用"}")
-        return if (viaSvc != null || viaShell?.endsWith("ok") == true || privMode) tr("已重置换源，下次变声重新判定")
-            else tr("没有 Shizuku / Root 授权，无法重置换源")
+        return if (viaSvc != null || viaShell?.endsWith("ok") == true || privMode) tr("Sources reset; they'll be re-detected next time")
+            else tr("No Shizuku / Root permission; can't reset sources")
     }
 
     /** 设置「停止注入」：当前的先让它自清理退出，再清掉所有注入进程（含卡死的） */
@@ -846,7 +846,7 @@ object MicInjector {
         if (b != null && b !is InjectorService) exitInjector(b, "用户强制停止")
         else if (b is InjectorService) runCatching { call(InjectorService.TX_DISARM) { } }
         val r = sweepInjectors(app, "用户强制停止")
-        setPhase(Phase.IDLE, tr("已停止注入，真麦克风已还原"))
+        setPhase(Phase.IDLE, tr("Injection stopped; real microphone restored"))
         return r
     }
 
@@ -856,7 +856,7 @@ object MicInjector {
         L.i("MicInjector 绑定注入服务 第${attempt}次 version=${BuildConfig.VERSION_CODE}")
         runCatching { logShizukuServer(app) }
         runCatching { Shizuku.bindUserService(args(app), conn) }
-            .onFailure { L.e("bindUserService", it); setPhase(Phase.ERROR, tr("启动注入服务失败：{0}", it.message)); return }
+            .onFailure { L.e("bindUserService", it); setPhase(Phase.ERROR, tr("Failed to start inject service: {0}", it.message)); return }
         // 新装/升级后第一次起 shell 进程要编译校验整个 APK 的 dex，可能远超 5 s。
         // 1.15~1.17 每 5 s 就 remove 重来，等于把正在启动的进程反复杀掉 → 永远连不上。
         // 现在：只要进程在就一直等（最多 40 s）；连进程都没有才重绑。
@@ -873,7 +873,7 @@ object MicInjector {
                         waited >= 30 || (ps.isEmpty() && waited >= 12 && selfLaunched) -> {
                             L.w("MicInjector 注入服务没连上（第${attempt}次，${waited}s）")
                             synchronized(pendingAfterBind) { pendingAfterBind.clear() }
-                            setPhase(Phase.ERROR, tr("注入服务连不上：请在 Shizuku 里停止再启动服务后重试"))
+                            setPhase(Phase.ERROR, tr("Can't connect to the inject service: stop and restart the service in Shizuku, then retry"))
                             Thread { val sl = shell("tail -n 40 /data/local/tmp/micmask-models/shellmain.log"); L.w("MicInjector 自启日志：$sl"); val spid = Regex("pid=(\\d+)").find(sl)?.groupValues?.get(1); if (spid != null) L.w("MicInjector 自启进程系统日志：\n" + shell("logcat -d -t 2000 | grep -E ' $spid |$spid\\]|pid=$spid|pid $spid|\\($spid\\)' | tail -n 60")); L.w("MicInjector 系统日志：\n" + shell("logcat -d -t 400 | grep -i -E 'shizuku|micmask|injector|app_process|UserService|AndroidRuntime' | tail -n 80")) }.start()
                         }
                         ps.isEmpty() && waited >= 4 && !selfLaunched -> {
@@ -884,7 +884,7 @@ object MicInjector {
                             main.postDelayed({ check(n + 1) }, 2500)
                         }
                         else -> {
-                            if (n == 1) setPhase(Phase.CONNECTING, tr("首次启动注入服务较慢，请稍等…"))
+                            if (n == 1) setPhase(Phase.CONNECTING, tr("First start of the inject service is slow, please wait…"))
                             main.postDelayed({ check(n + 1) }, 2500)
                         }
                     }
@@ -945,7 +945,7 @@ object MicInjector {
         val (keep, cut) = TargetWire.clamp(uids)
         if (cut > 0) {
             L.w("MicInjector 目标 uid ${uids.size} 个，超过上限 ${TargetWire.MAX}，只接管前 ${keep.size} 个（丢掉 $cut 个）")
-            main.post { android.widget.Toast.makeText(app, tr("目标应用太多（{0} 个），只接管前 {1} 个；建议改用「自动识别」", uids.size, keep.size), android.widget.Toast.LENGTH_LONG).show() }
+            main.post { android.widget.Toast.makeText(app, tr("Too many target apps ({0}); only the first {1} are taken over. Consider using \"Auto detect\"", uids.size, keep.size), android.widget.Toast.LENGTH_LONG).show() }
         }
         return keep
     }
@@ -1000,22 +1000,22 @@ object MicInjector {
         val app = ctx.applicationContext
         val tg = resolveTargets(app, targetPkg)
         val uids = if (scopeAuto) IntArray(0) else clampUids(app, tg.uids)
-        if (uids.isEmpty() && !scopeAuto) { setPhase(Phase.ERROR, tr("没找到目标 App：{0}", targetPkg)); return }
+        if (uids.isEmpty() && !scopeAuto) { setPhase(Phase.ERROR, tr("Couldn't find target app: {0}", targetPkg)); return }
         ensureBound(app) {
             Thread {
                 try {
                     val raw = toPcm48kStereo(app, wav)
                     val loaded = loadPcm(raw)
                     raw.delete()
-                    if (loaded <= 0) { setPhase(Phase.ERROR, tr("语音装载失败")); return@Thread }
+                    if (loaded <= 0) { setPhase(Phase.ERROR, tr("Failed to load voice")); return@Thread }
                     if (!scopeAuto) sendTargetUsers(tg.filter)
                     val err = arm(uids, timeoutMs, auto = true)
                     if (err != null) { setPhase(Phase.ERROR, err); return@Thread }
-                    setPhase(Phase.WAITING, tr("已接管麦克风（{0} 个 App），现在去按住说话", uids.size))
+                    setPhase(Phase.WAITING, tr("Took over the microphone ({0} apps). Now hold to talk", uids.size))
                     pollUntilIdle()
                 } catch (t: Throwable) {
                     L.e("MicInjector 注入失败", t)
-                    setPhase(Phase.ERROR, tr("注入失败：{0}", t.message))
+                    setPhase(Phase.ERROR, tr("Injection failed: {0}", t.message))
                 }
             }.start()
         }
@@ -1038,25 +1038,25 @@ object MicInjector {
         val uids = clampUids(app, uids0.filter { CloneUids.appId(it) >= 10000 }.toIntArray())
         if (sys.isNotEmpty()) L.w("MicInjector 目标里有系统应用 uid=${sys.joinToString()}（如系统电话），不能变声，已跳过")
         if (uids.isEmpty() && !scopeAuto) {
-            val msg = if (sys.isNotEmpty()) tr("系统电话（运营商通话）等系统应用不能变声，只支持微信、QQ、游戏等网络语音") else tr("没找到目标 App：{0}", targetPkg)
+            val msg = if (sys.isNotEmpty()) tr("System apps such as the phone dialer (carrier calls) cannot be voice-changed; only internet voice in apps like WeChat, QQ and games is supported") else tr("Couldn't find target app: {0}", targetPkg)
             L.w("MicInjector 实时变声没有启动：$msg")
-            status(tr("启动失败：{0}", msg)); return
+            status(tr("Failed to start: {0}", msg)); return
         }
         if (!shizukuGranted()) { status(notReadyMsg()); return }
         // alpha.32：已记住本机 shell 没有音频路由权限（同设备 + 同授权模式 + 同版本）→ 不再启动注入，弹说明（传音接收等不经过界面 toggleLive 的入口）
         if (shellRouteBlocked(app)) {
             L.i("MicInjector 实时变声没有启动：已记住本机 shell 没有 MODIFY_AUDIO_ROUTING（${routeGateMode()}），不再启动注入")
             main.post { onShellNoRoute?.invoke() }
-            status(tr("启动失败：{0}", tr("这台手机的系统不允许 Shizuku / adb 注入麦克风"))); return
+            status(tr("Failed to start: {0}", tr("This phone's system doesn't allow Shizuku / adb to inject into the microphone"))); return
         }
         if (shizukuCompatBlocked(app)) {
             L.i("MicInjector 实时变声没有启动：已记住本机是第三方 Shizuku 兼容版且自启也不行（${shizukuCompatKey(app)}），不再启动注入")
             main.post { onShizukuCompat?.invoke(true) }
-            status(tr("启动失败：{0}", tr("当前 Shizuku 不是官方版"))); return
+            status(tr("Failed to start: {0}", tr("This Shizuku isn't the official one"))); return
         }
         // 系统权限模式在 App 进程里录真麦，需要 App 自己的录音权限（Shizuku/ROOT 模式由 shell 录，不需要）
         if (privMode && app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            status(tr("系统权限模式需要录音权限：请在系统设置里允许 MicMask 使用麦克风")); return
+            status(tr("System permission mode needs the microphone permission: allow MicMask to use the microphone in system settings")); return
         }
         ensureBound(app) {
             Thread {
@@ -1070,10 +1070,10 @@ object MicInjector {
                         TargetWire.writeLiveHead(ParcelWire(it), TargetWire.LiveHead(uids, semis, source or (if (recCompat) InjectorService.REC_COMPAT_FLAG else 0), external, primeMs, rvcInShell))
                         writeTune(it)
                     }) { r -> r.readString() }
-                }.getOrElse { it.message ?: tr("调用失败") }
+                }.getOrElse { it.message ?: tr("Call failed") }
                 if (err != null) {
                     if (ShellRouteGate.isRoutingErr(err) && !privMode) rememberShellNoRoute(app)
-                    main.post { status(tr("启动失败：{0}", err)) }; setPhase(Phase.ERROR, tr("实时变声启动失败：{0}", err)); return@Thread
+                    main.post { status(tr("Failed to start: {0}", err)) }; setPhase(Phase.ERROR, tr("Live voice changing failed to start: {0}", err)); return@Thread
                 }
                 recPathNow = ""; underNow = -1L; stuckFired = false; echoFired = false
                 latReset()
@@ -1081,7 +1081,7 @@ object MicInjector {
                 if (muteCarry && android.os.SystemClock.elapsedRealtime() - muteCarryAt > 5000) muteCarry = false
                 if (muteCarry) { muteCarry = false; setMicMute(true)?.let { L.w("麦克风临时静音：重启变声后沿用失败（$it）") } ?: L.i("麦克风临时静音：内部重启变声，沿用静音") }
                 var lastBench = ""
-                setPhase(Phase.LIVE, tr("实时变声中"))
+                setPhase(Phase.LIVE, tr("Live voice changing"))
                 while (liveOn) {
                     val s = status()
                     val kv = s.split("|").mapNotNull { p -> p.split("=", limit = 2).takeIf { it.size == 2 } }
@@ -1089,8 +1089,8 @@ object MicInjector {
                     if (kv["phase"] != "LIVE") {
                         liveOn = false; micMuted = false; perfLine = ""; perfDetail = ""
                         val e = kv["err"].orEmpty()
-                        main.post { status(if (e.isNotEmpty()) tr("已停止：{0}", e) else tr("已停止")) }
-                        setPhase(if (e.isNotEmpty()) Phase.ERROR else Phase.IDLE, if (e.isNotEmpty()) e else tr("实时变声已停止"))
+                        main.post { status(if (e.isNotEmpty()) tr("Stopped: {0}", e) else tr("Stopped")) }
+                        setPhase(if (e.isNotEmpty()) Phase.ERROR else Phase.IDLE, if (e.isNotEmpty()) e else tr("Live voice changing stopped"))
                         break
                     }
                     engGen = kv["gen"]?.toIntOrNull() ?: -1
@@ -1106,14 +1106,14 @@ object MicInjector {
                     kv["under"]?.toLongOrNull()?.let { underNow = it }
                     kv["bench"]?.takeIf { it.isNotEmpty() && it != lastBench }?.let { b -> lastBench = b; onBench?.invoke(b) }
                     perfOf(kv)
-                    main.post { status((modeLabel ?: if (external) tr("AI 变声") else tr("普通变声")) + (if (kv["sink"] == "shm") tr(" · 进程内供音") else "") + tr(" · 麦电平 {0} · 目标在录={1} · 缓冲 {2} ms · 断流 {3}", kv["live"], kv["recs"], (kv["outBuf"]?.toIntOrNull() ?: 0) / 48, kv["under"]) + (kv["eng"]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: statusExtra?.invoke()?.let { " · $it" } ?: "") +
-                        // shell 侧 micHint 原文（供 i18n_check）：tr("没有收到麦克风数据，正在重建录音") tr("采集到的是纯静音（麦克风可能被系统静音或被占用）") tr("麦克风被系统静音（其他应用可能占用了录音）") tr("通话占用了降噪录音，已自动改用原始麦克风") tr("麦克风只录到静音，正在换录音方式") tr("麦克风只录到静音：请检查系统的麦克风权限/隐私开关，或在设置里换录音方式")
-                        // alpha.18 换源提示：tr("目标被系统静音，已切换方案：原始麦克风 + 无障碍登记") tr("目标被系统静音，已切换方案：无障碍录音") tr("目标被系统静音，已切换方案：未处理录音 + 无障碍登记") tr("目标被系统静音，已切换方案：原始麦克风") tr("目标仍被系统静音：已试过的录音方式都无法解除") tr("本机录音被路由进注入通道，已改用原始麦克风")
-                        // round11（alpha.23）：tr("蓝牙耳机麦没有声音，正在重建") tr("蓝牙耳机麦没有声音（系统没建立通话链路），已改用手机麦")
-                        // round9（alpha.21）：tr("此机系统录音机在本机开麦时会被系统静音，请用传音（电脑发送变声、手机只接收注入）") tr("此应用在本机开麦时会被系统静音（换录音方式无效），请用传音（电脑发送变声、手机只接收注入）")
+                    main.post { status((modeLabel ?: if (external) tr("AI Voice") else tr("Basic Voice")) + (if (kv["sink"] == "shm") tr(" · in-process audio") else "") + tr(" · Mic level {0} · Target recording={1} · Buffer {2} ms · Underruns {3}", kv["live"], kv["recs"], (kv["outBuf"]?.toIntOrNull() ?: 0) / 48, kv["under"]) + (kv["eng"]?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: statusExtra?.invoke()?.let { " · $it" } ?: "") +
+                        // shell 侧 micHint 原文（供 i18n_check）：tr("No microphone data, rebuilding the recorder") tr("Captured pure silence (the mic may be muted by the system or in use)") tr("Mic muted by the system (another app may be recording)") tr("A call app took over the noise-reduction mic; switched to the raw mic automatically") tr("The mic is only picking up silence; switching recording method") tr("The mic is only picking up silence: check the system mic permission/privacy toggle, or change the recording method in Settings")
+                        // alpha.18 换源提示：tr("Target app was muted by the system; switched to: raw mic + accessibility registration") tr("Target app was muted by the system; switched to: accessibility recording") tr("Target app was muted by the system; switched to: unprocessed mic + accessibility registration") tr("Target app was muted by the system; switched to: raw mic") tr("Target app is still muted by the system: none of the recording methods tried could lift it") tr("This phone's recording was routed into the injection channel; switched to the raw mic")
+                        // round11（alpha.23）：tr("Bluetooth headset mic is silent; rebuilding") tr("Bluetooth headset mic is silent (the system didn't open the call link); switched to the phone mic")
+                        // round9（alpha.21）：tr("This phone's system recorder is muted by the system while MicMask uses the mic; use Link instead (PC sends the changed voice, phone only receives and injects)") tr("This app is muted by the system while MicMask uses the mic (switching recording methods doesn't help); use Link instead (PC sends the changed voice, phone only receives and injects)")
                         (if (sinkNow == "shm") zygModuleMismatch?.let { "\n⚠ $it" } ?: "" else "") +
-                        (kv["mic"]?.takeIf { it.isNotEmpty() }?.let { "\n⚠ " + if (it.startsWith(InjectorService.ZYG_HINT_PREFIX)) tr("{0} 在录音但没有接入进程内供音：需重启这些应用（设置›进程内供音目标应用 可一键重启）", it.removePrefix(InjectorService.ZYG_HINT_PREFIX)) else tr(it) + (if (it.contains("请用传音")) tr("（若是误判，如换了耳机 / 升级了系统：设置›其他›重置换源）") else "") } ?: "") +
-                        // shell 侧 note 原文（2.1.1-alpha.6，供 i18n_check）：tr("注入通道不再取声音（可能被游戏或系统接管），正在重建") tr("声纹聚焦：本机性能不足，已降级") tr("此音色缺标准档（0.3 s）模型，已按 0.5 s 块长运行，延迟偏高；可重新下载该音色") tr("此音色缺省电档（0.5 s）模型，已按标准档运行")
+                        (kv["mic"]?.takeIf { it.isNotEmpty() }?.let { "\n⚠ " + if (it.startsWith(InjectorService.ZYG_HINT_PREFIX)) tr("{0} is recording but not connected to the in-process feed: restart these apps (Settings › In-process feed target apps can restart them in one tap)", it.removePrefix(InjectorService.ZYG_HINT_PREFIX)) else tr(it) + (if (it.contains("请用传音")) tr(" (If this is wrong, e.g. after changing headsets or updating the system: Settings › Other › Reset sources)") else "") } ?: "") +
+                        // shell 侧 note 原文（2.1.1-alpha.6，供 i18n_check）：tr("The injection channel stopped taking audio (maybe taken over by a game or the system); rebuilding") tr("Voice focus: this device is not fast enough; downgraded") tr("This voice has no Standard (0.3 s) model; running with 0.5 s blocks, so latency is higher. Re-download the voice to fix it") tr("This voice has no Power-saving (0.5 s) model; running at Standard")
                         (kv["note"]?.takeIf { it.isNotEmpty() }?.let { "\n⚠ " + tr(it) } ?: "")) }
                     Thread.sleep(300)
                 }
@@ -1244,7 +1244,7 @@ object MicInjector {
         binder = null
         if (b != null && b !is InjectorService) exitInjector(b, why) else if (b is InjectorService) runCatching { val d = Parcel.obtain(); val r = Parcel.obtain(); try { b.transact(InjectorService.TX_DISARM, d, r, 0) } finally { d.recycle(); r.recycle() } }
         if (!privMode) sweepInjectors(app, why)
-        setPhase(Phase.IDLE, tr("推理卡住，已重启注入服务"))
+        setPhase(Phase.IDLE, tr("Inference got stuck; the injection service was restarted"))
     }
 
     /** 状态行性能摘要（延迟约/实时率，口径见 perfOf）与展开后的各阶段明细；非 AI 模式为空 */
@@ -1284,15 +1284,15 @@ object MicInjector {
         slowApp = sa
         val sk = kv["slow"].orEmpty()
         if (sk != slowLogged) { slowLogged = sk; if (sa != null) L.w("限频提示：${sa.pkg} 在前台录音时丢块 ${sa.dropPct}%、大核约 ${sa.bigMhz} MHz（峰值的 ${sa.freqPct}%），调度=${if (sa.sched27) "27 版" else "PR #3"}") else L.i("限频提示：已撤掉") }
-        val slowTail = sa?.let { " · " + tr("{0} 录音时被限频，点「延迟太高？」", appLabel(it.pkg)) }.orEmpty()
+        val slowTail = sa?.let { " · " + tr("{0} is throttled while recording, tap \"Latency too high?\"", appLabel(it.pkg)) }.orEmpty()
         val p = kv["perf"].orEmpty().split(";").mapNotNull { it.split(":", limit = 2).takeIf { a -> a.size == 2 } }.associate { it[0] to (it[1].toLongOrNull() ?: 0L) }
         val ob = (kv["outBuf"]?.toIntOrNull() ?: 0) / 48
         val blk = p["blk"] ?: 0L
         if (blk <= 0L) { perfLine = ""; perfDetail = ""; perfRtf = -1f; perfFluent = null; return }
         if ((p["n"] ?: 0L) == 0L) {
             latFeed(blk, 0L, -1f, p, kv)
-            perfLine = tr("等待说话… · 块长 {0} ms", blk) + slowTail
-            perfDetail = tr("输出缓冲 {0} ms · 断流 {1} · 麦电平 {2} · 目标在录 {3}", ob, kv["under"], kv["live"], kv["recs"])
+            perfLine = tr("Waiting for speech… · Block {0} ms", blk) + slowTail
+            perfDetail = tr("Output buffer {0} ms · Underruns {1} · Mic {2} · Recording apps {3}", ob, kv["under"], kv["live"], kv["recs"])
             return
         }
         val feat = p["feat"] ?: 0L; val syn = p["syn"] ?: 0L; val lag = p["lag"] ?: 0L
@@ -1308,20 +1308,20 @@ object MicInjector {
         val fmLat = p["fmLat"] ?: 0L
         val est = blk + lag + ob.toLong() + fmLat
         latFeed(blk, est, rtf, p, kv)
-        perfLine = tr("延迟约 {0} ms · 实时率 {1}", est, "%.2f".format(rtf)) + (if (rtf > 0.9f) " ⚠" else "") + slowTail
+        perfLine = tr("Latency ≈{0} ms · RTF {1}", est, "%.2f".format(rtf)) + (if (rtf > 0.9f) " ⚠" else "") + slowTail
         perfDetail = listOf(
-            if (pending != null) tr("至混音器待播 {0} ms · 阶段负载 {1} ms（{2}×块长）", pending / 48, work, "%.2f".format(rtf))
-            else tr("阶段负载 {0} ms · 块长 {1} ms", work, blk),
-            tr("特征 {0} / {1} ms（中位/p95）", feat, p["fp95"]),
-            tr("合成 {0} / {1} ms（中位/p95）", syn, p["sp95"]),
-            tr("块就绪至推送 {0} / {1} ms（中位/p95）· 块长 {2} ms", lag, p["lp95"], blk),
-            if (fmLat > 0L) tr("共振峰（包络）算法延迟 {0} ms，已计入延迟约", fmLat) else "",
-            tr("超预算 {0}/{1} 块 · 丢块 {2} · 静音块 {3}", p["over"], p["n"], p["drop"], p["gated"]),
-            if ((p["wdrop"] ?: 0L) > 0L) tr("最近 {0} 次放行丢了 {1} 块，实时率按处理不过来的比例计", (p["wn"] ?: 0L) + (p["wdrop"] ?: 0L), p["wdrop"] ?: 0L) else "",
-            tr("输出缓冲 {0} ms · 断流 {1} · 麦电平 {2} · 目标在录 {3}", ob, kv["under"], kv["live"], kv["recs"]),
-            kv["micQueued"]?.toLongOrNull()?.let { tr("输入排队 {0} ms · 本次采集覆盖 {1} ms", it / 48, (kv["micLost"]?.toLongOrNull() ?: 0) / 48) }.orEmpty(),
-            tr("延迟约 = 块长 + 块就绪至推送 + 输出缓冲；实时率 = 阶段负载 ÷ 块长，接近 1 会断音"),
-            sa?.let { tr("{0} 在前台录音时丢块 {1}%，大核约 {2} MHz（峰值的 {3}%），像是系统给它限了频", appLabel(it.pkg), it.dropPct, it.bigMhz, it.freqPct) }.orEmpty(),
+            if (pending != null) tr("{0} ms pending before mixer · Stage load {1} ms ({2}× block)", pending / 48, work, "%.2f".format(rtf))
+            else tr("Stage load {0} ms · Block {1} ms", work, blk),
+            tr("Features {0} / {1} ms (median/p95)", feat, p["fp95"]),
+            tr("Synthesis {0} / {1} ms (median/p95)", syn, p["sp95"]),
+            tr("Block ready to output queue {0} / {1} ms (median/p95) · Block {2} ms", lag, p["lp95"], blk),
+            if (fmLat > 0L) tr("Formant (envelope) algorithm latency {0} ms, included in the latency estimate", fmLat) else "",
+            tr("Over budget {0}/{1} blocks · Dropped {2} · Silent {3}", p["over"], p["n"], p["drop"], p["gated"]),
+            if ((p["wdrop"] ?: 0L) > 0L) tr("{1} of the last {0} blocks were dropped; RTF counts the share that couldn't be processed", (p["wn"] ?: 0L) + (p["wdrop"] ?: 0L), p["wdrop"] ?: 0L) else "",
+            tr("Output buffer {0} ms · Underruns {1} · Mic {2} · Recording apps {3}", ob, kv["under"], kv["live"], kv["recs"]),
+            kv["micQueued"]?.toLongOrNull()?.let { tr("Capture queue {0} ms · Input overwritten this session {1} ms", it / 48, (kv["micLost"]?.toLongOrNull() ?: 0) / 48) }.orEmpty(),
+            tr("Latency ≈ block + block ready to output queue + output buffer; RTF = stage load ÷ block, near 1 means dropouts"),
+            sa?.let { tr("While {0} records in the foreground: dropped blocks {1}%, big cores about {2} MHz (peak share {3}%); the system seems to throttle it", appLabel(it.pkg), it.dropPct, it.bigMhz, it.freqPct) }.orEmpty(),
         ).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
@@ -1342,10 +1342,10 @@ object MicInjector {
     /** 把模型文件描述符交给 shell 进程（它读不了 App 私有目录），shell 侧 mmap */
     fun sendLiveModels(ctx: Context, names: List<String>): String? {
         val files = names.mapNotNull { n -> com.taocrypt.micmask.ModelStore.locate(ctx, n)?.let { n to it } }
-        if (files.isEmpty()) return tr("没有模型")
+        if (files.isEmpty()) return tr("No models")
         // 没连上注入服务又没有 Shizuku / Root 权限：ensureBound 不会回调，别干等 90 s 再报「传模型超时」
-        if (binder?.pingBinder() != true && !shizukuPermitted()) return notReadyMsg() + tr("（性能测试要在 Shizuku 或 ROOT 模式下进行）")
-        var err: String? = tr("未连接")
+        if (binder?.pingBinder() != true && !shizukuPermitted()) return notReadyMsg() + tr(" (the performance test needs Shizuku or ROOT mode)")
+        var err: String? = tr("Not connected")
         val done = java.util.concurrent.CountDownLatch(1)
         val ph0 = errSeq
         ensureBound(ctx.applicationContext) { Thread {
@@ -1356,7 +1356,7 @@ object MicInjector {
                         p.writeInt(pfds.size); pfds.forEach { (n, fd) -> p.writeString(com.taocrypt.micmask.ModelStore.canonicalName(n)); p.writeFileDescriptor(fd.fileDescriptor) }
                     }) { r -> r.readString() }
                 } finally { pfds.forEach { runCatching { it.second.close() } } }
-            }.getOrElse { it.message ?: tr("调用失败") }
+            }.getOrElse { it.message ?: tr("Call failed") }
             done.countDown()
         }.start() }
         // 首次要把约 360 MB 模型拷进 shell 目录；注入服务启动失败（报 ERROR）就立刻返回那条原因
@@ -1368,14 +1368,14 @@ object MicInjector {
         var until = System.nanoTime() + (90L + totalMb / 4).coerceAtMost(300L) * 1_000_000_000L
         var last = System.nanoTime(); var frozenMs = 0L
         while (!done.await(250, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-            if (errSeq != ph0) return lastErr.ifEmpty { tr("注入服务启动失败") }
+            if (errSeq != ph0) return lastErr.ifEmpty { tr("Failed to start the injection service") }
             val now = System.nanoTime()
             val gap = now - last; last = now
             if (gap > 2_000_000_000L) { until += gap; frozenMs += gap / 1_000_000 }
             if (now > until) {
                 if (done.await(5, java.util.concurrent.TimeUnit.SECONDS)) break
                 L.w("MicInjector 传模型超时：模型 ${files.size} 个共 ${totalMb}MB，期间 App 被挂起约 ${frozenMs}ms，binder=${binder?.pingBinder()}")
-                return tr("传模型超时：注入服务长时间没有回应。请回到 App 前台再点开始；仍不行请重新激活 Shizuku（或重启手机）后再试。")
+                return tr("Model transfer timed out: the injection service hasn't responded for a long time. Bring the app to the foreground and tap Start again; if it still fails, reactivate Shizuku (or restart your phone) and try again.")
             }
         }
         if (frozenMs > 0) L.i("MicInjector 传模型期间 App 被挂起约 ${frozenMs}ms，已补回等待时限")
@@ -1386,7 +1386,7 @@ object MicInjector {
     fun modelDirHuman(err: String): String {
         if (!ModelDirDiag.isModelDirError(err)) return err
         L.w("MicInjector 注入服务的模型目录不可用：$err")
-        return tr("注入服务没法在手机的 /data/local/tmp 里建立模型文件夹，模型传不过去（不是导入的模型坏了）。请重启手机、重新激活 Shizuku 后再试，或改用 Root 模式；仍不行请导出日志反馈。详情：{0}", ModelDirDiag.extract(err))
+        return tr("The injection service can't create its model folder in /data/local/tmp on this phone, so the models can't be handed over (your imported models are fine). Restart the phone and re-activate Shizuku, or switch to Root mode; if it still fails, export the logs and report it. Details: {0}", ModelDirDiag.extract(err))
     }
 
     /**
@@ -1607,10 +1607,10 @@ object MicInjector {
     @Volatile private var muteCarryAt = 0L
     /** 设置静音；返回 null = 成功，否则失败原因（旧注入服务 / 未在变声） */
     fun setMicMute(on: Boolean): String? {
-        if (!liveOn) return tr("未在变声")
+        if (!liveOn) return tr("Voice changer is not running")
         val r = runCatching { call(InjectorService.TX_MIC_MUTE, { it.writeInt(1); it.writeInt(if (on) 1 else 0) }) { p ->
             if (p.dataAvail() >= 8 && p.readInt() == InjectorService.MUTE_MAGIC) p.readInt() == 1 else null } }.getOrNull()
-        if (r == null) { L.w("麦克风临时静音：注入服务不支持（版本过旧）"); return tr("注入服务版本过旧，请先停止变声再开始") }
+        if (r == null) { L.w("麦克风临时静音：注入服务不支持（版本过旧）"); return tr("The injection service is outdated; stop the voice changer and start it again") }
         micMuted = r
         L.i("麦克风临时静音 → ${if (r) "开" else "关"}")
         return null
@@ -1641,7 +1641,7 @@ object MicInjector {
         liveOn = false; micMuted = false; perfLine = ""; perfDetail = ""
         val b = binder
         val ok = b != null && runCatching { call(InjectorService.TX_DISARM) { }; true }.getOrDefault(false)
-        setPhase(Phase.IDLE, tr("实时变声已停止，真麦克风已还原"))
+        setPhase(Phase.IDLE, tr("Live voice changing stopped, real microphone restored"))
         if (app != null && !privMode && !forceNormal) {
             val keep = if (ok) injPid.takeIf { it > 0 } else -1
             if (ok && keep == null) return   // 当前注入进程是旧版（不回报 pid）：分不清哪个是它，不动
@@ -1651,17 +1651,17 @@ object MicInjector {
 
     fun stop() {
         runCatching { call(InjectorService.TX_DISARM) { } }
-        setPhase(Phase.IDLE, tr("已还原真麦克风"))
+        setPhase(Phase.IDLE, tr("Real microphone restored"))
     }
 
     val active: Boolean get() = phase == Phase.WAITING || phase == Phase.PLAYING || phase == Phase.CONNECTING
 
     fun ping(): String = runCatching {
-        call(InjectorService.TX_PING) { r -> tr("uid={0} 路由权限={1}", r.readInt(), if (r.readInt() == 1) tr("有") else tr("无")) }
-    }.getOrElse { tr("未连接") }
+        call(InjectorService.TX_PING) { r -> tr("uid={0} routing permission={1}", r.readInt(), if (r.readInt() == 1) tr("yes") else tr("none")) }
+    }.getOrElse { tr("Not connected") }
 
     fun status(): String = runCatching { call(InjectorService.TX_STATUS) { it.readString() ?: "" } }
-        .getOrElse { tr("未连接") }
+        .getOrElse { tr("Not connected") }
 
     /** fork: progres kalibrasi real-time dari shell selama calibrate() aktif (kosong jika tidak sedang kalibrasi). */
     fun calStatus(): String {
@@ -1679,15 +1679,15 @@ object MicInjector {
             val kv = s.split("|").mapNotNull { p -> p.split("=", limit = 2).takeIf { it.size == 2 } }
                 .associate { it[0] to it[1] }
             when (kv["phase"]) {
-                "PLAYING", "LEAD" -> if (phase != Phase.PLAYING) setPhase(Phase.PLAYING, tr("正在注入…"))
+                "PLAYING", "LEAD" -> if (phase != Phase.PLAYING) setPhase(Phase.PLAYING, tr("Injecting…"))
                 // 语音已放完，目标还在录：继续垫底噪保持接管，等用户松手；UI 视为播完
-                "TAIL" -> if (phase != Phase.TAIL) setPhase(Phase.TAIL, tr("播放完毕，可以松手发送了"))
+                "TAIL" -> if (phase != Phase.TAIL) setPhase(Phase.TAIL, tr("Playback finished, you can release to send"))
                 "WAITING" -> {}
                 else -> {
                     val err = kv["err"].orEmpty()
-                    if (err.isNotEmpty()) setPhase(Phase.ERROR, tr("注入中断：{0}", err))
-                    else setPhase(Phase.IDLE, if (kv["seenRec"] == "1") tr("已注入（触发={0}），真麦克风已还原", kv["trig"])
-                        else tr("等了 60 秒没看到目标录音，已还原（recs={0}）", kv["recs"]))
+                    if (err.isNotEmpty()) setPhase(Phase.ERROR, tr("Injection interrupted: {0}", err))
+                    else setPhase(Phase.IDLE, if (kv["seenRec"] == "1") tr("Injected (trigger={0}), real microphone restored", kv["trig"])
+                        else tr("No target recording seen in 60 seconds, restored (recs={0})", kv["recs"]))
                     return
                 }
             }
@@ -1709,20 +1709,20 @@ object MicInjector {
     fun selfTest(ctx: Context, done: (String) -> Unit) {
         val app = ctx.applicationContext
         if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            done(tr("自检需要录音权限，先在「变声」页录一次音授权")); return
+            done(tr("Self-test needs recording permission. Record once on the Voice Changing page to grant it")); return
         }
         if (!shizukuPermitted()) { done(notReadyMsg()); return }
-        main.postDelayed({ if (binder == null) done(if (rootMode) tr("注入服务 10 秒没连上（Root 自启失败）") else tr("注入服务 10 秒没连上（Shizuku 拉起失败）")) }, 10_000)
+        main.postDelayed({ if (binder == null) done(if (rootMode) tr("Injection service didn't connect within 10 s (root launch failed)") else tr("Inject service didn't connect in 10 seconds (Shizuku failed to launch it)")) }, 10_000)
         ensureBound(app) {
             Thread {
                 val sb = StringBuilder()
-                sb.append(tr("服务：")).append(ping()).append('\n')
+                sb.append(tr("Service: ")).append(ping()).append('\n')
                 for ((name, src) in listOf(
                     "VOICE_COMMUNICATION" to android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                     "MIC" to android.media.MediaRecorder.AudioSource.MIC,
                 )) {
                     sb.append(name).append("：").append(runCatching { testOnce(app, src) }
-                        .getOrElse { tr("出错 {0}", it.message) }).append('\n')
+                        .getOrElse { tr("Error {0}", it.message) }).append('\n')
                 }
                 runCatching { call(InjectorService.TX_DISARM) { } }
                 phase = Phase.IDLE
@@ -1746,7 +1746,7 @@ object MicInjector {
         val f = File(app.cacheDir, "selftest.pcm").apply { writeBytes(pcm) }
         loadPcm(f); f.delete()
         val err = arm(intArrayOf(android.os.Process.myUid()), 8000L, auto = true)
-        if (err != null) return tr("ARM 失败：{0}", err)
+        if (err != null) return tr("ARM failed: {0}", err)
         Thread.sleep(200)
         val minBuf = android.media.AudioRecord.getMinBufferSize(sr,
             android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
@@ -1754,7 +1754,7 @@ object MicInjector {
         val rec = android.media.AudioRecord(source, sr, android.media.AudioFormat.CHANNEL_IN_MONO,
             android.media.AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, sr / 5 * 2))
         if (rec.state != android.media.AudioRecord.STATE_INITIALIZED) {
-            call(InjectorService.TX_DISARM) { }; return tr("AudioRecord 初始化失败")
+            call(InjectorService.TX_DISARM) { }; return tr("AudioRecord initialization failed")
         }
         val buf = ShortArray(sr * 3)
         var got = 0
@@ -1782,11 +1782,11 @@ object MicInjector {
         val pTone = (s1 * s1 + s2 * s2 - k * s1 * s2) * 2 / cnt / cnt
         val ratio = if (e <= 0) 0.0 else (pTone / (e / cnt)).coerceIn(0.0, 1.0)
         val verdict = when {
-            db < -70 -> tr("录到静音 → 麦克风被接管了，但注入的声音没进来")
-            ratio > 0.4 -> tr("✅ 录到了测试音，注入可用")
-            else -> tr("❌ 录到的是真实环境声 → 没被接管")
+            db < -70 -> tr("Recorded silence → the mic was taken over, but the injected audio didn't get through")
+            ratio > 0.4 -> tr("✅ Test tone recorded, injection works")
+            else -> tr("❌ Recorded real ambient sound → not taken over")
         }
-        return tr("{0}（%.0f dBFS，测试音占比 %.0f%%，设备 {1}，{2}）", verdict, dev, st).format(db, ratio * 100)
+        return tr("{0} (%.0f dBFS, test tone %.0f%%, device {1}, {2})", verdict, dev, st).format(db, ratio * 100)
     }
 
     private fun loadPcm(f: File): Int {
@@ -1798,14 +1798,14 @@ object MicInjector {
     private fun <T> call(code: Int, reader: (Parcel) -> T): T = call(code, {}, reader)
 
     private fun <T> call(code: Int, writer: (Parcel) -> Unit, reader: (Parcel) -> T): T {
-        val b = binder ?: throw IllegalStateException(tr("注入服务未连接"))
+        val b = binder ?: throw IllegalStateException(tr("Inject service not connected"))
         val d = Parcel.obtain(); val r = Parcel.obtain()
         try {
             writer(d)
             lastTx = code; lastTxAt = android.os.SystemClock.elapsedRealtime()
             val ok = try { b.transact(code, d, r, 0) } catch (e: android.os.DeadObjectException) { noteDead(code, e); throw e }
             if (!ok && code == InjectorService.TX_RVC_CALIBRATE)
-                throw IllegalStateException(tr("注入服务还是旧版本，不支持人声测速：请在 设置 → 其他 点「停止注入」后再测"))
+                throw IllegalStateException(tr("The injection service is an older version without speech calibration. Go to Settings → Other, tap Stop injection, then try again"))
             r.readException()
             return reader(r)
         } finally { d.recycle(); r.recycle() }

@@ -65,6 +65,6 @@ object ExtDirCheck {
         L.w("外部数据目录不可写：${dir?.path}（$why）；依赖它的功能（QQ 待发录音、TTS 文本、录音 / 输出、外部模型目录）可能失败；${if (first) "已提示用户" else "之前已提示过，本次不再提示"}")
         if (!first) return null
         sp.edit().putBoolean(KEY, true).apply()
-        return tr("App 外部数据目录（Android/data/com.taocrypt.micmask）无法写入，部分功能可能失败。可用文件管理器或 root 删除该目录后重启 App")
+        return tr("The app's external data folder (Android/data/com.taocrypt.micmask) can't be written, so some features may fail. Delete that folder with a file manager or root, then restart the app")
     }
 }

@@ -91,7 +91,7 @@ object ModelStore {
     fun canonicalName(file: String): String =
         if (MV2_RE.matches(file)) MeanVc2Stream.SHELL_EMB
         else (VOICE_RE.matchEntire(file) ?: INDEX_RE.matchEntire(file))?.let { SynthNames.canonOf(file, it.groupValues[1]) } ?: file
-    fun voiceLabel(v: String) = if (v == DEFAULT_VOICE) tr("默认音色") else v
+    fun voiceLabel(v: String) = if (v == DEFAULT_VOICE) tr("Default voice") else v
     /** 该音色只有兼容模式模型（w-okada 导出，没转流式版） */
     fun isCompatOnly(ctx: Context, v: String): Boolean {
         val fs = voiceFiles(ctx, v).map { it.name }.filter { it.endsWith(".onnx") }
@@ -106,19 +106,19 @@ object ModelStore {
         val env = ai.onnxruntime.OrtEnvironment.getEnvironment()
         env.createSession(f.absolutePath, ai.onnxruntime.OrtSession.SessionOptions()).use { s ->
             val ins = s.inputInfo
-            if ("feats" !in ins || "p_len" !in ins) return tr("不是 RVC 模型（缺 feats/p_len 输入）")
-            if ("pitch" !in ins || "pitchf" !in ins) return tr("只支持带音高（f0）的模型")
+            if ("feats" !in ins || "p_len" !in ins) return tr("Not an RVC model (missing feats/p_len inputs)")
+            if ("pitch" !in ins || "pitchf" !in ins) return tr("Only models with pitch (f0) are supported")
             val ft = (ins["feats"]!!.info as? ai.onnxruntime.TensorInfo)
-            if (ft?.type != ai.onnxruntime.OnnxJavaType.FLOAT) return tr("只支持 fp32 模型（导出时关掉半精度）")
+            if (ft?.type != ai.onnxruntime.OnnxJavaType.FLOAT) return tr("Only fp32 models are supported (disable half precision when exporting)")
             val m = s.metadata.customMetadata["metadata"]?.let { org.json.JSONObject(it) }
             val emb = m?.optInt("embChannels", 0)?.takeIf { it > 0 } ?: ft.shape.getOrNull(2)?.toInt() ?: 0
             val layer = m?.optInt("embOutputLayer", if (emb == 256) 9 else 12) ?: if (emb == 256) 9 else 12
             val proj = m?.optBoolean("useFinalProj", emb == 256) ?: (emb == 256)
             val ok = (emb == 768 && layer == 12 && !proj) || (emb == 256 && layer == 9 && proj)
-            if (!ok) return tr("不支持的特征：{0} 维 第 {1} 层（只支持 hubert_base v1/v2）", emb, layer)
+            if (!ok) return tr("Unsupported features: {0} dims, layer {1} (only hubert_base v1/v2)", emb, layer)
             null
         }
-    }.getOrElse { tr("读取模型失败：{0}", it.message) }
+    }.getOrElse { tr("Failed to read model: {0}", it.message) }
     /** 用户给音色起的显示名（编辑），没起就用默认 */
     fun voiceLabel(ctx: Context, v: String): String =
         ctx.getSharedPreferences("live", 0).getString("alias_$v", null)?.takeIf { it.isNotBlank() } ?: voiceLabel(v)

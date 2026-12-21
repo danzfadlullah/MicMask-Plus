@@ -71,26 +71,26 @@ class ExperimentalGuard {
         val ctx = LocalContext.current
         val spec = pending ?: return
         val dim = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        WindowDialog(show = true, title = tr(spec.titleZh), summary = tr("会发生什么"), onDismissRequest = { dismiss() }) {
+        WindowDialog(show = true, title = tr(spec.title), summary = tr("What happens"), onDismissRequest = { dismiss() }) {
             Column(Modifier.fillMaxWidth()) {
-                Text(tr(spec.whatZh), fontSize = 14.sp, color = dim)
-                Text(tr("优点"), Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
-                spec.prosZh.forEach { Text("• " + tr(it), Modifier.padding(top = 4.dp), fontSize = 14.sp) }
-                Text(tr("缺点"), Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
-                spec.consZh.forEach { Text("• " + tr(it), Modifier.padding(top = 4.dp), fontSize = 14.sp) }
+                Text(tr(spec.what), fontSize = 14.sp, color = dim)
+                Text(tr("Pros"), Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+                spec.pros.forEach { Text("• " + tr(it), Modifier.padding(top = 4.dp), fontSize = 14.sp) }
+                Text(tr("Cons"), Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+                spec.cons.forEach { Text("• " + tr(it), Modifier.padding(top = 4.dp), fontSize = 14.sp) }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(tr("不再提醒这个功能"), Modifier.weight(1f), fontSize = 14.sp)
+                    Text(tr("Don't show this again for this feature"), Modifier.weight(1f), fontSize = 14.sp)
                     Switch(checked = rememberChoice, onCheckedChange = { rememberChoice = it })
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 10.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(tr("取消"), onClick = { dismiss() })
-                    TextButton(tr("开启这个功能"), onClick = { confirm(ctx) })
+                    TextButton(tr("Cancel"), onClick = { dismiss() })
+                    TextButton(tr("Enable feature"), onClick = { confirm(ctx) })
                 }
             }
         }

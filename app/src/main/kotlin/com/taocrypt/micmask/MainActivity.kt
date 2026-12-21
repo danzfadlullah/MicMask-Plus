@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { withFrameNanos { }; firstFrame = true; CrashGuard.onFirstFrame(applicationContext) }
         }
         if (CrashGuard.safeMode) android.widget.Toast.makeText(this,
-            tr("安全模式：本次未加载插件与实验功能、未自动连接。下次正常打开即恢复。"), android.widget.Toast.LENGTH_LONG).show()
+            tr("Safe mode: plugins and experimental features were not loaded and nothing auto-connected. Next normal launch is back to normal."), android.widget.Toast.LENGTH_LONG).show()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

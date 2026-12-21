@@ -53,7 +53,7 @@ class FileVcService : Service() {
         private fun nm(ctx: Context): NotificationManager {
             val m = ctx.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26 && m.getNotificationChannel(CH) == null)
-                m.createNotificationChannel(NotificationChannel(CH, tr("文件变声进度"), NotificationManager.IMPORTANCE_LOW))
+                m.createNotificationChannel(NotificationChannel(CH, tr("File voice change progress"), NotificationManager.IMPORTANCE_LOW))
             return m
         }
 
@@ -65,12 +65,12 @@ class FileVcService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val p = (pct * 100).toInt()
             return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(tr("文件变声 {0}", title)).setContentText(if (pct >= 0) "$p% · $text" else text.ifEmpty { tr("准备中…") })
+                .setContentTitle(tr("File voice change {0}", title)).setContentText(if (pct >= 0) "$p% · $text" else text.ifEmpty { tr("Preparing…") })
                 .setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setShowWhen(false)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setProgress(100, p.coerceAtLeast(0), pct < 0).setContentIntent(open)
-                .addAction(0, tr("取消"), cancel).build()
+                .addAction(0, tr("Cancel"), cancel).build()
         }
 
         fun start(ctx: Context, name: String, cancel: () -> Unit) {
