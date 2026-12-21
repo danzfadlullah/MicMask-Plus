@@ -19,11 +19,73 @@ import java.nio.ByteOrder
 object SoundBoard {
     const val SR = 48000
     const val MAX_SEC = 600
-    const val PACK_FX = "效果包"
-    const val PACK_LOCAL = "本地"
+    const val PACK_FX = SfxGroups.FX
+    const val PACK_LOCAL = SfxGroups.LOCAL
     /** Built-in pack version: bump by 1 whenever the mp3s in assets/sfx change; newly added clips get installed */
     private const val BUILTIN_VER = 3
-    private val ORDER = listOf("大笑", "鼓掌", "欢呼", "唏嘘", "哇哦", "叮", "失败", "冷笑话", "乌鸦")
+    /** Built-in preset sound-effect names (asset file names in assets/sfx), in display order */
+    val PRESET_NAMES = listOf("Laugh", "Applause", "Cheer", "Sigh", "Wow", "Ding", "Fail", "DryJoke", "Crow")
+    private val ORDER = PRESET_NAMES
+
+    /** Legacy Chinese names from builds before the English-base migration: one-time rename of pack dirs and clip files. */
+    private val LEGACY_PACKS = mapOf("效果包" to PACK_FX, "本地" to PACK_LOCAL)
+    private val LEGACY_CLIPS = mapOf(
+        "大笑" to "Laugh", "鼓掌" to "Applause", "欢呼" to "Cheer", "唏嘘" to "Sigh", "哇哦" to "Wow",
+        "叮" to "Ding", "失败" to "Fail", "冷笑话" to "DryJoke", "乌鸦" to "Crow",
+    )
+    private const val LEGACY_FLAG = "sfx_names_v1"
+
+    /**
+     * One-time migration for users upgrading from a Chinese-named install: rename the preset/local pack
+     * directories and the nine preset clips, and rewrite stored pack lists (sfx_builtin_done, packsOff).
+     * Idempotent (prefs flag), safe to call at startup before reading the sound list.
+     */
+    fun migrateLegacy(ctx: Context) {
+        val sp = Prefs.main(ctx)
+        if (sp.getBoolean(LEGACY_FLAG, false)) return
+        val changed = runCatching { migrateLegacyDirs(dir(ctx)) }
+            .onFailure { L.w("SFX legacy migration failed: ${it.message}") }
+            .getOrDefault(false)
+        val done = sp.getStringSet("sfx_builtin_done", emptySet())!!.map { LEGACY_CLIPS[it] ?: it }.toSet()
+        val off = sp.getString("packsOff", "")!!.split('\n').filter { it.isNotEmpty() }.map { LEGACY_PACKS[it] ?: it }
+        sp.edit().putStringSet("sfx_builtin_done", done).putString("packsOff", off.joinToString("\n")).putBoolean(LEGACY_FLAG, true).apply()
+        if (changed) L.i("SFX pack/clip names migrated to English")
+    }
+
+    /** Pure directory half of [migrateLegacy] (JVM-testable): moves legacy dirs/clips, updates .pack.json. */
+    internal fun migrateLegacyDirs(root: File): Boolean {
+        var changed = false
+        for ((oldName, newName) in LEGACY_PACKS) {
+            val oldDir = File(root, oldName)
+            if (!oldDir.isDirectory) continue
+            val newDir = File(root, newName)
+            if (!newDir.exists()) {
+                if (oldDir.renameTo(newDir)) changed = true else continue
+            } else {
+                oldDir.listFiles()?.forEach { f ->
+                    val dst = File(newDir, f.name)
+                    if (!dst.exists() && f.renameTo(dst)) changed = true
+                }
+                if (oldDir.delete()) changed = true
+            }
+            val meta = File(newDir, META)
+            if (meta.isFile) runCatching {
+                // Plain-text replace instead of org.json so the pure migration stays JVM-testable.
+                val txt = meta.readText()
+                val updated = Regex("\"group\"\\s*:\\s*\"" + Regex.escape(oldName) + "\"")
+                    .replace(txt) { "\"group\":\"" + newName + "\"" }
+                if (updated != txt) { meta.writeText(updated); changed = true }
+            }
+        }
+        val fx = File(root, PACK_FX)
+        for ((oldClip, newClip) in LEGACY_CLIPS) {
+            val src = File(fx, "$oldClip.pcm")
+            if (!src.isFile) continue
+            val dst = File(fx, "$newClip.pcm")
+            if (!dst.exists() && src.renameTo(dst)) changed = true
+        }
+        return changed
+    }
 
     fun isFx(s: Sound) = s.pack != PACK_LOCAL
     /** Preset sound effects: the 9 bundled with the App, cannot be deleted/renamed (other clips the user adds to the FX_SHOWN group delete normally) */
@@ -31,6 +93,7 @@ object SoundBoard {
 
     /** First launch: decode the streamer-favorite effects in assets/sfx into the FX pack; deleted ones are not restored */
     fun installBuiltins(ctx: Context) {
+        migrateLegacy(ctx)
         val sp = Prefs.main(ctx)
         if (sp.getInt("sfx_builtin_ver", 0) >= BUILTIN_VER) return
         val names = runCatching { ctx.assets.list("sfx")?.toList() }.getOrNull().orEmpty().filter { it.endsWith(".mp3") || it.endsWith(".mim3") }
@@ -200,7 +263,7 @@ object SoundBoard {
                 z.write(hd.array()); so.file.inputStream().use { it.copyTo(z) }; Unit
             }
         }
-        val g = if (group == PACK_FX) "预设音效" else group
+        val g = group
         val m = org.json.JSONObject().put("format", "mim3").put("version", 1).put("group", g)
             .put("author", author.ifBlank { info?.author.orEmpty() }).put("description", desc.ifBlank { info?.description.orEmpty() })
             .put("created", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
@@ -228,7 +291,7 @@ object SoundBoard {
     fun dir(ctx: Context) = File(ctx.filesDir, "sounds").also { it.mkdirs() }
 
     fun list(ctx: Context): List<Sound> =
-        (dir(ctx).listFiles() ?: emptyArray()).filter { it.isDirectory }.sortedBy { if (it.name == "本地") "" else it.name }
+        (dir(ctx).listFiles() ?: emptyArray()).filter { it.isDirectory }.sortedBy { if (it.name == PACK_LOCAL) "" else it.name }
             .flatMap { d -> (d.listFiles() ?: emptyArray()).filter { it.name.endsWith(".pcm") }
                 .sortedWith(compareBy<File>({ ORDER.indexOf(it.name.removeSuffix(".pcm")).let { i -> if (i < 0) 99 else i } }, { it.lastModified() }))
                 .map { Sound(d.name, it.name.removeSuffix(".pcm"), it) } }

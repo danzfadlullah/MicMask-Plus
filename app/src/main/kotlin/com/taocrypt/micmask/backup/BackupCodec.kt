@@ -79,7 +79,7 @@ object BackupCodec {
     val MODEL_EXT = setOf("onnx", "pth", "pt", "ckpt", "index", "alk", "safetensors", "tflite", "mnn", "so", "data", "qnn", "dlc")
 
     /** The 9 preset sound effects shipped with the app (SoundBoard.ORDER, sounds/<effect packs>/<name>.pcm): installed by the target device at startup, never included, and not deleted on restore */
-    val BUILTIN_SFX = setOf("大笑", "鼓掌", "欢呼", "唏嘘", "哇哦", "叮", "失败", "冷笑话", "乌鸦")
+    val BUILTIN_SFX = com.taocrypt.micmask.SoundBoard.PRESET_NAMES.toSet()
 
     /** Whether the file at relative path [rel] (separated by /) under a root directory is user content */
     fun keepFile(root: String, rel: String): Boolean {
@@ -88,7 +88,7 @@ object BackupCodec {
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext in MODEL_EXT) return false
         if (name.endsWith(".tmp") || name.endsWith(".part")) return false
-        if (root == "sounds" && rel.substringBefore('/') == "效果包" && rel.count { it == '/' } == 1 &&
+        if (root == "sounds" && rel.substringBefore('/') == com.taocrypt.micmask.SoundBoard.PACK_FX && rel.count { it == '/' } == 1 &&
             ext == "pcm" && name.removeSuffix(".pcm") in BUILTIN_SFX) return false
         return true
     }

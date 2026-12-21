@@ -6,16 +6,16 @@ class PresetSfxNamesTest {
     @Test
     fun indonesianDisplayNames() {
         val cases = mapOf(
-            "大笑" to "Tawa terbahak",
-            "鼓掌" to "Tepuk tangan",
-            "欢呼" to "Sorai",
-            "唏嘘" to "Desahan",
-            "哇哦" to "Wow",
-            "叮" to "Ding",
-            "失败" to "Gagal",
-            "冷笑话" to "Lelucon kering",
-            "乌鸦" to "Gagak",
-            "常用音效" to "Efek suara umum",
+            "Laugh" to "Tawa terbahak",
+            "Applause" to "Tepuk tangan",
+            "Cheer" to "Sorai",
+            "Sigh" to "Desahan",
+            "Wow" to "Wow",
+            "Ding" to "Ding",
+            "Fail" to "Gagal",
+            "DryJoke" to "Lelucon kering",
+            "Crow" to "Gagak",
+            "Common SFX" to "Efek suara umum",
         )
         for ((raw, id) in cases) {
             check(PresetSfxNames.displayName(raw, indonesian = true) == id) { "$raw -> harus $id" }

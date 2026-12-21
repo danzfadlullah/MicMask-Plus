@@ -5,9 +5,9 @@ package com.taocrypt.micmask
  * Group = files/sounds/<group-name>/ directory; FX is the preset sound-effects group (shown as FX_SHOWN in the UI), LOCAL is local audio.
  */
 object SfxGroups {
-    const val FX = "效果包"
-    const val FX_SHOWN = "预设音效"
-    const val LOCAL = "本地"
+    const val FX = "Preset SFX"
+    const val FX_SHOWN = FX
+    const val LOCAL = "Local"
 
     /** Same as SoundBoard.safe: strip illegal filename characters and surrounding whitespace, max 40 chars; empty -> default name */
     fun safe(n: String, empty: String = "素材"): String =
