@@ -559,8 +559,8 @@ class InjectorService : Binder {
                             engine?.let { e -> engine = null; runCatching { e.release() } }; engineState = ""
                             System.gc()
                             slog('E', "Performance test failed: injector out of memory (heap ${heapLine()}), inference engine released")
-                            "失败：内存不足，已释放模型（请停止变声后在设置里「停止注入」再测）"
-                        } catch (t: Throwable) { slog('E', "Performance test failed", t); "失败：" + describe(t) }
+                            "Failed: out of memory, models released (stop voice changing, then use Settings > Stop injection and retry)"
+                        } catch (t: Throwable) { slog('E', "Performance test failed", t); "Failed: " + describe(t) }
                         slog('I', "Performance test finished: heap ${heapLine()}")
                         if (liveAi && running && my == startSeq.get()) coldStart(my)
                         res
@@ -616,7 +616,7 @@ class InjectorService : Binder {
                             Thread.currentThread().interrupt()
                             throw ex
                         } catch (ex: ExecutionException) { throw ex.cause ?: ex }
-                    }.getOrElse { "失败：" + describe(it) }
+                    }.getOrElse { "Failed: " + describe(it) }
                     slog('I', result)
                     reply?.writeNoException()
                     reply?.writeString(result)
@@ -697,7 +697,7 @@ class InjectorService : Binder {
                             withEngineLock("重新加载模型") {
                                 if (engine === old) {
                                     try { retireEngine() } catch (e: Exception) {
-                                        engineState = "旧引擎释放失败"
+                                        engineState = "Failed to release the old engine"
                                         slog('E', engineState, e)
                                         return@withEngineLock
                                     }
@@ -1938,7 +1938,7 @@ class InjectorService : Binder {
                 .take(10).forEach { (t, st) -> sb.append("\n--- ${t.name} (${t.state})${if (t === h) " ← 持锁" else ""}"); st.take(28).forEach { sb.append("\n    at ").append(it) } }
         }
         slog('E', "Inference load stuck: engineLock held by ${h?.name ?: "?"} ($lockTag) for ${held / 1000}s, ${idle / 1000}s with no progress, heap ${heapLine()}; marked stuck, asking the App to restart the injector. Stack: $sb")
-        engineState = "失败：推理加载卡住（${held / 1000}s），正在重启注入服务"
+        engineState = "Failed: inference load stuck (${held / 1000}s), restarting the injector service"
         InjectorGuard.record("推理加载卡住 ${held / 1000}s（$lockTag），已标记 stuck")
     }
 
@@ -2309,11 +2309,11 @@ class InjectorService : Binder {
                         runCatching { android.os.Process.setThreadPriority(-16) }
                         if (profileKey != null) slog('I', "Hot-swap voice: reusing the current calibration profile (the new voice has none of its own or the same one)")
                         e.hotSwap({ msg -> engineState = msg; engineProgress() },
-                            onLive = { engineState = "运行"; engGen++; slog('I', "Hot-swap voice: new voice sounding (engine generation $engGen)") },
+                            onLive = { engineState = "Running"; engGen++; slog('I', "Hot-swap voice: new voice sounding (engine generation $engGen)") },
                             stale = { my != startSeq.get() || !running })
                     } catch (t: Throwable) { slog('E', "Hot-swap voice error", t); describe(t) }
                 if (why == null) { synthDirty = false; return@withEngineLock }
-                if (why.isEmpty()) { if (running && e?.isRunning == true) engineState = "运行"; return@withEngineLock }   // Superseded by a newer switch: the old voice is still running
+                if (why.isEmpty()) { if (running && e?.isRunning == true) engineState = "Running"; return@withEngineLock }   // Superseded by a newer switch: the old voice is still running
                 if (my != startSeq.get() || !running) return@withEngineLock
                 slog('W', "Hot-swap voice unavailable ($why); stopping and reloading instead: this stretch of output is smooth-filled with silence")
                 engine?.stop()
@@ -2386,7 +2386,7 @@ class InjectorService : Binder {
         if (rebuildEngine || profileKey != measured?.first || safeKey != safe) retireEngine()
         var e = if (safe != null) safeEngine(safe) else ensureEngine()
         if (synthDirty) { synthDirty = false; e.dropSynth() }
-        engineState = "加载模型"
+        engineState = "Loading model"
         val progress = { msg: String ->
             if (!current()) throw java.util.concurrent.CancellationException("Voice-change session changed")
             engineState = msg
@@ -2521,12 +2521,12 @@ class InjectorService : Binder {
             previewOrigin = PreviewOrigin(armGen, engGen + 1, micRing.stats(), outRing.writtenSamples)
             e.protectFirstSpeech = firstSpeechGuardOn
             e.start()
-            engineState = "运行"
+            engineState = "Running"
             engGen++
             slog('I', "Shell inference started (in-process, not via the App)")
         } catch (t: Throwable) {
             if (my != startSeq.get()) { slog('W', "Stale inference start failed (superseded by a newer switch): ${describe(t)}"); return }
-            engineState = "失败：" + describe(t)
+            engineState = "Failed: " + describe(t)
             slog('E', "Shell inference failed to start", t)
         }
     }
@@ -2600,7 +2600,7 @@ class InjectorService : Binder {
     private fun twBegin() {
         twStartNs = System.nanoTime(); twUnder0 = underruns; twMhz.clear(); twRatio.clear(); twFg.clear(); twTick = 0
         twPkg = recordingTargets().map { it.second }.firstOrNull { it.isNotEmpty() } ?: ""
-        twEng = engine?.takeIf { liveExternal && liveRvcHere && engineState == "运行" }
+        twEng = engine?.takeIf { liveExternal && liveRvcHere && engineState == "Running" }
         twEng?.targetWindowBegin()
     }
     /** While the target is recording, every 1 s: current big-core frequency, foreground app */
@@ -2740,7 +2740,7 @@ class InjectorService : Binder {
             }
             val mic = micRing.stats()
             val origin = previewOrigin?.takeIf { liveRvcHere && !linkRx && it.session == armGen && it.generation == engGen &&
-                engineState == "运行" && !focus.enabled && !focus.pending() }
+                engineState == "Running" && !focus.enabled && !focus.pending() }
             val fallback = (livePrimeMs * 2 + 100).coerceIn(250, 1500) * SR / 1000
             val estimate = if (liveRvcHere) maxOf(fallback, mic.queued + outRing.size() + (engine?.BLOCK_S ?: 0)) else fallback
             // Include the local capture hop that can still be in read()/AEC when the button is released.
@@ -4382,7 +4382,7 @@ class InjectorService : Binder {
                         val before = rvcPlayout.primed
                         val underBefore = rvcPlayout.underruns
                         val owner = engine?.takeIf { rvcPlayout.readSamples == 0L && profileKey != null &&
-                            livePrimeMs == tierPrimeMs && !rebuildEngine && !synthDirty && engineState == "运行" }
+                            livePrimeMs == tierPrimeMs && !rebuildEngine && !synthDirty && engineState == "Running" }
                         val hold = owner?.measuredStartupHoldMs(blockMs) ?: 0
                         k = rvcPlayout.read(outRing, ext, prime, blockMs * SR / 1000, engGen, hold, nowRd)
                         prime = rvcPlayout.targetSamples
@@ -4416,7 +4416,7 @@ class InjectorService : Binder {
                             slog('W', "Target mic opened: underrun ${(nowRd - openAggrNs) / 1_000_000}ms after aggressive trimming; this session's mic-open trimming reverts to the original method (pre-buffer + headroom)")
                         }
                         // round8 P1-b: stream breaks caused by source switches / recording rebuilds are not insufficient compute and do not count toward downgrading
-                        if (!nearRb) engine?.takeIf { engineState == "运行" }?.noteTrouble("断流") }
+                        if (!nearRb) engine?.takeIf { engineState == "Running" }?.noteTrouble("断流") }
                     // after-211: pre-buffer adaptation (Dimensity 0.5 s tier outBuf lingered at 500–1050 ms with 3 whole-segment breaks; the 580 ms pre-buffer is too conservative)
                     if (!bufferedAi && !linkRx && liveRvcHere && tierPrimeMs > 0 && (primed || under)) {
                         // MeanVC2: the floor is the starting-playback amount (300 ms, P1 break fix); at most +120 ms more on a break; steady-segment latency is pressed to the floor by silent-segment "output-buffer shrink-back", not by shrinking the pre-buffer
@@ -5345,9 +5345,9 @@ class InjectorService : Binder {
             "ext=${if (liveExternal) 1 else 0}",
             "outBuf=${outRing.size()}",
             "under=$underruns",
-            "eng=${engine?.takeIf { engineState == "运行" }?.stats() ?: engineState}",
+            "eng=${engine?.takeIf { engineState == "Running" }?.stats() ?: engineState}",
             "bench=${engine?.benchSummary ?: ""}",
-            "perf=${engine?.takeIf { engineState == "运行" }?.perf() ?: ""}",
+            "perf=${engine?.takeIf { engineState == "Running" }?.perf() ?: ""}",
             "gen=$engGen",
             "micQueued=${mic.queued}", "micLost=${mic.overwritten}", "pendingAudioSamples=${pendingAtMixer(mic, output)}",
             "engineBuild=${BuildConfig.VERSION_CODE}",

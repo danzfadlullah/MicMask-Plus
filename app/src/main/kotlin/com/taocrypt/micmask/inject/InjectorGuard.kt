@@ -82,7 +82,7 @@ object InjectorGuard {
                         log('I', "注入进程单例：旧注入进程 pid=$p 已自行退出（${System.currentTimeMillis() - t0}ms）")
                         record("单例：旧注入进程 pid=$p 收到停止请求后已退出")
                     } else {
-                        val r = runCatching { android.system.Os.kill(p, android.system.OsConstants.SIGKILL); "已发送" }.getOrElse { "失败：${it.message}" }
+                        val r = runCatching { android.system.Os.kill(p, android.system.OsConstants.SIGKILL); "已发送" }.getOrElse { "Failed: ${it.message}" }
                         log('W', "注入进程单例：旧注入进程 pid=$p 2 s 未退出，SIGKILL $r")
                         record("单例：旧注入进程 pid=$p 停止请求超时，SIGKILL $r")
                     }
@@ -140,7 +140,7 @@ object InjectorGuard {
         System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true))
         System.setErr(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.err), true))
         "原 $cur → ${f.path}"
-    }.getOrElse { "失败：${it.javaClass.simpleName} ${it.message}" }
+    }.getOrElse { "Failed: ${it.javaClass.simpleName} ${it.message}" }
 
     /** Java uncaught exception: append to [crashFile] (the process is about to die; the App imports it later) */
     fun writeJavaCrash(thread: String, stack: String) {

@@ -70,7 +70,7 @@ object ShmSink {
             if (hookMask and 8 != 0) add("AAudio.cb")
             if (hookMask and 16 != 0) add("OpenSL")
         }.joinToString("+").ifEmpty { "无" } + (if (hookMask and 64 != 0) "（AAudio 独占已降级为共享）" else if (hookMask and 32 != 0) "（应用请求过 AAudio 独占/低延迟）" else "")
-        fun stageText(): String = when (stage) { 1 -> "已映射"; 2 -> "安装中"; 3 -> "已挂钩"; 4 -> "失败"; else -> "未开始" }
+        fun stageText(): String = when (stage) { 1 -> "Mapped"; 2 -> "Installing"; 3 -> "Hooked"; 4 -> "Failed"; else -> "Not started" }
         fun line(): String = "$pkg(pid $pid) ${stageText()} hook=${hooks()}" + (if (error != 0) " err=$error" else "") +
             " 最近读取=${if (lastReadAgoMs < 0) "无" else "${lastReadAgoMs}ms前"} 替换=$reads 次 欠载=${underrunMs}ms 前跳=${skippedMs}ms 放行=$passthru 平滑拼接=$smoothed 次" +
             (if (rate > 0) " ${rate}Hz/${channels}ch" else "") + (if (!alive) " 已退出" else "")

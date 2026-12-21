@@ -1409,8 +1409,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         L.i("UI realtime voice-change start: mode=${com.taocrypt.micmask.inject.MicInjector.modeLabel} recording=${if (_state.value.liveAec) "call (echo cancellation)" else "raw microphone"} semitones=${_state.value.liveSemis} target=${if (scopeAuto()) "auto-detect" else _state.value.qqInjectTarget}")
         _state.value = _state.value.copy(liveOn = true, liveMsg = tr("Starting…"))
         val cb: (String) -> Unit = { msg ->
-            val ended = msg.startsWith("已停止") || msg.contains("失败") || msg.startsWith("缺") || msg.startsWith("没找到") || msg.contains("Shizuku") ||
-                msg.startsWith("Stopped") || msg.contains("fail", true) || msg.startsWith("Missing") || msg.startsWith("Not found") || msg.startsWith("Couldn't find")
+            val ended = msg.startsWith("Stopped") || msg.contains("fail", true) || msg.contains("Shizuku") ||
+                msg.startsWith("Missing") || msg.startsWith("Not found") || msg.startsWith("Couldn't find")
             _state.value = _state.value.copy(liveOn = inj.liveOn || !ended, liveMsg = msg,
                 livePerf = if (ended) "" else inj.perfLine, livePerfDetail = if (ended) "" else inj.perfDetail, livePerfFluent = if (ended) null else inj.perfFluent)
             if (ended && !inj.liveOn) statLiveEnd()
@@ -3329,7 +3329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             val raw = withContext(Dispatchers.IO) {
                 runCatching { com.taocrypt.micmask.inject.MicInjector.liveBench(ctx, names, tier = 0, voc = code) }
-                    .getOrElse { "失败：${it.message}" }
+                    .getOrElse { "Failed: ${it.message}" }
             }
             if (!_state.value.essentialWizard || _state.value.wizardPhase != 2) return
             val res = WizardPathProbe.parse(raw, code)
@@ -3473,7 +3473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             L.i("RVC-CAL UI voice=${st.liveVoice} clear=$clear $result")
             val summary = result.lineSequence().take(2).joinToString(" ")
             val current = _state.value
-            val failed = result.startsWith("失败") || result.startsWith("Gagal:") || result.startsWith("Failed:")
+            val failed = result.startsWith("Failed") || result.startsWith("Gagal:") || result.startsWith("Failed:")
             if (current.liveVoice == st.liveVoice && !failed) {
                 val editor = ctx.getSharedPreferences("live", 0).edit()
                 if (clear) editor.remove("bench_${st.liveVoice}") else editor.putString("bench_${st.liveVoice}", summary)
@@ -3499,16 +3499,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Benchmark fully automatically: auto tier, every vocoder method tested, NPU components installed means HuBERT also tries NPU; store the fastest configuration when done
             // Tier / vocoder are temporarily specified for this benchmark only (liveBench parameters), global tune parameters unchanged
             val inj = com.taocrypt.micmask.inject.MicInjector
-            val raw = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = 0, voc = if (npuInstalled()) 4 else 0) }.getOrElse { "失败：${it.message}" }
+            val raw = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = 0, voc = if (npuInstalled()) 4 else 0) }.getOrElse { "Failed: ${it.message}" }
             val r = raw.substringBefore('§')
             L.i("UI performance test result: $raw")
             val voice = _state.value.liveVoice
-            if (!r.startsWith("失败")) ctx.getSharedPreferences("live", 0).edit().putString("bench_$voice", r).apply()
-            val parts = raw.substringAfter('§', "").split(';').takeIf { it.size >= 2 && !r.startsWith("失败") }
+            if (!r.startsWith("Failed")) ctx.getSharedPreferences("live", 0).edit().putString("bench_$voice", r).apply()
+            val parts = raw.substringAfter('§', "").split(';').takeIf { it.size >= 2 && !r.startsWith("Failed") }
             if (parts == null) {
-                _state.value = _state.value.copy(liveBenching = false, liveBench = r, liveMsg = if (r.startsWith("失败")) r else tr("Benchmark complete"),
-                    wizardBenchProgress = 1f, wizardBenchStage = if (r.startsWith("失败")) r else tr("Benchmark finished"),
-                    benchDialog = if (r.startsWith("失败")) r else listOf(tr("Benchmark complete"), r).joinToString("\n\n"))
+                _state.value = _state.value.copy(liveBenching = false, liveBench = r, liveMsg = if (r.startsWith("Failed")) r else tr("Benchmark complete"),
+                    wizardBenchProgress = 1f, wizardBenchStage = if (r.startsWith("Failed")) r else tr("Benchmark finished"),
+                    benchDialog = if (r.startsWith("Failed")) r else listOf(tr("Benchmark complete"), r).joinToString("\n\n"))
                 return@Thread
             }
             val kind = parts[0]; val hub = parts[1]
@@ -3567,7 +3567,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val p = 0.55f + 0.45f * (idx.toFloat() / cands.size.coerceAtLeast(1))
                     _state.value = _state.value.copy(liveMsg = msg, wizardBenchProgress = p, wizardBenchStage = msg)
                     // Threads apply only to this benchmark: starting conversion / changing settings mid-tuning will not run with trial threads
-                    val x = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = tier, voc = voc, feat = f, syn = s) }.getOrDefault("失败").substringBefore('§')
+                    val x = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = tier, voc = voc, feat = f, syn = s) }.getOrDefault("Failed").substringBefore('§')
                     val a = ms(x, "特征") ?: continue; val b = ms(x, "合成") ?: continue
                     val cost = RvcDefaultPin.benchCost(a, b, x.contains("· 串行"))
                     L.i("UI thread $f/$s: feature ${a}ms synthesis ${b}ms, ${cost}ms per block${if (x.contains("· 串行")) " (serial)" else ""}")
@@ -4352,18 +4352,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (inj.engGenNow() > gen0) break
                         val es = inj.engState
                         val stage = when {
-                            es.contains("NPU 特征") -> tr("Preparing NPU feature models (about 10–40 s the first time)…")
-                            es.contains("测速") -> tr("First use, benchmarking…")
-                            es.contains("声码器") -> tr("Preparing vocoder…")
-                            es.contains("合成器") -> tr("Loading synthesizer…")
+                            es.contains("NPU feature") -> tr("Preparing NPU feature models (about 10–40 s the first time)…")
+                            es.contains("benchmark") -> tr("First use, benchmarking…")
+                            es.contains("vocoder") -> tr("Preparing vocoder…")
+                            es.contains("synthesizer") -> tr("Loading synthesizer…")
                             es.contains("HuBERT") || es.contains("RMVPE") -> tr("Loading feature models…")
-                            es.contains("加载模型") -> tr("Loading models…")
-                            es.contains("就绪") -> tr("Starting…")
+                            es.contains("Loading model") -> tr("Loading models…")
+                            es.contains("ready") -> tr("Starting…")
                             else -> null
                         }
                         if (stage != null && stage != _state.value.voiceStage) _state.value = _state.value.copy(voiceStage = stage)
                         msg = when {
-                            es.startsWith("失败") -> tr("Voice switch failed: {0}", es.removePrefix("失败：").removePrefix("失败"))
+                            es.startsWith("Failed") -> tr("Voice switch failed: {0}", es.removePrefix("Failed: ").removePrefix("Failed"))
                             !inj.liveOn -> tr("Voice switch failed: voice changing stopped")
                             System.currentTimeMillis() - t0 > 60_000 -> tr("Voice switch timed out. Try restarting voice changing")
                             else -> null

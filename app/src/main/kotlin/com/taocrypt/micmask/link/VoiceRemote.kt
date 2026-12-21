@@ -35,7 +35,7 @@ object VoiceRemote {
         MmVoiceInfo.R_DENIED -> "本机未允许"
         MmVoiceInfo.R_NO_SUCH -> "没有这个音色"
         MmVoiceInfo.R_BUSY -> "忙"
-        MmVoiceInfo.R_FAILED -> "失败（保留原音色）"
+        MmVoiceInfo.R_FAILED -> "Failed (keeping the original voice)"
         MmVoiceInfo.R_TOO_FAST -> "太频繁"
         MmVoiceInfo.R_UNAVAILABLE -> "暂不可用（界面未就绪或没有音色）"
         else -> "未知($r)"

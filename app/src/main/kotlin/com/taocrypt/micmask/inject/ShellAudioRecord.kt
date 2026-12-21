@@ -87,7 +87,7 @@ object ShellAudioRecord {
         } catch (t: Throwable) {
             val e = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
             val msg = "${e.javaClass.simpleName}: ${e.message}"
-            lastPath = "失败"
+            lastPath = "Failed"
             log('E', "native_setup 兜底也失败：$msg")
             Result(null, lastPath, listOf(builderErr.takeIf { it.isNotEmpty() }?.let { "builder=$it" }, "native=$msg").filterNotNull().joinToString("; "))
         }

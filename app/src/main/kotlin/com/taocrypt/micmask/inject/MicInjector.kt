@@ -1394,23 +1394,23 @@ object MicInjector {
      * [tier] / [voc] / [feat] / [syn] apply only to this benchmark (they do not change global tune parameters), for temporary specification by performance tests and background-thread optimization
      */
     fun liveBench(ctx: Context, names: List<String>, tier: Int = tuneTier, voc: Int = tuneVoc, feat: Int = tuneFeat, syn: Int = tuneSyn): String {
-        sendLiveModels(ctx, names)?.let { return "失败：$it" }
-        return (runCatching { call(InjectorService.TX_LIVE_BENCH, { d -> writeTune(d, tier, voc, feat, syn) }) { r -> r.readString() } ?: "" }.getOrElse { "失败：${it.message}" }).also { noteCorrupt(it) }
+        sendLiveModels(ctx, names)?.let { return "Failed: $it" }
+        return (runCatching { call(InjectorService.TX_LIVE_BENCH, { d -> writeTune(d, tier, voc, feat, syn) }) { r -> r.readString() } ?: "" }.getOrElse { "Failed: ${it.message}" }).also { noteCorrupt(it) }
     }
 
     fun calibrate(ctx: Context, names: List<String>, semitones: Float) = calibration(ctx, names, semitones, clear = false)
     fun clearCalibration(ctx: Context, names: List<String>, semitones: Float) = calibration(ctx, names, semitones, clear = true)
 
     private fun calibration(ctx: Context, names: List<String>, semitones: Float, clear: Boolean): String {
-        if (liveOn) return "失败：请先停止变声"
-        sendLiveModels(ctx, names)?.let { return "失败：$it" }
+        if (liveOn) return "Failed: stop voice changing first"
+        sendLiveModels(ctx, names)?.let { return "Failed: $it" }
         return runCatching {
             call(InjectorService.TX_RVC_CALIBRATE, { d ->
                 d.writeInt(if (clear) 1 else 0)
                 d.writeFloat(semitones)
                 writeTune(d)
-            }) { r -> r.readString() } ?: "失败：测试服务没有返回结果"
-        }.getOrElse { "失败：${it.message}" }
+            }) { r -> r.readString() } ?: "Failed: the test service returned no result"
+        }.getOrElse { "Failed: ${it.message}" }
     }
 
     /** External mode: pull real-mic PCM (48k mono); empty array when none */
