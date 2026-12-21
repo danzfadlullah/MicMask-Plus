@@ -56,7 +56,7 @@ object BackupManager {
         val m = counter.use { o ->
             BackupCodec.pack(o, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), t0, created, prefs, files)
         }
-        L.i("备份与恢复：备份完成 配置键=${m.prefs.values.sum()} 文件=${m.roots.values.sumOf { it.files }} 包大小=${counter.n}B 耗时=${System.currentTimeMillis() - t0}ms")
+        L.i("Backup & Restore: backup complete config keys=${m.prefs.values.sum()} files=${m.roots.values.sumOf { it.files }} package size=${counter.n}B elapsed=${System.currentTimeMillis() - t0}ms")
         return Done(m, counter.n)
     }
 
@@ -73,7 +73,7 @@ object BackupManager {
         val st = stagingDir(ctx); st.deleteRecursively(); st.mkdirs()
         try {
             val u = (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("openInputStream null")).use { BackupCodec.unpack(it, st) }
-            L.i("备份与恢复：读取备份 格式v${u.manifest.formatVersion} 来自 ${u.manifest.appVersionName}(${u.manifest.appVersionCode}) 配置键=${u.prefs.values.sumOf { it.size }} 文件=${u.files.values.sumOf { it.size }} 忽略条目=${u.ignored}")
+            L.i("Backup & Restore: read backup format v${u.manifest.formatVersion} from ${u.manifest.appVersionName}(${u.manifest.appVersionCode}) config keys=${u.prefs.values.sumOf { it.size }} files=${u.files.values.sumOf { it.size }} ignored entries=${u.ignored}")
             return u
         } catch (e: Throwable) { st.deleteRecursively(); throw e }
     }
@@ -127,7 +127,7 @@ object BackupManager {
             dst.walkBottomUp().filter { it != dst && it.isDirectory && it.list()?.isEmpty() == true }.forEach { it.delete() }
         }
         discard(ctx)
-        L.i("备份与恢复：恢复完成 配置键=$keys 跳过=$skipped 文件=$files 耗时=${System.currentTimeMillis() - t0}ms")
+        L.i("Backup & Restore: restore complete config keys=$keys skipped=$skipped files=$files elapsed=${System.currentTimeMillis() - t0}ms")
     }
 
     private fun sameType(a: Any, b: Any): Boolean = when (a) {
@@ -137,7 +137,7 @@ object BackupManager {
 
     /** Restart after restore: kill this app's other processes (:ts, etc.), reopen the main screen, then exit the current process so all settings are re-read from disk */
     fun restart(ctx: Context) {
-        L.i("备份与恢复：重启 App")
+        L.i("Backup & Restore: restarting App")
         val app = ctx.applicationContext
         runCatching {
             app.getSystemService(ActivityManager::class.java)?.runningAppProcesses?.forEach { p ->
@@ -147,7 +147,7 @@ object BackupManager {
         runCatching {
             val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
             if (launch != null) app.startActivity(Intent.makeRestartActivityTask(launch))
-        }.onFailure { L.w("备份与恢复：重开主界面失败：${it.message}") }
+        }.onFailure { L.w("Backup & Restore: failed to reopen main screen: ${it.message}") }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             android.os.Process.killProcess(android.os.Process.myPid())
             Runtime.getRuntime().exit(0)

@@ -26,7 +26,7 @@ class MiniZip(f: File) : AutoCloseable {
         val t = buf(len - tail, tail)
         var eocd = -1
         for (i in tail - 22 downTo 0) if (t.getInt(i) == 0x06054b50) { eocd = i; break }
-        require(eocd >= 0) { "找不到 zip 目录（文件不完整或不是 zip）" }
+        require(eocd >= 0) { "zip directory not found (file incomplete or not a zip)" }
         var count = t.getShort(eocd + 10).toLong() and 0xffff
         var cdSize = t.getInt(eocd + 12).toLong() and 0xffffffffL
         var cdOff = t.getInt(eocd + 16).toLong() and 0xffffffffL
@@ -34,14 +34,14 @@ class MiniZip(f: File) : AutoCloseable {
         val locPos = eocd - 20
         if (locPos >= 0 && t.getInt(locPos) == 0x07064b50) {
             val z = buf(t.getLong(locPos + 8), 56)
-            require(z.getInt(0) == 0x06064b50) { "ZIP64 目录损坏" }
+            require(z.getInt(0) == 0x06064b50) { "ZIP64 directory corrupted" }
             count = z.getLong(32); cdSize = z.getLong(40); cdOff = z.getLong(48)
         }
         val cd = buf(cdOff, cdSize.toInt())
         val list = ArrayList<Entry>()
         var p = 0
         repeat(count.toInt()) {
-            require(cd.getInt(p) == 0x02014b50) { "zip 目录项损坏" }
+            require(cd.getInt(p) == 0x02014b50) { "zip directory entry corrupted" }
             val method = cd.getShort(p + 10).toInt() and 0xffff
             var cs = cd.getInt(p + 20).toLong() and 0xffffffffL
             var us = cd.getInt(p + 24).toLong() and 0xffffffffL
@@ -71,14 +71,14 @@ class MiniZip(f: File) : AutoCloseable {
 
     fun read(e: Entry): ByteArray {
         val h = buf(e.lho, 30)
-        require(h.getInt(0) == 0x04034b50) { "zip 数据头损坏：${e.name}" }
+        require(h.getInt(0) == 0x04034b50) { "zip data header corrupted: ${e.name}" }
         val start = e.lho + 30 + (h.getShort(26).toInt() and 0xffff) + (h.getShort(28).toInt() and 0xffff)
-        require(e.size < Int.MAX_VALUE && e.csize < Int.MAX_VALUE) { "条目过大：${e.name}" }
+        require(e.size < Int.MAX_VALUE && e.csize < Int.MAX_VALUE) { "Entry too large: ${e.name}" }
         val c = ByteArray(e.csize.toInt()); raf.seek(start); raf.readFully(c)
         return when (e.method) {
             0 -> c
             8 -> Inflater(true).run { setInput(c); val o = ByteArray(e.size.toInt()); var n = 0; while (n < o.size && !finished()) n += inflate(o, n, o.size - n); end(); o }
-            else -> throw IllegalArgumentException("不支持的 zip 压缩方式 ${e.method}")
+            else -> throw IllegalArgumentException("Unsupported zip compression method ${e.method}")
         }
     }
 

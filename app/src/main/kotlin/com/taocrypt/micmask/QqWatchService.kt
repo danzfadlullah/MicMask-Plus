@@ -95,7 +95,7 @@ class QqWatchService : AccessibilityService() {
             val delay = try {
                 tick()
             } catch (t: Throwable) {
-                L.w("$TAG 轮询异常：${t.message}")
+                L.w("$TAG poll error: ${t.message}")
                 POLL_SLOW_MS
             }
             handler.postDelayed(this, delay)
@@ -110,7 +110,7 @@ class QqWatchService : AccessibilityService() {
         // The service may have been started separately by the system (app process reclaimed),
         // in which case pendingFile is empty -> persisted state must be read back here.
         VoiceSender.bind(this)
-        L.i("$TAG 无障碍服务已连接 armed=${VoiceSender.armed} pending=${VoiceSender.pendingFile?.name}")
+        L.i("$TAG accessibility service connected armed=${VoiceSender.armed} pending=${VoiceSender.pendingFile?.name}")
         handler.post(poll)
     }
 
@@ -144,7 +144,7 @@ class QqWatchService : AccessibilityService() {
                 lastDump = now
                 L.i("$TAG DUMP n=${texts.size} :: ${texts.take(40).joinToString(" | ")}")
                 L.i(
-                    "$TAG DUMP 命中=${matchHint(texts)} idle=${IDLE_HINTS.any { h -> texts.any { it.contains(h) } }} " +
+                    "$TAG DUMP hit=${matchHint(texts)} idle=${IDLE_HINTS.any { h -> texts.any { it.contains(h) } }} " +
                         "armed=${VoiceSender.armed} pending=${VoiceSender.pendingFile?.name}"
                 )
             }
@@ -157,7 +157,7 @@ class QqWatchService : AccessibilityService() {
                 if (!(hit == lastHint && now - lastTrigger < COOLDOWN_MS)) {
                     lastHint = hit
                     lastTrigger = now
-                    L.i("$TAG 检测到 QQ 录音态（命中「$hit」）→ 自动外放")
+                    L.i("$TAG detected QQ recording state (hit \"$hit\") → automatic speaker output")
                     VoiceSender.playNow(this)
                 }
             }

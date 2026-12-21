@@ -122,7 +122,7 @@ object MeanVc2Store {
             if (e is java.util.concurrent.CancellationException) throw e
             if (e is InterruptedException) throw e
             val why = e?.let { it.message ?: it.javaClass.simpleName } ?: "?"
-            L.w("MeanVC2 模型：仓库 $repo 下载失败：$why")
+            L.w("MeanVC2 model: repo $repo download failed: $why")
             errs += repo.substringAfter("://").take(40) + "：" + why
         }
         throw java.io.IOException(errs.joinToString("；"))
@@ -150,7 +150,7 @@ object MeanVc2Store {
             val parts = it.optJSONArray("parts")?.let { a -> List(a.length()) { i -> VoicePreview.resolve(hu, a.getString(i)) } }
                 ?: listOf(VoicePreview.resolve(hu, it.getString("url")))
             if (!(dst.isFile && dst.length() == size && sha256(dst).equals(sha, true))) {
-                L.i("MeanVC2 模型：下载 $path ${size shr 20}MB（${parts.size} 段，${hu.substringAfter("://").substringBefore('/')}）")
+                L.i("MeanVC2 model: downloading $path ${size shr 20}MB (${parts.size} parts, ${hu.substringAfter("://").substringBefore('/')})")
                 val base = done
                 val tick = { b: Long -> progress(((base + b).toFloat() / total).coerceAtMost(1f), path) }
                 if (parts.size > STAGED_PARTS) receiveStaged(parts, dst, size, sha, tick)
@@ -160,7 +160,7 @@ object MeanVc2Store {
             progress((done.toFloat() / total).coerceAtMost(1f), path)
         }
         metaFile.writeText(ok.toString())
-        L.i("MeanVC2 模型：$set 就绪 ${total shr 20}MB（$hu）")
+        L.i("MeanVC2 model: $set ready ${total shr 20}MB ($hu)")
     }
 
     /**
@@ -186,7 +186,7 @@ object MeanVc2Store {
             have += pf.length()
             progress(have)
         }
-        if (resumed > 0) L.i("MeanVC2 模型：${dst.name} 续传，沿用已下好的 $resumed / ${urls.size} 段")
+        if (resumed > 0) L.i("MeanVC2 model: ${dst.name} resuming, reusing the $resumed / ${urls.size} parts already downloaded")
         if (have != size) { pd.deleteRecursively(); throw java.io.IOException(tr("{0}: incomplete download (file length mismatch). Please download again", dst.name)) }
         val tmp = File(dst.parentFile, dst.name + ".part")
         tmp.delete()
@@ -223,7 +223,7 @@ object MeanVc2Store {
         val bad = Mv2Import.mismatch(spec, n, sha)
         if (bad != null) {
             tmp.delete()
-            L.w("MeanVC2 手动导入：${spec.name} 校验不符（$bad：${n} 字节 sha256 ${sha.take(12)}…，应为 ${spec.size} 字节 ${spec.sha256.take(12)}…）")
+            L.w("MeanVC2 manual import: ${spec.name} verification mismatch ($bad: ${n} bytes sha256 ${sha.take(12)}…, expected ${spec.size} bytes ${spec.sha256.take(12)}…)")
             return Imported(spec, if (bad == "size") tr("{0} has the wrong size ({1} bytes, expected {2}); it may be incomplete or not the official file", spec.name, n, spec.size)
                 else tr("{0} failed verification (sha256 mismatch); it isn't the official file or is corrupted", spec.name))
         }
@@ -231,7 +231,7 @@ object MeanVc2Store {
         OrtLoad.dropCache(dst)
         dst.delete()
         if (!tmp.renameTo(dst)) { tmp.delete(); return Imported(spec, tr("Rename failed: {0}", dst.name)) }
-        L.i("MeanVC2 手动导入：${spec.name} 校验通过（${n shr 20} MB）→ ${spec.path}")
+        L.i("MeanVC2 manual import: ${spec.name} verification passed (${n shr 20} MB) → ${spec.path}")
         return Imported(spec, null)
     }
 
@@ -255,7 +255,7 @@ object MeanVc2Store {
         if (miss.isEmpty()) {
             val m = JSONObject(); Mv2Import.STREAM.forEach { m.put(it.path, it.size) }
             meta(ctx).writeText(m.toString())
-            L.i("MeanVC2 手动导入：实时套装就绪")
+            L.i("MeanVC2 manual import: realtime set ready")
         }
         return miss
     }

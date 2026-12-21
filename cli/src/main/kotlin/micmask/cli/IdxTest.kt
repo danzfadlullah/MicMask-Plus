@@ -20,5 +20,5 @@ fun main(a: Array<String>) {
         File(p).writeBytes(bb.array())
     }
     val feats = qs.copyOfRange(0, minOf(50, n))
-    repeat(4) { val t = System.nanoTime(); idx.mix(feats, 0.5f); println("mix ${feats.size} 帧 ${(System.nanoTime() - t) / 1000000}ms") }
+    repeat(4) { val t = System.nanoTime(); idx.mix(feats, 0.5f); println("mix ${feats.size} frames ${(System.nanoTime() - t) / 1000000}ms") }
 }

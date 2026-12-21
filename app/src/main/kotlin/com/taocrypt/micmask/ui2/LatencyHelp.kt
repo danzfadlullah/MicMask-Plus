@@ -168,7 +168,7 @@ internal fun LatencyHelpDialog(vm: MainViewModel, st: UiState, openLink: () -> U
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(gen) {
         res = null
-        res = withContext(Dispatchers.IO) { runCatching { vm.latencyCheck() }.onFailure { L.w("延迟自检失败：${it.message}") }.getOrNull() }
+        res = withContext(Dispatchers.IO) { runCatching { vm.latencyCheck() }.onFailure { L.w("Latency self-check failed: ${it.message}") }.getOrNull() }
     }
     fun close() { show = false; confirm = false; LatencyHelpUi.onClosed?.also { LatencyHelpUi.onClosed = null }?.invoke() }
     WindowDialog(show = true, title = if (confirm) tr("Still too high") else tr("Latency too high?"), onDismissRequest = { close() }) {
@@ -219,13 +219,13 @@ internal fun LatencyHelpDialog(vm: MainViewModel, st: UiState, openLink: () -> U
                         Text("${i + 1}. ${tipText(t, s)}", fontSize = 13.sp)
                         when (t) {
                             LatTip.FASTER_TIER -> if (rep.fasterTier >= 0) TextButton(tr("Switch to {0}", tierLabel(rep.fasterTier)), onClick = {
-                                L.i("延迟自检：一键换档 → ${rep.fasterTier}")
+                                L.i("Latency self-check: one-tap tier switch → ${rep.fasterTier}")
                                 vm.setAiTune(tier = rep.fasterTier); vm.commitAiTune(); close()
                             }, modifier = Modifier.fillMaxWidth())
                             LatTip.USE_LINK -> TextButton(tr("Open Link"), onClick = { close(); openLink() }, modifier = Modifier.fillMaxWidth())
                             LatTip.APP_THROTTLED -> if (vm.aiSchedMode() != com.taocrypt.micmask.RvcSched.AUTO || vm.aiBacklog() != com.taocrypt.micmask.RvcBacklog.CAP_3)
                                 TextButton(tr("Scheduling Auto, backlog 3 blocks"), onClick = {
-                                    L.i("延迟自检：限频应用一键 → 调度自动、积压 3 块")
+                                    L.i("Latency self-check: one-tap apply (throttled) → scheduling auto, backlog 3 blocks")
                                     vm.setAiSchedMode(com.taocrypt.micmask.RvcSched.AUTO); vm.setAiBacklog(com.taocrypt.micmask.RvcBacklog.CAP_3); gen++
                                 }, modifier = Modifier.fillMaxWidth())
                             LatTip.POWER_SAVE_OFF -> TextButton(tr("Power saving settings"), onClick = {

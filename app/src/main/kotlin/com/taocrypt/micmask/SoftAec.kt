@@ -68,7 +68,7 @@ class SoftAec(private val log: (Char, String) -> Unit) {
     private fun ensure(): Boolean {
         if (failed != null) return false
         if (ec != null) return true
-        return guard("初始化") {
+        return guard("initialization") {
             val c = createAec3Config()
             cfg = c
             env = createAec3Environment()
@@ -77,8 +77,8 @@ class SoftAec(private val log: (Char, String) -> Unit) {
             rBuf = createAec3AudioBuffer(CORE_SR, 1)
             cBuf = createAec3AudioBuffer(CORE_SR, 1)
             bridge.reset()
-            log('I', "AEC：已初始化（WebRTC AEC3，内部 ${CORE_SR / 1000} kHz + 高频带跟随，对外 ${SR / 1000} kHz 单声道 10 ms 帧，" +
-                "麦克风多 ${bridge.latency48 * 1000 / SR} ms 延迟；1.0.3 在 48 kHz 下不分频带、不会收敛，故改 16 kHz）")
+            log('I', "AEC: initialized (WebRTC AEC3, internal ${CORE_SR / 1000} kHz + high band follows, external ${SR / 1000} kHz mono 10 ms frames, " +
+                "mic adds ${bridge.latency48 * 1000 / SR} ms latency; 1.0.3 does not split bands at 48 kHz and never converges, so switched to 16 kHz)")
             // 2.1.1-alpha.6: log the default config's latency-related values (log only, defaults untouched) for comparison when diagnosing speaker-path latency
             runCatching {
                 val j = org.json.JSONObject(c.toJson())
@@ -86,9 +86,9 @@ class SoftAec(private val log: (Char, String) -> Unit) {
                 val d = root.optJSONObject("delay")
                 val f = root.optJSONObject("filter")
                 val b = root.optJSONObject("buffering")
-                log('I', "AEC：默认配置（未修改）delay=${d?.toString()?.take(500) ?: "?"} buffering=${b?.toString()?.take(200) ?: "?"} " +
+                log('I', "AEC: default config (unmodified) delay=${d?.toString()?.take(500) ?: "?"} buffering=${b?.toString()?.take(200) ?: "?"} " +
                     "filter.config_change_duration_blocks=${f?.opt("config_change_duration_blocks") ?: "?"} filter.initial_state_seconds=${f?.opt("initial_state_seconds") ?: "?"}")
-            }.onFailure { log('W', "AEC：读默认配置失败（${it.javaClass.simpleName}）") }
+            }.onFailure { log('W', "AEC: failed to read default config (${it.javaClass.simpleName})") }
         }
     }
 
@@ -96,7 +96,7 @@ class SoftAec(private val log: (Char, String) -> Unit) {
     fun render(pcm: ShortArray, n: Int): Boolean {
         if (!ensure()) return false
         val t0 = System.nanoTime()
-        val ok = guard("参考信号") {
+        val ok = guard("reference signal") {
             var e = 0.0
             for (i in 0 until FRAME) { val v = if (i < n) pcm[i].toFloat() else 0f; rf[i] = v; e += v.toDouble() * v }
             refE += e; nRef += FRAME
@@ -111,7 +111,7 @@ class SoftAec(private val log: (Char, String) -> Unit) {
     fun process(inp: ShortArray, out: ShortArray): Boolean {
         if (!ensure()) { pendingRenderNs = 0; return false }
         val t0 = System.nanoTime()
-        val ok = guard("处理麦克风") {
+        val ok = guard("mic processing") {
             var ei = 0.0
             for (i in 0 until FRAME) { val v = inp[i].toFloat(); cf[i] = v; ei += v.toDouble() * v }
             val b = cBuf!!
@@ -119,7 +119,7 @@ class SoftAec(private val log: (Char, String) -> Unit) {
             ec!!.analyzeCapture(b)
             ec!!.processCapture(b, false)
             val y = b.readChannel(0)
-            check(y.size == AecBandBridge.N16) { "AEC3 输出 ${y.size} 样本（应为 ${AecBandBridge.N16}）" }
+            check(y.size == AecBandBridge.N16) { "AEC3 output ${y.size} samples (expected ${AecBandBridge.N16})" }
             bridge.merge(y, of)
             for (i in 0 until FRAME) { val v = of[i]; out[i] = (if (v >= 32767f) 32767 else if (v <= -32768f) -32768 else v.toInt()).toShort() }
             if (++metricTick >= 10) {
@@ -145,13 +145,13 @@ class SoftAec(private val log: (Char, String) -> Unit) {
         val e = ec ?: return null
         if (failed != null || nCost == 0) return null
         var line: String? = null
-        guard("读取指标") {
+        guard("reading metrics") {
             val m = e.getMetrics()
             val a = costs.copyOf(nCost); a.sort()
             val p50 = a[a.size / 2]
-            line = "ERL=${"%.1f".format(m.echoReturnLoss)} ERLE=${"%.1f".format(m.echoReturnLossEnhancement)} AEC估计延迟=${m.delayMs} ms（内部 ${CORE_SR / 1000}k，高频带增益 ${"%.2f".format(bridge.hiGain)}） " +
-                "参考电平=${db(refE, nRef)}dB 麦克风 处理前=${db(inE, nCap)}dB 处理后=${db(outE, nCap)}dB " +
-                "耗时 p50/最大=${"%.2f".format(p50 / 1e6)}/${"%.2f".format(maxCost / 1e6)} ms（${nCost} 帧）"
+            line = "ERL=${"%.1f".format(m.echoReturnLoss)} ERLE=${"%.1f".format(m.echoReturnLossEnhancement)} AEC estimated delay=${m.delayMs} ms (internal ${CORE_SR / 1000}k, high-band gain ${"%.2f".format(bridge.hiGain)}) " +
+                "reference level=${db(refE, nRef)}dB mic pre=${db(inE, nCap)}dB post=${db(outE, nCap)}dB " +
+                "cost p50/max=${"%.2f".format(p50 / 1e6)}/${"%.2f".format(maxCost / 1e6)} ms (${nCost} frames)"
         }
         nCost = 0; maxCost = 0; refE = 0.0; inE = 0.0; outE = 0.0; nRef = 0; nCap = 0
         return line
@@ -171,7 +171,7 @@ class SoftAec(private val log: (Char, String) -> Unit) {
         block(); true
     } catch (t: Throwable) {
         failed = "$what：${t.javaClass.simpleName}: ${t.message}"
-        log('E', "AEC：$what 出错，已自动关闭软件回声消除（${t.javaClass.simpleName}: ${t.message}）")
+        log('E', "AEC: $what failed, software echo cancellation auto-disabled (${t.javaClass.simpleName}: ${t.message})")
         release()
         false
     }

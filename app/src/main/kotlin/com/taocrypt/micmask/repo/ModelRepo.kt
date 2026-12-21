@@ -163,7 +163,7 @@ object ModelRepo {
     fun fetchAll(inputs: List<String>): Manifest {
         val ok = ArrayList<Manifest>(); val err = ArrayList<String>()
         for (u in inputs) runCatching { fetch(u).let { m -> m.copy(models = m.models.map { it.copy(repo = u) }) } }.onSuccess { ok += it }.onFailure {
-            L.w("模型仓库 $u 获取失败：${it.message}"); err += (u.substringAfter("://").take(40) + "：" + (it.message ?: tr("Unknown error")))
+            L.w("Model repository $u fetch failed: ${it.message}"); err += (u.substringAfter("://").take(40) + "：" + (it.message ?: tr("Unknown error")))
         }
         if (ok.isEmpty()) throw java.io.IOException(err.joinToString("；"))
         fun <T, K> merge(sel: (Manifest) -> List<T>, key: (T) -> K) = ok.flatMap(sel).distinctBy(key)
@@ -266,7 +266,7 @@ object ModelRepo {
         val previewSource = root.optJSONObject("previewSource")?.let { o ->
             VoicePreview.Source(o.optString("text", ""), o.optString("license", ""), o.optString("tts", ""), clips(o))
         }?.takeIf { it.clips.isNotEmpty() }
-        L.i("模型仓库 $mu：${models.size} 个音色，基础文件 ${root.optJSONArray("base")?.length() ?: 0} 个，素材 ${sounds.size} 个，TTS ${tts.size} 个，音高模型 ${pitch.size} 个，试听 ${models.count { it.preview.isNotEmpty() }} 个")
+        L.i("Model repository $mu: ${models.size} voices, ${root.optJSONArray("base")?.length() ?: 0} base files, ${sounds.size} sounds, ${tts.size} TTS, ${pitch.size} pitch models, ${models.count { it.preview.isNotEmpty() }} previews")
         return Manifest(files(root.optJSONArray("base")), models, sounds, tts, files(root.optJSONArray("file")), pitch, previewSource = previewSource)
     }
 
@@ -291,7 +291,7 @@ object ModelRepo {
             val cur = ModelStore.locate(ctx, b.name)
             cur == null || (b.size > 0 && cur.parentFile == inner && cur.length() != b.size)
         } + (if (onlyMissing) m.files.filter { ModelStore.locate(ctx, it.name) == null } else m.files)
-        if (onlyMissing) L.i("补全音色 ${m.id}：缺 ${need.joinToString { it.name }}")
+        if (onlyMissing) L.i("Completing voice ${m.id}: missing ${need.joinToString { it.name }}")
         for (f in need) {
             val okName = f.name == f.name.substringAfterLast('/') &&
                 (f.name in ModelStore.required || f.name in ModelStore.optional || ModelStore.VOICE_RE.matches(f.name))
@@ -310,7 +310,7 @@ object ModelRepo {
             }
             done += dst.length()
             ModelStore.dropExternal(ctx, f.name, "仓库下载")
-            L.i("仓库下载完成 ${f.name} ${dst.length() / 1048576}MB")
+            L.i("Repository download complete ${f.name} ${dst.length() / 1048576}MB")
         }
         progress(1f, "")
     }
@@ -339,7 +339,7 @@ object ModelRepo {
                 progress(((done + bytes).toFloat() / total).coerceAtMost(1f), f.path)
             }
             done += out.length()
-            L.i("TTS 下载完成 ${f.path} ${out.length() / 1048576}MB")
+            L.i("TTS download complete ${f.path} ${out.length() / 1048576}MB")
         }
         progress(1f, "")
     }
@@ -411,9 +411,9 @@ object ModelRepo {
                     progress((bytes.toFloat() / size.coerceAtLeast(1L)).coerceAtMost(1f))
                 }
             }
-            if (r.isSuccess) { L.i("直链下载完成 ${dst.name} ${dst.length() / 1048576}MB（${u.first()}）"); progress(1f); return }
+            if (r.isSuccess) { L.i("Direct-link download complete ${dst.name} ${dst.length() / 1048576}MB (${u.first()})"); progress(1f); return }
             val why = r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: "?"
-            L.w("直链下载失败 ${dst.name}（${u.first()}）：$why")
+            L.w("Direct-link download failed ${dst.name} (${u.first()}): $why")
             errs += u.first().substringAfter("://").substringBefore('/') + "：" + why
         }
         throw java.io.IOException(errs.joinToString("；"))
@@ -451,7 +451,7 @@ object ModelRepo {
                                     }
                                     val length = c.contentLengthLong
                                     if (c.contentEncoding == null && length >= 0 && out.filePointer - start != length)
-                                        throw java.io.EOFException("模型分片提前结束")
+                                        throw java.io.EOFException("Model shard ended early")
                                 }
                             } finally { c.disconnect() }
                             break
@@ -463,7 +463,7 @@ object ModelRepo {
                             if (hint) DownloadNetHint.retry(e)
                             out.setLength(start); out.seek(start)
                             progress(start)
-                            L.w("模型下载分片重试：${dst.name} 已保留 ${start} 字节，${e.javaClass.simpleName}")
+                            L.w("Model download shard retry: ${dst.name} kept ${start} bytes, ${e.javaClass.simpleName}")
                         }
                     }
                 }

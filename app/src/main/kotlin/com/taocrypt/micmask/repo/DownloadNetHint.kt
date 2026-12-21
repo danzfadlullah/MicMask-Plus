@@ -46,21 +46,21 @@ object DownloadNetHint {
 
     fun bytes(n: Long) = runCatching {
         val s = session()
-        if (s.det.add(System.currentTimeMillis(), n)) fire(s, "连续 ${DownloadNetRules.SLOW_WINDOW_MS / 1000} 秒平均 < ${DownloadNetRules.SLOW_MIN_BPS / 1024} KB/s")
+        if (s.det.add(System.currentTimeMillis(), n)) fire(s, "${DownloadNetRules.SLOW_WINDOW_MS / 1000} s sustained average < ${DownloadNetRules.SLOW_MIN_BPS / 1024} KB/s")
     }
 
-    fun retry(e: Throwable) = runCatching { if (DownloadNetRules.isNetwork(e)) fire(session(), "网络中断重试 ${e.javaClass.simpleName}") }
+    fun retry(e: Throwable) = runCatching { if (DownloadNetRules.isNetwork(e)) fire(session(), "network interruption retry ${e.javaClass.simpleName}") }
 
     /** Download failed: if it is a network problem, show the dialog (if not shown yet for this download) and return true; the caller appends a line to the error text */
     fun failed(e: Throwable?): Boolean = runCatching {
-        if (!DownloadNetRules.isNetwork(e)) false else { fire(session(), "下载失败 ${e?.javaClass?.simpleName}"); true }
+        if (!DownloadNetRules.isNetwork(e)) false else { fire(session(), "download failed ${e?.javaClass?.simpleName}"); true }
     }.getOrDefault(false)
 
     /** round6 (item 9): file voice conversion sentence-level model / TTS model download failed but not due to a network problem (e.g. missing from the repository, checksum failure): show the "model download failed" dialog with an explanation pointing to the official resource download page by entry [t] (round8) */
     val failMsg = androidx.compose.runtime.mutableStateOf("")
     fun modelFail(msg: String, t0: Int = TOPIC_GENERIC) = runCatching {
         val t = refine(t0, cur?.item ?: "")
-        runCatching { com.taocrypt.micmask.L.i("下载网络提示：模型下载失败（非网络，tag 类别 $t），提示去官网资源下载页：$msg") }
+        runCatching { com.taocrypt.micmask.L.i("Download network hint: model download failed (non-network, tag category $t), pointing to the official resource download page: $msg") }
         cur?.shown = true
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             importKind.value = 0; noRepo.value = false; noOfficial.value = false; proceed = null; topic.value = t
@@ -101,7 +101,7 @@ object DownloadNetHint {
 
     /** MeanVC2 real-time bundle / speaker encoder online download failed (timeout, unreachable, all repositories failed...): show the dialog regardless of whether it was already shown, with a "manual import" entry */
     fun failedWithImport(kind: Int) = runCatching {
-        runCatching { com.taocrypt.micmask.L.i("下载网络提示：MeanVC2 下载失败，提示手动导入（$kind）") }
+        runCatching { com.taocrypt.micmask.L.i("Download network hint: MeanVC2 download failed, prompting manual import ($kind)") }
         cur?.shown = true
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             importKind.value = kind; noRepo.value = false; noOfficial.value = false; proceed = null; topic.value = TOPIC_MV2; failMsg.value = ""; show.value = true
@@ -112,7 +112,7 @@ object DownloadNetHint {
         if (s.shown) return
         s.shown = true
         val t = refine(pendTopic, s.item)
-        runCatching { com.taocrypt.micmask.L.i("下载网络提示：$why（tag 类别 $t）") }
+        runCatching { com.taocrypt.micmask.L.i("Download network hint: $why (tag category $t)") }
         runCatching { android.os.Handler(android.os.Looper.getMainLooper()).post {
             importKind.value = 0; noRepo.value = false; noOfficial.value = false; proceed = null; topic.value = t; failMsg.value = ""; show.value = true
         } }

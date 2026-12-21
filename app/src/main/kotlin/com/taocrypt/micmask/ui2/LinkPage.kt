@@ -585,7 +585,7 @@ private fun LinkAdvanced(st: UiState) {
                     toast(ctxA, tr("Allow MicMask to display over other apps, then turn this on again"))
                     overlayPending = true
                     runCatching { ctxA.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctxA.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        .onFailure { com.taocrypt.micmask.L.w("打开悬浮窗授权页失败：${it.message}") }
+                        .onFailure { com.taocrypt.micmask.L.w("Failed to open overlay permission page: ${it.message}") }
                 } else { LinkHub.setOverlay(on); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
             }, title = tr("Performance overlay"), summary = tr("A small pill just below the status bar: end-to-end latency, jitter / buffer, loss, bitrate, peer inference time, CPU. Tap to switch full / compact; long-press, then drag to move"))
             // round10: unencrypted-in-tunnel is placed last (order: auto-connect → local name → transport protocol → codec preference → link monitor-back → stereo sending → performance floating window → unencrypted-in-tunnel)

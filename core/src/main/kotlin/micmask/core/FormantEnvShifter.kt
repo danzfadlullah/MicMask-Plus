@@ -47,7 +47,7 @@ class FormantEnvShifter(
     val smooth: Double = 0.6,
 ) {
     init {
-        require(hop in 1..nFft && nFft % 4 == 0) { "nFft 必须是 4 的倍数且 ≥ hop" }
+        require(hop in 1..nFft && nFft % 4 == 0) { "nFft must be a multiple of 4 and ≥ hop" }
         require(lifter in 1 until nFft / 4)
     }
 

@@ -20,9 +20,9 @@ object Wav {
 
     fun read(bytes: ByteArray): Data {
         var pos = 0
-        require(bytes.size >= 12) { "文件太小，不是 WAV" }
-        require(String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF") { "缺少 RIFF 头" }
-        require(String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE") { "缺少 WAVE 头" }
+        require(bytes.size >= 12) { "File too small, not a WAV" }
+        require(String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF") { "Missing RIFF header" }
+        require(String(bytes, 8, 4, Charsets.US_ASCII) == "WAVE") { "Missing WAVE header" }
         pos = 12
 
         var fmtCode = 1
@@ -52,8 +52,8 @@ object Wav {
             // Chunks are aligned to even byte counts
             pos = body + size + (size and 1)
         }
-        require(dataOffset >= 0) { "找不到 data chunk" }
-        require(sampleRate > 0 && channels > 0) { "fmt 信息不合法" }
+        require(dataOffset >= 0) { "data chunk not found" }
+        require(sampleRate > 0 && channels > 0) { "Invalid fmt information" }
 
         val bytesPerSample = bitsPerSample / 8
         val frameCount = dataLen / (bytesPerSample * channels)
@@ -74,7 +74,7 @@ object Wav {
                     }
                     bitsPerSample == 32 -> bb.getInt().toFloat() / 2147483648f
                     bitsPerSample == 8 -> ((bb.get().toInt() and 0xFF) - 128).toFloat() / 128f
-                    else -> throw IllegalArgumentException("不支持的位深: $bitsPerSample")
+                    else -> throw IllegalArgumentException("Unsupported bit depth: $bitsPerSample")
                 }
             }
             out[f] = acc / channels
@@ -115,7 +115,7 @@ object Wav {
 
     fun readF32(file: File, count: Int): FloatArray {
         val bytes = file.readBytes()
-        require(bytes.size >= count * 4) { "${file.name}: 期望 $count 个 f32，实际只有 ${bytes.size / 4}" }
+        require(bytes.size >= count * 4) { "${file.name}: expected $count f32 samples, got only ${bytes.size / 4}" }
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val fb = bb.asFloatBuffer()
         val out = FloatArray(count)

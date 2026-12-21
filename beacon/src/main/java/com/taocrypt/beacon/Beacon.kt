@@ -82,7 +82,7 @@ object Beacon {
         app = context.applicationContext
         prefs = app.getSharedPreferences("beacon", Context.MODE_PRIVATE)
         if (options.baseUrl.isBlank() || options.clientKey.isBlank() || options.appId.isBlank()) {
-            log("baseUrl / appId / clientKey 为空，SDK 已关闭")
+            log("baseUrl / appId / clientKey is empty, SDK disabled")
             return
         }
         opts = options
@@ -240,7 +240,7 @@ object Beacon {
                     prefs.edit().putString("config", r.body).putString("etag", r.etag).apply()
                 }
                 304 -> {}
-                else -> log("fetchConfig 失败：${r?.code} ${r?.body}")
+                else -> log("fetchConfig failed: ${r?.code} ${r?.body}")
             }
             callback?.let { main.post { it(config) } }
         }
@@ -528,9 +528,9 @@ object Beacon {
             if (code in 200..299 || (code in 400..499 && code != 429)) {
                 synchronized(queue) { repeat(batch.size) { if (queue.isNotEmpty()) queue.removeAt(0) } }
                 saveQueue()
-                if (code !in 200..299) log("events 被拒绝：$code")
+                if (code !in 200..299) log("events rejected: $code")
             } else {
-                log("events 上报失败：$code，稍后重试"); return
+                log("events report failed: $code, retrying later"); return
             }
         }
     }

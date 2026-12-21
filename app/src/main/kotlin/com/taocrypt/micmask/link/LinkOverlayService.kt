@@ -159,8 +159,8 @@ object LinkOverlayService {
                 else -> false
             }
         }
-        runCatching { wm.addView(v, p) }.onFailure { L.w("传音：性能悬浮窗显示失败（addView ${it.javaClass.simpleName}：${it.message}；canDrawOverlays=${Settings.canDrawOverlays(c)} appops=${OverlayPerm.appOps(c)}）"); return }
-        L.i("传音：性能悬浮窗已显示（addView 成功）")
+        runCatching { wm.addView(v, p) }.onFailure { L.w("Link audio: performance overlay failed to show (addView ${it.javaClass.simpleName}: ${it.message}; canDrawOverlays=${Settings.canDrawOverlays(c)} appops=${OverlayPerm.appOps(c)})"); return }
+        L.i("Link audio: performance overlay shown (addView succeeded)")
         view = v; text = tv; lp = p
         // Width changes with content (full / compact): if dragged, re-clamp by fraction; if not dragged, gravity centring keeps it automatically
         v.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or2, _ ->
@@ -177,7 +177,7 @@ object LinkOverlayService {
             }
             @Deprecated("Deprecated in Java") override fun onLowMemory() {}
         }.also { c.registerComponentCallbacks(it) }
-        L.i("传音：性能悬浮窗已显示")
+        L.i("Link audio: performance overlay shown")
         main.post(tick)
     }
 
@@ -187,7 +187,7 @@ object LinkOverlayService {
         runCatching { (app?.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) }
         cfgCb?.let { cb -> runCatching { app?.unregisterComponentCallbacks(cb) } }; cfgCb = null
         main.removeCallbacks(tick)
-        L.i("传音：性能悬浮窗已关闭")
+        L.i("Link audio: performance overlay closed")
     }
 
     private fun levelColor(ms: Int): Int = when { ms < 0 -> 0xFF9E9E9E.toInt(); ms < 150 -> 0xFF4ADE80.toInt(); ms < 300 -> 0xFFFBBF24.toInt(); else -> 0xFFF87171.toInt() }

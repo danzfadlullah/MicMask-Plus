@@ -36,7 +36,7 @@ class TsLinkAdapter(
         if (cleared) return false
         if (!exposed.add(port)) return true
         return runCatching { node.expose(port, false); node.expose(port, true); true }
-            .getOrElse { exposed.remove(port); log("暴露端口 $port 失败：${it.message}"); false }
+            .getOrElse { exposed.remove(port); log("Failed to expose port $port: ${it.message}"); false }
     }
 
     override fun unexpose(port: Int) {
@@ -51,7 +51,7 @@ class TsLinkAdapter(
             val tcp = node.dial(host, port, false)
             val udp = runCatching { node.dial(host, port, true) }.getOrNull()
             com.taocrypt.micmask.link.TsBridge.Route("127.0.0.1", tcp, if (udp != null) "127.0.0.1" else null, udp ?: 0).also { routes[key] = it }
-        }.onFailure { log("连 $host:$port 的本地代理建不起来：${it.message}") }.getOrNull()
+        }.onFailure { log("Could not set up local proxy to $host:$port: ${it.message}") }.getOrNull()
     }
 
     /** Disable: remove all dial / expose entries; afterwards this adapter is no longer usable (create a new one when going back online) */

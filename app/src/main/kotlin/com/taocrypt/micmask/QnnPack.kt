@@ -116,8 +116,8 @@ object QnnPack {
      * message is the original Chinese text (for logs); the UI produces translated copy itself based on [dir] / [gone].
      */
     class DirUnavailable(val dir: File, val gone: Boolean, val why: String? = null) : IllegalStateException(
-        if (gone) "NPU 组件目录在下载过程中被删除：${dir.path}（可能被清理软件删除，请重新下载）"
-        else "无法创建 NPU 组件目录：${dir.path}（可能被清理软件删除或无权限，请重启 App 再试）")
+        if (gone) "NPU component folder was deleted during download: ${dir.path} (possibly by a cleaner app, please download again)"
+        else "Cannot create the NPU component folder: ${dir.path} (it may have been removed by a cleaner app, or permission is denied; please restart the app and try again)")
 
     /** Directory status (for logs) */
     fun dirState(dir: File, storageState: String) =
@@ -135,11 +135,11 @@ object QnnPack {
      */
     fun ensureDir(dir: File, recreate: () -> Unit, log: (String) -> Unit = {}) {
         val why1 = mkdirsWhy(dir) ?: return
-        log("QNN 下载：建不出目录（$why1），请系统重建外部目录后重试")
-        runCatching { recreate() }.onFailure { log("QNN 下载：重建外部目录出错 $it") }
+        log("QNN download: cannot create the directory ($why1), please let the system rebuild the external directory and retry")
+        runCatching { recreate() }.onFailure { log("QNN download: error rebuilding the external directory $it") }
         val why2 = mkdirsWhy(dir)
-        if (why2 != null) { log("QNN 下载：重建后仍建不出目录（$why2）"); throw DirUnavailable(dir, gone = false, why = why2) }
-        log("QNN 下载：目录已重建 ${dir.path}")
+        if (why2 != null) { log("QNN download: still cannot create the directory after rebuilding ($why2)"); throw DirUnavailable(dir, gone = false, why = why2) }
+        log("QNN download: directory rebuilt ${dir.path}")
     }
 
     /**
@@ -150,9 +150,9 @@ object QnnPack {
         try { ensureDir(primary, recreate, log); return primary }
         catch (e: DirUnavailable) {
             if (fallback == null) throw e
-            log("QNN 下载：外部目录不可用（${e.why}），改用 App 内部备用目录 ${fallback.path}（仅系统权限模式可用）")
+            log("QNN download: external directory unavailable (${e.why}), switching to the app-internal fallback directory ${fallback.path} (only available in system-permission mode)")
             val why = mkdirsWhy(fallback)
-            if (why != null) { log("QNN 下载：备用目录也建不出（$why）"); throw e }
+            if (why != null) { log("QNN download: the fallback directory cannot be created either ($why)"); throw e }
             return fallback
         }
     }
@@ -164,21 +164,21 @@ object QnnPack {
     fun download(primary: File, arch: String, fallback: File? = null, recreate: () -> Unit = {}, storageState: () -> String = { "?" }, onProgress: (Progress) -> Unit): File {
         cancel = false
         com.taocrypt.micmask.repo.DownloadNetHint.begin()
-        L.i("QNN 下载：开始，${dirState(primary, runCatching(storageState).getOrDefault("?"))}")
+        L.i("QNN download: start, ${dirState(primary, runCatching(storageState).getOrDefault("?"))}")
         val dir = pickDir(primary, fallback, recreate) { L.w("$it；${dirState(primary, runCatching(storageState).getOrDefault("?"))}") }
         val logDir: (String) -> Unit = { L.w("$it；${dirState(dir, runCatching(storageState).getOrDefault("?"))}") }
         val reDir: () -> Unit = if (dir == primary) recreate else ({})
         File(dir, MARK).delete()
         val mirrors = rankMirrors()
-        L.i("QNN 下载：镜像顺序 ${mirrors.joinToString { host(it.first) + " " + it.second + "ms" }}")
-        if (mirrors.isEmpty()) throw IllegalStateException("所有镜像都连不上")
+        L.i("QNN download: mirror order ${mirrors.joinToString { host(it.first) + " " + it.second + "ms" }}")
+        if (mirrors.isEmpty()) throw IllegalStateException("No mirror is reachable")
         var lastErr: Throwable? = null
         for ((base, _) in mirrors) {
             try {
                 val url = "$base/$PATH"
                 val entries = centralDir(url)
                 val want = files(arch)
-                val total = want.sumOf { n -> entries[n]?.csize ?: throw IllegalStateException("官方包里没有 $n") }
+                val total = want.sumOf { n -> entries[n]?.csize ?: throw IllegalStateException("The official package does not contain $n") }
                 var doneBefore = 0L
                 for (n in want) {
                     val e = entries.getValue(n)
@@ -190,30 +190,30 @@ object QnnPack {
                     fetchTo(url, start, e.csize, part) { got -> onProgress(Progress(doneBefore + got, total, host(base), n)) }
                     inflateTo(part, e, out)
                     val h = sha256(out)
-                    if (h != SHA256[n]) { out.delete(); part.delete(); throw SecurityException("$n 校验不符（$h）") }
+                    if (h != SHA256[n]) { out.delete(); part.delete(); throw SecurityException("$n checksum mismatch ($h)") }
                     part.delete()
                     out.setReadable(true, false)
                     doneBefore += e.csize
-                    L.i("QNN 下载：$n 完成（${e.usize shr 10} KB，来源 ${host(base)}）")
+                    L.i("QNN download: $n done (${e.usize shr 10} KB, source ${host(base)})")
                 }
                 // Re-verify as a whole before writing ok.txt (part of the files may have been deleted by cleaner software mid-download)
                 verifyFiles(dir, want)?.let { bad ->
                     if (!dir.isDirectory) throw DirUnavailable(dir, gone = true, why = bad)
-                    throw IllegalStateException("下载完成后校验失败：$bad")
+                    throw IllegalStateException("Checksum failed after download: $bad")
                 }
                 File(dir, MARK).writeText("qnn-runtime $VERSION $arch\n" + want.joinToString("\n") { "$it ${SHA256[it]}" })
-                if (dir != primary) L.w("QNN 下载：已装到内部备用目录 ${dir.path}（外部目录不可用；仅系统权限模式能用）")
+                if (dir != primary) L.w("QNN download: installed to the internal fallback directory ${dir.path} (external directory unavailable; only usable in system-permission mode)")
                 return dir
             } catch (t: Throwable) {
-                if (cancel) throw InterruptedException("已取消")
-                if (t is DirUnavailable) { logDir("QNN 下载：$t"); throw t }
+                if (cancel) throw InterruptedException("Cancelled")
+                if (t is DirUnavailable) { logDir("QNN download: $t"); throw t }
                 // Directory vanished mid-download (ENOENT while writing / extracting): mirror switching fails the same way, abort directly with an explanation
-                if (!dir.isDirectory) { logDir("QNN 下载：目录被删除（$t）"); throw DirUnavailable(dir, gone = true) }
+                if (!dir.isDirectory) { logDir("QNN download: directory was deleted ($t)"); throw DirUnavailable(dir, gone = true) }
                 lastErr = t
-                L.w("QNN 下载：${host(base)} 失败，换下一个镜像：$t")
+                L.w("QNN download: ${host(base)} failed, switching to the next mirror: $t")
             }
         }
-        throw lastErr ?: IllegalStateException("下载失败")
+        throw lastErr ?: IllegalStateException("Download failed")
     }
 
     fun delete(dir: File) = dir.deleteRecursively()
@@ -231,7 +231,7 @@ object QnnPack {
                     val t = System.nanoTime()
                     val b = range("$m/$PATH", 0, 1024)
                     if (b.size == 1024) res[m] = (System.nanoTime() - t) / 1_000_000
-                }.onFailure { L.w("QNN 镜像 ${host(m)} 不可用：$it") }
+                }.onFailure { L.w("QNN mirror ${host(m)} unavailable: $it") }
             }.also { it.start() }
         }
         ts.forEach { it.join(12_000) }
@@ -250,7 +250,7 @@ object QnnPack {
     private fun range(url: String, from: Long, len: Int): ByteArray {
         val c = open(url, from, from + len - 1)
         try {
-            if (c.responseCode != 206) throw IllegalStateException("不支持分段下载（HTTP ${c.responseCode}）")
+            if (c.responseCode != 206) throw IllegalStateException("Segmented download not supported (HTTP ${c.responseCode})")
             return c.inputStream.use { it.readBytes() }
         } finally { c.disconnect() }
     }
@@ -259,7 +259,7 @@ object QnnPack {
         val c = open(url, 0, 0)
         try {
             if (c.responseCode != 206) throw IllegalStateException("HTTP ${c.responseCode}")
-            return c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: throw IllegalStateException("没有 Content-Range")
+            return c.getHeaderField("Content-Range")?.substringAfter('/')?.trim()?.toLongOrNull() ?: throw IllegalStateException("No Content-Range")
         } finally { c.disconnect() }
     }
 
@@ -273,7 +273,7 @@ object QnnPack {
         val tail = range(url, size - tailLen, tailLen)
         var p = tailLen - 22
         while (p >= 0 && u32(tail, p) != 0x06054b50L) p--
-        if (p < 0) throw IllegalStateException("不是 zip")
+        if (p < 0) throw IllegalStateException("Not a zip")
         val cdSize = u32(tail, p + 12); val cdOff = u32(tail, p + 16)
         val cd = range(url, cdOff, cdSize.toInt())
         val m = HashMap<String, Entry>()
@@ -290,7 +290,7 @@ object QnnPack {
 
     private fun dataStart(url: String, e: Entry): Long {
         val h = range(url, e.lho, 30)
-        if (u32(h, 0) != 0x04034b50L) throw IllegalStateException("本地文件头不对")
+        if (u32(h, 0) != 0x04034b50L) throw IllegalStateException("Local file header is invalid")
         return e.lho + 30 + u16(h, 26) + u16(h, 28)
     }
 
@@ -302,7 +302,7 @@ object QnnPack {
             raf.seek(got)
             val buf = ByteArray(64 * 1024)
             while (got < len) {
-                if (cancel) throw InterruptedException("已取消")
+                if (cancel) throw InterruptedException("Cancelled")
                 val end = minOf(len, got + 4L * 1024 * 1024)
                 var ok = false; var err: Throwable? = null
                 for (attempt in 0 until 3) {
@@ -312,7 +312,7 @@ object QnnPack {
                             if (c.responseCode != 206) throw IllegalStateException("HTTP ${c.responseCode}")
                             c.inputStream.use { ins ->
                                 while (got < end) {
-                                    if (cancel) throw InterruptedException("已取消")
+                                    if (cancel) throw InterruptedException("Cancelled")
                                     val k = ins.read(buf, 0, minOf(buf.size.toLong(), end - got).toInt())
                                     if (k < 0) break
                                     raf.write(buf, 0, k); got += k; prog(got)
@@ -323,7 +323,7 @@ object QnnPack {
                         if (got >= end) { ok = true; break }
                     } catch (t: InterruptedException) { throw t } catch (t: Throwable) { err = t; com.taocrypt.micmask.repo.DownloadNetHint.retry(t); Thread.sleep(500L * (attempt + 1)) }
                 }
-                if (!ok) throw err ?: IllegalStateException("下载中断")
+                if (!ok) throw err ?: IllegalStateException("Download interrupted")
             }
         }
     }
@@ -341,11 +341,11 @@ object QnnPack {
                             val n = inf.inflate(ob); if (n > 0) os.write(ob, 0, n)
                         }
                     } finally { inf.end() }
-                } else throw IllegalStateException("不支持的压缩方式 ${e.method}")
+                } else throw IllegalStateException("Unsupported compression method ${e.method}")
             }
         }
-        if (tmp.length() != e.usize) { tmp.delete(); throw IllegalStateException("${e.name} 解压后大小不符") }
-        out.delete(); if (!tmp.renameTo(out)) throw IllegalStateException("写入 ${out.name} 失败")
+        if (tmp.length() != e.usize) { tmp.delete(); throw IllegalStateException("${e.name} size after extraction does not match") }
+        out.delete(); if (!tmp.renameTo(out)) throw IllegalStateException("Failed to write ${out.name}")
     }
 
     fun sha256(f: File): String {
@@ -380,12 +380,12 @@ object QnnPack {
             for (n in files(arch)) {
                 val o = File(dst, n)
                 File(src, n).copyTo(o, overwrite = true)
-                if (sha256(o) != SHA256[n]) throw SecurityException("$n 复制后校验不符")
+                if (sha256(o) != SHA256[n]) throw SecurityException("$n checksum mismatch after copy")
                 o.setReadable(true, false)
             }
             File(src, MARK).copyTo(File(dst, MARK), overwrite = true)
-            L.i("QNN 库已从 ${src.path} 复制到 ${dst.path}")
+            L.i("QNN libraries copied from ${src.path} to ${dst.path}")
             dst
-        }.onFailure { L.e("QNN 库复制失败", it); dst.deleteRecursively() }.getOrNull()
+        }.onFailure { L.e("QNN library copy failed", it); dst.deleteRecursively() }.getOrNull()
     }
 }

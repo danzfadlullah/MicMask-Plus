@@ -35,20 +35,20 @@ object PthImport {
 
     class Pth(private val zip: MiniZip, private val prefix: String, val root: Any?) : AutoCloseable {
         @Suppress("UNCHECKED_CAST")
-        val dict get() = root as? Map<String, Any?> ?: throw IllegalArgumentException("不是 RVC 模型（根对象不是字典）")
+        val dict get() = root as? Map<String, Any?> ?: throw IllegalArgumentException("Not an RVC model (root object is not a dictionary)")
         @Suppress("UNCHECKED_CAST")
         val weight: Map<String, Tensor> get() = (dict["weight"] as? Map<String, Any?>)?.mapNotNull { (k, v) -> (v as? Tensor)?.let { k to it } }?.toMap()
-            ?: throw IllegalArgumentException("没有 weight（不是 RVC 推理模型，可能是训练存档 G_xxx.pth）")
+            ?: throw IllegalArgumentException("No weight (not an RVC inference model; possibly a training checkpoint G_xxx.pth)")
         private val cache = HashMap<String, ByteArray>()
 
         fun floats(t: Tensor): FloatArray {
             val raw = cache.getOrPut(t.storage.key) {
-                val e = zip.find("${prefix}data/${t.storage.key}") ?: throw IllegalArgumentException("缺少张量数据 ${t.storage.key}")
+                val e = zip.find("${prefix}data/${t.storage.key}") ?: throw IllegalArgumentException("Missing tensor data ${t.storage.key}")
                 zip.read(e)
             }
             val bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
             val es = when (t.storage.type) { "HalfStorage", "BFloat16Storage" -> 2; "FloatStorage" -> 4; "DoubleStorage" -> 8
-                else -> throw IllegalArgumentException("不支持的张量类型 ${t.storage.type}") }
+                else -> throw IllegalArgumentException("Unsupported tensor type ${t.storage.type}") }
             val n = t.numel; val out = FloatArray(n)
             val idx = IntArray(t.shape.size)
             for (i in 0 until n) {
@@ -72,9 +72,9 @@ object PthImport {
     fun openPth(f: File): Pth {
         val head = f.inputStream().use { i -> ByteArray(2).also { i.read(it) } }
         if (head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte())
-            throw IllegalArgumentException("不是新版 PyTorch 格式（旧版 .pth 需要先在电脑上用新版 torch 重新保存）")
+            throw IllegalArgumentException("Not the new PyTorch format (old .pth files must first be re-saved on a computer with a newer torch)")
         val zip = MiniZip(f)
-        val pkl = zip.entries.firstOrNull { it.name.endsWith("data.pkl") } ?: run { zip.close(); throw IllegalArgumentException("压缩包里没有 data.pkl") }
+        val pkl = zip.entries.firstOrNull { it.name.endsWith("data.pkl") } ?: run { zip.close(); throw IllegalArgumentException("No data.pkl in the archive") }
         val prefix = pkl.name.removeSuffix("data.pkl")
         val root = runCatching { unpickle(zip.read(pkl)) }.getOrElse { zip.close(); throw it }
         return Pth(zip, prefix, root)
@@ -153,7 +153,7 @@ object PthImport {
                 0x51 -> { val pid = pop() as List<Any?>   // BINPERSID: ('storage', type, key, device, numel)
                           val t = pid[1]; st.add(Storage(if (t is Global) t.name else t.toString(), pid[2].toString())) }
                 0x2e -> return pop()                                 // STOP
-                else -> throw IllegalArgumentException("pickle 指令 0x${op.toString(16)} 不支持")
+                else -> throw IllegalArgumentException("Unsupported pickle opcode 0x${op.toString(16)}")
             }
         }
     }
@@ -165,7 +165,7 @@ object PthImport {
     @Suppress("UNCHECKED_CAST")
     fun info(p: Pth): Info {
         val d = p.dict
-        val cfg = d["config"] as? List<Any?> ?: throw IllegalArgumentException("没有 config")
+        val cfg = d["config"] as? List<Any?> ?: throw IllegalArgumentException("No config")
         val sr = (cfg.last() as? Number)?.toInt() ?: when (d["sr"]?.toString()) { "32k" -> 32000; "40k" -> 40000; "48k" -> 48000; else -> 0 }
         val ups = (cfg.getOrNull(12) as? List<Any?>)?.map { (it as Number).toInt() } ?: emptyList()
         val f0 = (d["f0"] as? Number)?.toInt() ?: 1
@@ -197,7 +197,7 @@ object PthImport {
     /** Computes fp32 weights from the .pth per the recipe (weight_norm folding / transpose / speaker embedding row 0) */
     fun weights(p: Pth, plan: Plan): Map<String, FloatArray> {
         val ws = p.weight
-        fun t(k: String) = ws[k] ?: throw IllegalArgumentException("模型缺少 $k，结构和模板不一致")
+        fun t(k: String) = ws[k] ?: throw IllegalArgumentException("Model missing $k; structure does not match the template")
         val out = LinkedHashMap<String, FloatArray>()
         for (r in plan.recipe) {
             val n = r.dims.fold(1L) { x, y -> x * y }.toInt()
@@ -218,7 +218,7 @@ object PthImport {
                 "row0" -> { val tt = t(r.src); p.floats(tt).copyOf(tt.shape[1]) }
                 else -> p.floats(t(r.src))
             }
-            if (a.size != n) throw IllegalArgumentException("${r.src} 形状不符（${a.size} ≠ $n），结构和模板不一致")
+            if (a.size != n) throw IllegalArgumentException("${r.src} shape mismatch (${a.size} ≠ $n); structure does not match the template")
             out[r.name] = a
         }
         return out

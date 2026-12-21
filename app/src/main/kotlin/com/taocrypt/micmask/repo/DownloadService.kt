@@ -31,9 +31,9 @@ class DownloadService : Service() {
         runCatching {
             ServiceCompat.startForeground(this, NID, note(applicationContext),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
-        }.onFailure { L.w("下载前台服务启动失败：${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
+        }.onFailure { L.w("Download foreground service failed to start: ${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
         // round5: the download finished before startForeground (e.g. failed immediately with no repository enabled) -> now already foreground, stop after pairing
-        if (gate.onForeground()) { L.i("下载前台服务：下载已提前结束，挂上前台后立即停止"); stopSelf(); return START_NOT_STICKY }
+        if (gate.onForeground()) { L.i("Download foreground service: download already ended early, stopping immediately after going foreground"); stopSelf(); return START_NOT_STICKY }
         if (wake == null) runCatching {
             wake = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "micmask:download").apply { setReferenceCounted(false); acquire(60 * 60_000L) }
@@ -88,7 +88,7 @@ class DownloadService : Service() {
             runCatching {
                 val i = Intent(ctx, DownloadService::class.java)
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
-            }.onFailure { L.w("下载前台服务启动失败：${it.message}"); gate.onDestroyed() }
+            }.onFailure { L.w("Download foreground service failed to start: ${it.message}"); gate.onDestroyed() }
         }
 
         /** Progress 0..1; refresh the notification at most once every 0.5 s */
@@ -107,7 +107,7 @@ class DownloadService : Service() {
             // round5: stopService must not be called before the service has called startForeground (the system would throw ForegroundServiceDidNotStartInTimeException and crash the main thread);
             // record a "pending stop"; onStartCommand stops itself once it has gone foreground
             if (gate.onStopRequested()) runCatching { ctx.stopService(Intent(ctx, DownloadService::class.java)) }
-            else L.i("下载前台服务：还没进入前台，等它挂上前台后再停")
+            else L.i("Download foreground service: not yet foreground, waiting until it goes foreground before stopping")
         }
     }
 }

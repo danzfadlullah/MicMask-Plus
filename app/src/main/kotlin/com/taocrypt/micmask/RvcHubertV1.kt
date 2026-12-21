@@ -36,19 +36,19 @@ internal object RvcHubertV1 {
         if (out.length() != HEAD_SIZE || QnnPack.sha256(out) != HEAD_SHA) {
             cache.mkdirs()
             if (cache.usableSpace in 0 until 2 * HEAD_SIZE) {
-                L.w("RVC_HUBERT 派生模型空间不足（剩 ${cache.usableSpace shr 20} MB），本次用完整 HuBERT"); failed += src; return null
+                L.w("RVC_HUBERT derived model: insufficient space (${cache.usableSpace shr 20} MB left), using the full HuBERT this time"); failed += src; return null
             }
             try {
                 writeAtomic(out) { tmp ->
                     VocoderSplit.writeHubertV1(VocoderSplit.map(source), tmp)
-                    check(QnnPack.sha256(tmp) == HEAD_SHA) { "HuBERT v1 派生模型校验失败" }
+                    check(QnnPack.sha256(tmp) == HEAD_SHA) { "HuBERT v1 derived model verification failed" }
                 }
             } catch (e: Throwable) {
                 if (e is InterruptedException || e is java.util.concurrent.CancellationException ||
                     (e !is Exception && e !is OutOfMemoryError)) throw e
                 failed += src
                 runCatching { writeAtomic(failMark) { it.writeText(src) } }
-                L.w("RVC_HUBERT 派生模型生成失败，之后用完整 HuBERT，不再重复生成：${e.message}")
+                L.w("RVC_HUBERT derived model generation failed, using the full HuBERT afterwards, will not regenerate: ${e.message}")
                 return null
             }
         }

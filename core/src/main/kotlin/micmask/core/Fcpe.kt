@@ -72,7 +72,7 @@ object FcpeMel {
     /** 16 kHz mono -> log-mel, flattened as [T][128] (T = [frames]) */
     fun logMel(x: FloatArray): FloatArray {
         val n = x.size
-        require(n > 1) { "音频太短" }
+        require(n > 1) { "Audio too short" }
         val pl = (N_FFT - HOP) / 2
         val pr = max((N_FFT - HOP + 1) / 2, N_FFT - n - pl)
         val refl = pr < n

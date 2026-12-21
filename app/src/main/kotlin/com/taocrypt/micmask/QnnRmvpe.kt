@@ -101,7 +101,7 @@ object QnnRmvpe {
         for (n in o.order) for (i in n.inputs) cons.getOrPut(i) { ArrayList() } += n
         val fused = HashSet<MtkHubert.Node>()
         val m = HashMap<String, String>()
-        fun tin(name: String) = m[name] ?: error("RMVPE 图：找不到张量 $name")
+        fun tin(name: String) = m[name] ?: error("RMVPE graph: tensor $name not found")
         var nNodes = 0
         var out0 = ""
         W(data).use { w ->
@@ -111,7 +111,7 @@ object QnnRmvpe {
                 when (n.op) {
                     "Constant" -> {}
                     "Transpose", "Unsqueeze" -> {
-                        require(n.name == "/Transpose" || n.name == "/Unsqueeze") { "RMVPE 图：没想到的 ${n.op} ${n.name}" }
+                        require(n.name == "/Transpose" || n.name == "/Unsqueeze") { "RMVPE graph: unexpected ${n.op} ${n.name}" }
                         m[n.outputs[0]] = "mel"
                     }
                     "QuantizeLinear", "DequantizeLinear", "Pad" -> m[n.outputs[0]] = tin(n.inputs[0])
@@ -122,11 +122,11 @@ object QnnRmvpe {
                     }
                     "QLinearConv" -> {
                         val xs = o.f32(n.inputs[1])[0]
-                        val wI = o.init(n.inputs[3]); val wd = wI.dims; require(wI.type == 3) { "RMVPE 卷积权重不是 int8" }
+                        val wI = o.init(n.inputs[3]); val wd = wI.dims; require(wI.type == 3) { "RMVPE conv weights are not int8" }
                         val wi = wI.ints; val wOff = wI.off
                         val wq: (Int) -> Int = if (wi != null) { i -> wi[i].toByte().toInt() } else { i -> o.b.get(wOff + i).toInt() }
                         val co = wd[0]; val ci = wd[1]; val k = wd[2]
-                        require(wd.size == 4 && wd[3] == k && (k == 3 || k == 1)) { "RMVPE 卷积 ${n.name} 形状 ${wd.toList()}" }
+                        require(wd.size == 4 && wd[3] == k && (k == 3 || k == 1)) { "RMVPE conv ${n.name} shape ${wd.toList()}" }
                         val wsA = o.f32(n.inputs[4]); val ws = FloatArray(co) { wsA[if (wsA.size == 1) 0 else it] }
                         val wzA = o.zp(n.inputs[5]); val wz = FloatArray(co) { wzA[if (wzA.size == 1) 0 else it] }
                         val bias = if (n.inputs.size > 8 && n.inputs[8].isNotEmpty()) o.i32(n.inputs[8]).let { q -> FloatArray(co) { (q[it].toDouble() * xs * ws[it]).toFloat() } } else FloatArray(co)
@@ -149,10 +149,10 @@ object QnnRmvpe {
                     }
                     "ConvTranspose" -> {
                         val wn = n.inputs[1]; val wI = o.init(wn); val wd = wI.dims; val ci = wd[0]; val co = wd[1]
-                        require(wd.toList() == listOf(ci, co, 3, 3)) { "RMVPE 反卷积 ${n.name} 形状 ${wd.toList()}" }
-                        require(wI.type == 1) { "RMVPE 反卷积权重不是 float" }
-                        val bnN = cons[n.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "BatchNormalization" } ?: error("RMVPE：${n.name} 后面不是 BN")
-                        val rl = cons[bnN.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } ?: error("RMVPE：${bnN.name} 后面不是 Relu")
+                        require(wd.toList() == listOf(ci, co, 3, 3)) { "RMVPE deconv ${n.name} shape ${wd.toList()}" }
+                        require(wI.type == 1) { "RMVPE deconv weights are not float" }
+                        val bnN = cons[n.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "BatchNormalization" } ?: error("RMVPE: ${n.name} is not followed by BN")
+                        val rl = cons[bnN.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } ?: error("RMVPE: ${bnN.name} is not followed by Relu")
                         val (a, c) = bn(o, bnN); val wOff = wI.off
                         // ONNX ConvTranspose weights [ci][co][3][3] (same source), BN coefficients multiplied per output channel
                         val tw = w.init("tw", intArrayOf(ci, co, 3, 3), ci * co * 9) { i -> o.b.getFloat(wOff + 4 * i) * a[(i / 9) % co] }
@@ -164,10 +164,10 @@ object QnnRmvpe {
                         m[rl.outputs[0]] = node("Relu", listOf(y), "relu"); fused += bnN; fused += rl
                     }
                     "Concat" -> m[n.outputs[0]] = node("Concat", n.inputs.map { tin(it) }, "cat") { i1("axis", 1) }
-                    else -> error("RMVPE 图：不认识的算子 ${n.op}（${n.name}）")
+                    else -> error("RMVPE graph: unrecognized op ${n.op} (${n.name})")
                 }
             }
-            require(out0.isNotEmpty()) { "RMVPE 图：没找到 /cnn/Conv_quant" }
+            require(out0.isNotEmpty()) { "RMVPE graph: /cnn/Conv_quant not found" }
             w.node("Transpose", listOf(out0), "out") { ints("perm", intArrayOf(0, 2, 3, 1)) }; nNodes++
             val model = Pb().apply {
                 int(1, 8)   // ir_version
@@ -192,7 +192,7 @@ object QnnRmvpe {
                                   override val t: Int, override var desc: String, private val closeTail: (OrtSession) -> Unit) : NpuRmvpe {
         private val tr = FloatArray(t * 128)
         @Synchronized override fun run(flat: FloatArray): FloatArray {
-            require(flat.size == 128 * t) { "RMVPE NPU 输入 ${flat.size} ≠ ${128 * t}" }
+            require(flat.size == 128 * t) { "RMVPE NPU input ${flat.size} ≠ ${128 * t}" }
             for (mm in 0 until 128) { val o = mm * t; for (f in 0 until t) tr[f * 128 + mm] = flat[o + f] }
             val h = OnnxTensor.createTensor(ort, FloatBuffer.wrap(tr), longArrayOf(1, 1, t.toLong(), 128)).use { x ->
                 head.run(mapOf(head.inputNames.first() to x)).use { res -> (res.get(0) as OnnxTensor).floatBuffer.let { fb -> FloatArray(fb.remaining()).also { fb.get(it) } } }
@@ -247,12 +247,12 @@ object QnnRmvpe {
     private fun openBody(env: OrtEnvironment, dir: File, src: File, t: Int, base: File, meta: File, mels: List<FloatArray>, frames: Int,
                          ref: (FloatArray) -> FloatArray, mkTail: (File) -> OrtSession, closeTail: (OrtSession) -> Unit): Rm? {
         val mj = if (meta.isFile) runCatching { org.json.JSONObject(meta.readText()) }.getOrNull() else null
-        if (mj?.optBoolean("ok", true) == false) { L.w("骁龙 NPU 音高：之前判定不可用（${mj.optString("why")}）；删除 ${meta.name} 可重试"); return null }
+        if (mj?.optBoolean("ok", true) == false) { L.w("Snapdragon NPU pitch: previously judged unavailable (${mj.optString("why")}); delete ${meta.name} to retry"); return null }
         val soc = QnnPack.deviceSoc() ?: "?"
         val ctx = File(base.path + ".ctx.onnx"); val tailF = File(base.path + ".tail.onnx")
         val headF = File(base.path + ".head.onnx"); val dataF = File(base.path + ".head.onnx.data")
         fun bad(why: String, e: Throwable? = null): Rm? {
-            if (e != null) L.e("骁龙 NPU 音高：$why", e) else L.w("骁龙 NPU 音高：$why")
+            if (e != null) L.e("Snapdragon NPU pitch: $why", e) else L.w("Snapdragon NPU pitch: $why")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", false).put("why", why + (e?.message?.take(160)?.let { "：$it" } ?: "")).put("soc", soc).toString()) }
             return null
         }
@@ -263,7 +263,7 @@ object QnnRmvpe {
         if (!ctx.isFile || ctx.length() == 0L) {
             val t0 = System.nanoTime()
             val nNodes = try { writeHead(src, t, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("写图失败", e) }
-            L.i("骁龙 NPU 音高：已写出 ${headF.name}（$nNodes 个节点，权重 ${dataF.length() shr 20} MB，${(System.nanoTime() - t0) / 1_000_000}ms）")
+            L.i("Snapdragon NPU pitch: wrote out ${headF.name} ($nNodes nodes, weights ${dataF.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
             val tmp = File(ctx.path + ".tmp"); tmp.delete()
             try { env.createSession(headF.absolutePath, opts(dir, tmp)).close() } catch (e: Throwable) {
                 tmp.delete(); headF.delete(); dataF.delete(); return bad("生成 QNN 上下文失败（$soc）", e)
@@ -271,7 +271,7 @@ object QnnRmvpe {
             if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("没生成 QNN 上下文文件") }
             genMs = (System.nanoTime() - t0) / 1_000_000
             val sum = QnnHubert.ctxSummaryOf(ctx)
-            L.i("骁龙 NPU 音高：已生成 QNN 上下文 ${ctx.name}（${ctx.length() shr 20} MB，${genMs}ms）；$sum")
+            L.i("Snapdragon NPU pitch: generated QNN context ${ctx.name} (${ctx.length() shr 20} MB, ${genMs}ms); $sum")
             headF.delete()
             // When everything reached the NPU the intermediate weights are no longer needed; CPU-resident nodes still read .data
             if (Regex("CPU 节点 0 个").containsMatchIn(sum)) dataF.delete()
@@ -279,7 +279,7 @@ object QnnRmvpe {
         val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("尾段（GRU）建会话失败", e) }
         val t1 = System.nanoTime()
         val head = try { env.createSession(ctx.absolutePath, opts(dir, null)) } catch (e: Throwable) {
-            closeTail(tail); L.e("骁龙 NPU 音高：从缓存加载失败，删缓存下次重建", e); ctx.delete(); dataF.delete(); return null
+            closeTail(tail); L.e("Snapdragon NPU pitch: failed to load from cache, deleting the cache to rebuild next time", e); ctx.delete(); dataF.delete(); return null
         }
         val loadMs = (System.nanoTime() - t1) / 1_000_000
         val rm = Rm(env, head, tail, t, "", closeTail)
@@ -289,14 +289,14 @@ object QnnRmvpe {
         } catch (e: Throwable) { rm.close(); return bad("试跑失败（$soc）${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
         rm.desc = "骁龙 NPU（QNN ${QnnPack.VERSION} HTP）fp16 · $soc · T=$t · " + (if (genMs > 0) "首次生成 ${genMs}ms" else "从缓存加载 ${loadMs}ms") +
             " · 单次（含 CPU 尾段）%.1fms".format(runMs)
-        L.i("骁龙 NPU 音高：${rm.desc}")
+        L.i("Snapdragon NPU pitch: ${rm.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try { mels.map { x -> cosine(ref(x), rm.run(x), frames).also { each += "%.4f".format(it) } }.average() }
                 catch (e: Throwable) { rm.close(); return bad("校验出错", e) }
             val ok = cos >= CHECK_COS
             val why = "与 CPU 版 salience 平均余弦 ${"%.4f".format(cos)}（${mels.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
-            L.i("骁龙 NPU 音高校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("Snapdragon NPU pitch check: $why → ${if (ok) "passed" else "failed"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { rm.close(); ctx.delete(); dataF.delete(); return null }
         }

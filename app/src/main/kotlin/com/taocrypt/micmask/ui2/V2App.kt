@@ -198,7 +198,7 @@ private class UiPrefs(ctx: Context) {
         if (sp.contains("glass") || sp.contains("soft")) {
             val g = sp.getBoolean("glass", true); val so = sp.getBoolean("soft", true)
             sp.edit().remove("glass").remove("soft").apply()
-            runCatching { com.taocrypt.micmask.L.i("外观迁移：旧底栏设置 soft=$so glass=$g（${if (!g) "高斯模糊" else if (so) "柔光玻璃" else "液态玻璃"}）→ 底栏样式恢复默认") }
+            runCatching { com.taocrypt.micmask.L.i("Appearance migration: old bottom bar settings soft=$so glass=$g (${if (!g) "Gaussian blur" else if (so) "soft glass" else "liquid glass"}) -> bottom bar style reset to default") }
         }
         // uiround3: "predictive back" (pback) and "OS3 dynamic background" (bgfx) are removed; clear old keys left by uiround2 test builds
         if (sp.contains("pback") || sp.contains("bgfx")) sp.edit().remove("pback").remove("bgfx").apply()
@@ -272,7 +272,7 @@ fun V2App(vm: MainViewModel) {
             val toSfx = com.taocrypt.micmask.SharedIn.toSfx; com.taocrypt.micmask.SharedIn.toSfx = false
             vm.handleShared(list, toSfx)?.let { if (it == "@sfx") { goHome(); PageJump.go(2) } else openSub(it) }
         }
-        LaunchedEffect(sub) { com.taocrypt.micmask.L.i("打开页面：${sub ?: "主页"}") }
+        LaunchedEffect(sub) { com.taocrypt.micmask.L.i("Open page: ${sub ?: "Home"}") }
         // System back (gesture / back key) and each secondary page's top-left back share one goBack: pop to the page that opened it, empty stack returns home
         BackHandler(enabled = navStack.isNotEmpty()) { goBack() }
 
@@ -360,7 +360,7 @@ fun V2App(vm: MainViewModel) {
                 MagiskAlphaWarning()
                 top.yukonga.miuix.kmp.basic.TextButton(tr("I understand the risk, continue"), onClick = {
                     moduleRiskAsk = false
-                    runCatching { com.taocrypt.micmask.L.w("模块风险提示：用户确认后继续打开模块下载页") }
+                    runCatching { com.taocrypt.micmask.L.w("Module risk warning: user confirmed, continuing to open the module download page") }
                     openUrl(ctx, AboutLinks.SITE_MODULE)
                 }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                 top.yukonga.miuix.kmp.basic.TextButton(tr("Cancel"), onClick = { moduleRiskAsk = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -446,7 +446,7 @@ fun V2App(vm: MainViewModel) {
                 Text(tr("Shizuku injection mode needs Shizuku installed and its service started. You can download Shizuku from the Resources page on our website; after installing and starting it, come back here and tap \"Authorize Shizuku\". On a rooted phone you can also switch to Root mode."), fontSize = 14.sp)
                 TextButton(tr("Open Downloads page"), onClick = {
                     vm.shizukuMissing.value = false
-                    runCatching { com.taocrypt.micmask.L.i("Shizuku 未安装：打开资源下载页 shizuku") }
+                    runCatching { com.taocrypt.micmask.L.i("Shizuku not installed: opening resource download page shizuku") }
                     openUrl(ctx, com.taocrypt.micmask.repo.ResourcePage.url(com.taocrypt.micmask.repo.ResourcePage.SHIZUKU))
                 }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.textButtonColorsPrimary())
                 TextButton(tr("Got it"), onClick = { vm.shizukuMissing.value = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -484,7 +484,7 @@ fun V2App(vm: MainViewModel) {
                     modifier = Modifier.padding(top = 8.dp))
                 ResourcePageButtons(listOf(com.taocrypt.micmask.repo.ResourcePage.RVC_BASE), top = 12.dp)
                 top.yukonga.miuix.kmp.basic.TextButton(tr("Manual import"), onClick = {
-                    runCatching { com.taocrypt.micmask.L.i("还缺基础模型弹窗：手动导入") }
+                    runCatching { com.taocrypt.micmask.L.i("Missing base model dialog: manual import") }
                     vm.dismissBaseDialog(); basePicker.launch(arrayOf("*/*"))
                 }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 top.yukonga.miuix.kmp.basic.TextButton(tr("Got it"), onClick = { vm.dismissBaseDialog() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -647,7 +647,7 @@ private fun MainTabs(vm: MainViewModel, st: UiState, ui: UiPrefs, page0: Int, on
                                 runCatching { listState.scrollBy(vp * 0.8f) }
                                 kotlinx.coroutines.delay(16)
                             }
-                            runCatching { com.taocrypt.micmask.L.i("AI 变声：定位到模型仓库 found=$found") }
+                            runCatching { com.taocrypt.micmask.L.i("AI voice changing: located model repository found=$found") }
                             if (found) VoiceJump.flash.value = true
                         }
                     }
@@ -663,7 +663,7 @@ private fun MainTabs(vm: MainViewModel, st: UiState, ui: UiPrefs, page0: Int, on
                             kotlinx.coroutines.delay(120)
                             runCatching { listState.animateScrollToItem(idx) }
                             SettingsJump.flash.value = t
-                            runCatching { com.taocrypt.micmask.L.i("设置栏：定位到 $t") }
+                            runCatching { com.taocrypt.micmask.L.i("Settings bar: located $t") }
                         }
                     }
                     CompositionLocalProvider(LocalChromeHaze provides (if (!blur) null else if (chrome.topBar) pageHaze else if (!floating) navHaze else null)) {
@@ -1996,7 +1996,7 @@ private fun VoiceExportDialog(vm: MainViewModel, v: String, onDismiss: () -> Uni
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             send.clipData = android.content.ClipData.newRawUri(f.name, uri)
                             ctx.startActivity(Intent.createChooser(send, tr("Share voice")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        }.onFailure { com.taocrypt.micmask.L.w("导出音色：唤起分享失败 ${it.message}") }
+                        }.onFailure { com.taocrypt.micmask.L.w("Export voice: failed to invoke share ${it.message}") }
                     }
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
             }
@@ -2777,7 +2777,7 @@ private fun RepoSetting(vm: MainViewModel, st: UiState) {
     val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(flashOn) {
         if (!flashOn) return@LaunchedEffect
-        runCatching { com.taocrypt.micmask.L.i("设置栏：添加仓库按钮高亮") }
+        runCatching { com.taocrypt.micmask.L.i("Settings bar: highlighting Add repo button") }
         kotlinx.coroutines.delay(350)
         runCatching { addBiv.bringIntoView() }
         kotlinx.coroutines.delay(150)

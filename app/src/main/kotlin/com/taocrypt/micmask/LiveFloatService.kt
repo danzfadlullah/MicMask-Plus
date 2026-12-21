@@ -97,7 +97,7 @@ class LiveFloatService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // round5: intent == null = the system rebuilt the service (sticky) after the process was killed. The user has not opened the App, so do not pop the floating ball ourselves; leave lf_on untouched, restoreLiveFloat restores it as usual when the App opens
         if (intent == null) {
-            L.note(applicationContext, "悬浮窗服务被系统重建，已忽略（flags=$flags startId=$startId）")
+            L.note(applicationContext, "Overlay service rebuilt by the system, ignored (flags=$flags startId=$startId)")
             stopSelf(); return START_NOT_STICKY
         }
         I18n.init(applicationContext)

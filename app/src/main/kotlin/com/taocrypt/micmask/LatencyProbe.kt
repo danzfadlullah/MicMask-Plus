@@ -119,7 +119,7 @@ object LatencyProbe {
         val r = LatencyAdvisor.evaluate(s)
         val line = LatencyAdvisor.logLine(s, r)
         lastText = line; lastAt = System.currentTimeMillis()
-        L.i("延迟自检：$line")
+        L.i("Latency self-check: $line")
         return s to r
     }
 

@@ -23,14 +23,14 @@ class MixedFft(val n: Int) {
     private val bIm = DoubleArray(n)
 
     init {
-        require(n >= 1) { "FFT 长度必须 ≥ 1" }
+        require(n >= 1) { "FFT length must be ≥ 1" }
         val f = ArrayList<Int>()
         var r = n
         while (r % 4 == 0) { f += 4; r /= 4 }
         while (r % 2 == 0) { f += 2; r /= 2 }
         while (r % 3 == 0) { f += 3; r /= 3 }
         while (r % 5 == 0) { f += 5; r /= 5 }
-        require(r == 1) { "FFT 长度 $n 只能含因子 2/3/5" }
+        require(r == 1) { "FFT length $n may only contain factors 2/3/5" }
         radices = f.toIntArray()
         var len = n
         twRe = Array(radices.size) { DoubleArray(0) }
@@ -151,7 +151,7 @@ class MixedFft(val n: Int) {
  * [inverse] is the normalized inverse transform (inverse(forward(x)) = x).
  */
 class RealFft(val n: Int) {
-    init { require(n >= 2 && n % 2 == 0) { "实 FFT 长度必须为偶数" } }
+    init { require(n >= 2 && n % 2 == 0) { "Real FFT length must be even" } }
     private val h = n / 2
     private val fft = MixedFft(h)
     private val zr = DoubleArray(h)

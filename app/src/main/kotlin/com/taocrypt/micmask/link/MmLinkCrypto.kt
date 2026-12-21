@@ -68,7 +68,7 @@ object P256 {
     }
 
     fun encode(q: Pt): ByteArray {
-        require(!q.inf) { "无穷远点不能编码" }
+        require(!q.inf) { "point at infinity cannot be encoded" }
         return byteArrayOf(4) + fixed(q.x!!, 32) + fixed(q.y!!, 32)
     }
 
@@ -83,9 +83,9 @@ object P256 {
                 if (y.testBit(0) != (b[0].toInt() == 3)) y = p.subtract(y)
                 Pt(x, y)
             }
-            else -> throw IllegalArgumentException("点编码长度/前缀不对")
+            else -> throw IllegalArgumentException("bad point encoding length/prefix")
         }
-        require(onCurve(q)) { "点不在 P-256 上" }
+        require(onCurve(q)) { "point is not on P-256" }
         return q
     }
 
@@ -146,7 +146,7 @@ class Spake2(
         val peer = P256.decode(peerMsg)
         // K = h*s*(peer - w*(peer's M/N)), h = 1 for P-256
         val k = P256.mul(s, P256.add(peer, P256.neg(P256.mul(w, if (isA) P256.N else P256.M))))
-        require(!k.inf) { "SPAKE2：K 为无穷远点" }
+        require(!k.inf) { "SPAKE2: K is the point at infinity" }
         val kb = P256.encode(k)
         val pA = if (isA) myMsg else peerMsg
         val pB = if (isA) peerMsg else myMsg

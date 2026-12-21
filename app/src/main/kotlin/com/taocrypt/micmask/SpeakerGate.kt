@@ -104,9 +104,9 @@ class SpeakerGate(private val modelFile: () -> File?) {
         enabled = on; threshold = thr.coerceIn(0.05f, 0.95f); ref = r
         if (r != null) { refKey = VpCalib.keyOf(r); calibKey = refKey }
         val (p, b) = VpDecision.thresholds(threshold); dec.passThr = p; dec.blockThr = b
-        if (on && emb != null && r == null) L.w("声纹门限：声纹维度 ${emb.size} ≠ ${SpeakerEmbedder.DIM}，忽略（请重新录入）")
-        if (active != was || on) L.i("声纹门限：${if (active) "开" else "关"} 放行阈值=${"%.2f".format(p)} 拦截阈值=${"%.2f".format(b)} 拖尾=${HOLD_MS}ms " +
-            "压低=${ATTEN_DB.toInt()}dB 声纹=${if (r != null) "已录入" else "未录入"}${if (broken) "（模型不可用）" else ""}")
+        if (on && emb != null && r == null) L.w("voiceprint threshold: voiceprint dimension ${emb.size} ≠ ${SpeakerEmbedder.DIM}, ignoring (please re-enroll)")
+        if (active != was || on) L.i("voiceprint threshold: ${if (active) "on" else "off"} pass threshold=${"%.2f".format(p)} block threshold=${"%.2f".format(b)} holdover=${HOLD_MS}ms " +
+            "attenuation=${ATTEN_DB.toInt()}dB voiceprint=${if (r != null) "enrolled" else "not enrolled"}${if (broken) " (model unavailable)" else ""}")
         if (active) warm()
     }
 
@@ -132,11 +132,11 @@ class SpeakerGate(private val modelFile: () -> File?) {
         emb?.let { return it }
         if (broken) return null
         val f = modelFile()
-        if (f == null || !f.isFile) { broken = true; L.w("声纹门限：缺模型 ${SpeakerEmbedder.MODEL}（在设置里打开声纹门限会自动下载），本次不拦截"); return null }
+        if (f == null || !f.isFile) { broken = true; L.w("voiceprint threshold: missing model ${SpeakerEmbedder.MODEL} (enabling the voiceprint threshold in Settings downloads it automatically); not blocking this time"); return null }
         return runCatching {
             val t = System.nanoTime()
-            SpeakerEmbedder(f, THREADS).also { emb = it; L.i("声纹门限：模型已加载 ${f.length() shr 20}MB 用时 ${(System.nanoTime() - t) / 1_000_000}ms 线程=$THREADS") }
-        }.onFailure { broken = true; L.e("声纹门限：模型加载失败，本次不拦截", it) }.getOrNull()
+            SpeakerEmbedder(f, THREADS).also { emb = it; L.i("voiceprint threshold: model loaded ${f.length() shr 20}MB in ${(System.nanoTime() - t) / 1_000_000}ms threads=$THREADS") }
+        }.onFailure { broken = true; L.e("voiceprint threshold: model load failed; not blocking this time", it) }.getOrNull()
     }
 
     /** One computation's result: sim=null means insufficient voiced duration (no evidence); [levelDb] = voiced-segment level */
@@ -191,7 +191,7 @@ class SpeakerGate(private val modelFile: () -> File?) {
     private fun apply(r: Res) {
         if (r.sim == null) {
             stOnset++
-            L.m("声纹 计算：证据不足 有声=${r.speechMs}ms 电平=${"%.0f".format(r.levelDb)}dB 耗时=${r.costMs}ms")
+            L.m("voiceprint compute: insufficient evidence speech=${r.speechMs}ms level=${"%.0f".format(r.levelDb)}dB cost=${r.costMs}ms")
             return
         }
         lastSim = r.sim; lastPos = r.end
@@ -199,11 +199,11 @@ class SpeakerGate(private val modelFile: () -> File?) {
         stSim += r.sim; stCost += r.costMs; stLv += r.levelDb
         val n = calib.note(refKey, r.sim)
         if (n == VpSuggest.MIN_SAMPLES || n == 60 || n == VpSuggest.MAX_SAMPLES) VpSuggest.suggest(calib.snapshot(refKey))?.let { sg ->
-            L.i("声纹 建议阈值：录入后实测 ${sg.n} 次相似度 低分位P10=${"%.2f".format(sg.low)} 中位=${"%.2f".format(sg.median)} → 建议放行阈值 ${"%.2f".format(sg.thr)}" +
-                "${if (sg.clamp < 0) "（已到下限 ${VpSuggest.LO}）" else if (sg.clamp > 0) "（已到上限 ${VpSuggest.HI}）" else ""}，当前放行阈值 ${"%.2f".format(dec.passThr)}（不自动修改，在声纹设置里一键采用）")
+            L.i("voiceprint suggested threshold: measured ${sg.n} similarities after enrollment low percentile P10=${"%.2f".format(sg.low)} median=${"%.2f".format(sg.median)} → suggested pass threshold ${"%.2f".format(sg.thr)}" +
+                "${if (sg.clamp < 0) " (at lower bound ${VpSuggest.LO})" else if (sg.clamp > 0) " (at upper bound ${VpSuggest.HI})" else ""}, current pass threshold ${"%.2f".format(dec.passThr)} (not auto-applied; adopt with one tap in voiceprint settings)")
         }
-        L.m("声纹 计算：分数=${"%.2f".format(r.sim)} 平滑=${"%.2f".format(sm)} 判定=${if (dec.passing) "本人" else "他人"} 有声=${r.speechMs}ms " +
-            "电平=${"%.0f".format(r.levelDb)}dB 耗时=${r.costMs}ms（放行 ${"%.2f".format(dec.passThr)} / 拦截 ${"%.2f".format(dec.blockThr)}）")
+        L.m("voiceprint compute: score=${"%.2f".format(r.sim)} smoothed=${"%.2f".format(sm)} verdict=${if (dec.passing) "owner" else "other"} speech=${r.speechMs}ms " +
+            "level=${"%.0f".format(r.levelDb)}dB cost=${r.costMs}ms (pass ${"%.2f".format(dec.passThr)} / block ${"%.2f".format(dec.blockThr)})")
     }
 
     /** Called before synthesis: true = pass (normal level), false = judged as someone else (attenuate). [end] as in [begin] */
@@ -230,10 +230,10 @@ class SpeakerGate(private val modelFile: () -> File?) {
         stT = now
         if (stPass + stHold + stBlock + stNoEv == 0) return
         val c = stCost.sorted()
-        L.i("声纹 ${STAT_S}s：相似度 均值=${if (stSim.isEmpty()) "-" else "%.2f".format(stSim.average())} 最低=${stSim.minOrNull()?.let { "%.2f".format(it) } ?: "-"} " +
-            "最高=${stSim.maxOrNull()?.let { "%.2f".format(it) } ?: "-"} 放行阈值=${"%.2f".format(dec.passThr)} 拦截阈值=${"%.2f".format(dec.blockThr)} " +
-            "有声电平 均值=${if (stLv.isEmpty()) "-" else "%.0f".format(stLv.average())}dB | 计算 ${c.size} 次 耗时 p50=${c.getOrNull(c.size / 2) ?: 0}ms 最大=${c.lastOrNull() ?: 0}ms | " +
-            "放行 ${stPass + stNoEv} 块（拖尾 $stHold，无新分数 $stNoEv） 压低 $stBlock 块 证据不足 $stOnset 次 | 压低累计 $blocked")
+        L.i("voiceprint ${STAT_S}s: similarity mean=${if (stSim.isEmpty()) "-" else "%.2f".format(stSim.average())} min=${stSim.minOrNull()?.let { "%.2f".format(it) } ?: "-"} " +
+            "max=${stSim.maxOrNull()?.let { "%.2f".format(it) } ?: "-"} pass threshold=${"%.2f".format(dec.passThr)} block threshold=${"%.2f".format(dec.blockThr)} " +
+            "speech level mean=${if (stLv.isEmpty()) "-" else "%.0f".format(stLv.average())}dB | computed ${c.size} times cost p50=${c.getOrNull(c.size / 2) ?: 0}ms max=${c.lastOrNull() ?: 0}ms | " +
+            "passed ${stPass + stNoEv} blocks (holdover $stHold, no new score $stNoEv) attenuated $stBlock blocks insufficient evidence $stOnset times | total attenuated $blocked")
         stSim.clear(); stCost.clear(); stLv.clear(); stPass = 0; stHold = 0; stBlock = 0; stOnset = 0; stNoEv = 0
     }
 

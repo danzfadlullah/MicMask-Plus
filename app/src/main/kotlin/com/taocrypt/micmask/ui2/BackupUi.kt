@@ -54,7 +54,7 @@ fun BackupRestorePreference(vm: MainViewModel, st: UiState) {
             r.onSuccess { d ->
                 vm.toast(tr("Backup complete: {0} settings, {1} files, {2} in total", d.manifest.prefs.values.sum(), d.manifest.roots.values.sumOf { it.files }, sizeText(d.bytes)))
             }.onFailure {
-                L.w("备份与恢复：备份失败 ${it.javaClass.simpleName}")
+                L.w("Backup & restore: backup failed ${it.javaClass.simpleName}")
                 vm.toast(tr("Backup failed: {0}", it.message ?: it.javaClass.simpleName))
             }
         }
@@ -66,7 +66,7 @@ fun BackupRestorePreference(vm: MainViewModel, st: UiState) {
             val r = withContext(Dispatchers.IO) { runCatching { BackupManager.inspect(ctx, uri) } }
             busy = null
             r.onSuccess { pending = it }.onFailure {
-                L.w("备份与恢复：读取备份失败 ${it.javaClass.simpleName}")
+                L.w("Backup & restore: failed to read backup ${it.javaClass.simpleName}")
                 vm.toast(if (it is BackupCodec.BadBackup) tr("This is not a valid MicMask backup file") else tr("Failed to read backup: {0}", it.message ?: it.javaClass.simpleName))
             }
         }
@@ -112,13 +112,13 @@ fun BackupRestorePreference(vm: MainViewModel, st: UiState) {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(tr("Cancel"), enabled = busy == null, onClick = { pending = null; BackupManager.discard(ctx) }, modifier = Modifier.weight(1f))
                     TextButton(tr("Restore"), enabled = busy == null, onClick = {
-                        if (running) { L.i("备份与恢复：恢复前停止变声"); vm.stopAll() }
+                        if (running) { L.i("Backup & restore: stopping voice change before restore"); vm.stopAll() }
                         busy = tr("Restoring…")
                         scope.launch {
                             val r = withContext(Dispatchers.IO) { runCatching { BackupManager.apply(ctx, u) } }
                             busy = null; pending = null
                             r.onSuccess { menu = false; restarted = true }.onFailure {
-                                L.w("备份与恢复：恢复失败 ${it.javaClass.simpleName}")
+                                L.w("Backup & restore: restore failed ${it.javaClass.simpleName}")
                                 BackupManager.discard(ctx)
                                 vm.toast(tr("Restore failed: {0}. Some content may already have been written; please restore again", it.message ?: it.javaClass.simpleName))
                             }

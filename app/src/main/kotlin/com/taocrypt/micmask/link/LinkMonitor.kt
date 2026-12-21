@@ -70,8 +70,8 @@ object LinkMonitor {
 
     @Synchronized private fun feed(pcm: ShortArray, kind: Int, netMs: Int, jitterMs: Float, tcp: Boolean, now: Long) {
         if (src != kind) {
-            if (src != SRC_NONE && src != SRC_SHELL) L.i("传音：耳返来源 ${label(src)} → ${label(kind)}")
-            else L.i("传音：耳返开始，来源 ${label(kind)}")
+            if (src != SRC_NONE && src != SRC_SHELL) L.i("Link audio: sidetone source ${label(src)} → ${label(kind)}")
+            else L.i("Link audio: sidetone started, source ${label(kind)}")
             src = kind; buf.clear()
         }
         val t = if (kind == SRC_RAW) 30 else target.update(jitterMs, tcp, 0, buf.underruns, now)
@@ -95,7 +95,7 @@ object LinkMonitor {
                 if (Build.VERSION.SDK_INT >= 26) b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 b.build()
             }.getOrNull()
-            if (at == null) { L.w("传音：耳返 AudioTrack 打开失败"); th = null; return@Thread }
+            if (at == null) { L.w("Link audio: sidetone AudioTrack failed to open"); th = null; return@Thread }
             at.play()
             val f = ShortArray(MmLink.FRAME)
             try {

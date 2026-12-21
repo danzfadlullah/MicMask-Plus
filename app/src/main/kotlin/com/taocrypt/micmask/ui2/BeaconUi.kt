@@ -805,8 +805,8 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
                         if (limit >= (64L shl 10)) {
                             stage = tr("Packing logs…")
                             runCatching { withContext(Dispatchers.IO) { L.zipForFeedback(ctx, limit) } }
-                                .onSuccess { files += it }.onFailure { L.w("反馈：打包日志失败 ${it.message}") }
-                        } else L.w("反馈：截图已占满附件额度，不附带日志")
+                                .onSuccess { files += it }.onFailure { L.w("Feedback: failed to package logs ${it.message}") }
+                        } else L.w("Feedback: screenshots have filled the attachment quota; not attaching logs")
                     }
                     stage = tr("Uploading…")
                     val meta = linkedMapOf<String, Any?>(
@@ -822,7 +822,7 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
                             BeaconHub.event("feedback", mapOf("log" to withLog, "shots" to shots.size))
                             content = ""; contact = ""; shots = emptyList(); withLog = true
                         } else if (err != null && Regex("""(^|\D)405(\D|$)""").containsMatchIn(err)) {
-                            L.w("反馈：提交失败 $err，弹窗引导去腾讯频道 bug反馈 板块"); fb405 = true
+                            L.w("Feedback: submit failed $err, showing dialog guiding to the Tencent channel bug feedback section"); fb405 = true
                         } else toast(tr("Submit failed: {0}", when (err) { "network" -> tr("Network error"); null -> tr("Unknown error"); else -> err }))
                     }
                 }

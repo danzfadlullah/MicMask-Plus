@@ -49,7 +49,7 @@ internal object PthInstall {
             val src = File(ready, name)
             val dst = File(dir, name)
             if (src.isFile) Files.move(src.toPath(), dst.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            check(dst.isFile && dst.length() > 0) { "缺少已转换的模型 $name" }
+            check(dst.isFile && dst.length() > 0) { "Missing the converted model $name" }
         }
         // The model is already in the internal directory; a same-name stale external copy that cannot be deleted (external-directory ownership messed up, etc., EACCES) logs one line only and does not fail the whole install
         for (suffix in suffixes) dropExternal(dir, external, voice + suffix, "pth 安装", log, del)
@@ -81,8 +81,8 @@ internal object PthInstall {
         val aside = if (gone) null else File(ready.parentFile, ".pth-stale-${System.nanoTime()}")
         val moved = aside != null && runCatching { Files.move(ready.toPath(), aside.toPath(), ATOMIC_MOVE); true }.getOrDefault(false)
         val tail = if (gone) "" else if (moved) "；目录删不掉，已改名为 ${aside?.name}" else "；目录删不掉也改不了名"
-        log("pth 安装：残留的待完成安装不完整，已丢弃（$why；残留文件：${left.ifEmpty { "无" }}）$tail")
-        check(gone || moved) { "残留的待完成安装删不掉：${ready.path}" }
+        log("pth install: leftover incomplete pending install, discarded ($why; leftover files: ${left.ifEmpty { "none" }})$tail")
+        check(gone || moved) { "Leftover pending install cannot be deleted: ${ready.path}" }
     }
 
     /** Manifest under the internal directory: same-name stale copies still visible externally that could not be deleted (name\tlength\tmtime). Lookups prefer internal files for these names */
@@ -97,7 +97,7 @@ internal object PthInstall {
         val f = File(external, name)
         val err = try { del(f.toPath()); null } catch (e: Exception) { e }
             ?: return
-        log("$what：外部旧副本删不掉，已忽略（内部目录的新文件为准）：${f.path}（${err.javaClass.simpleName}: ${err.message}）")
+        log("$what: external old copy cannot be deleted, ignored (the new file in the internal directory takes precedence): ${f.path} (${err.javaClass.simpleName}: ${err.message})")
         val seen = try { f.isFile } catch (_: Exception) { false }
         if (!seen) return
         try {
@@ -107,7 +107,7 @@ internal object PthInstall {
                 val line = "$name\t${f.length()}\t${f.lastModified()}"
                 list.writeText((keep.values + line).joinToString("\n", postfix = "\n"))
             }
-        } catch (e: Exception) { log("$what：记录外部旧副本失败：${e.javaClass.simpleName}: ${e.message}") }
+        } catch (e: Exception) { log("$what: failed to record the external old copy: ${e.javaClass.simpleName}: ${e.message}") }
     }
 
     /** File names in external still equal to "the copy that could not be deleted then" (length and mtime unchanged); entries whose external file vanished or was replaced are cleaned up opportunistically */

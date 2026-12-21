@@ -160,7 +160,7 @@ class FaissIvfIndex private constructor(
             FileChannel.open(file.toPath(), StandardOpenOption.READ).use { ch ->
                 fun fill(buffer: ByteBuffer) {
                     while (buffer.hasRemaining()) {
-                        if (ch.read(buffer) < 0) throw java.io.EOFException("索引数据不完整")
+                        if (ch.read(buffer) < 0) throw java.io.EOFException("Incomplete index data")
                     }
                     buffer.flip()
                 }
@@ -168,17 +168,17 @@ class FaissIvfIndex private constructor(
                 fill(header)
                 val magic = ByteArray(8)
                 header.get(magic)
-                require(magic.contentEquals(MAGIC)) { "不是 ATRIIDX1 格式: ${file.name}" }
+                require(magic.contentEquals(MAGIC)) { "Not ATRIIDX1 format: ${file.name}" }
 
                 val nlist = header.int
                 val d = header.int
                 val ntotal = header.int
-                require(expectedDim == null || d == expectedDim) { "检索索引维度 $d 与模型 $expectedDim 不符" }
-                require(nlist > 0 && d > 0 && ntotal > 0) { "索引维度或向量数无效" }
+                require(expectedDim == null || d == expectedDim) { "Search index dimension $d does not match model $expectedDim" }
+                require(nlist > 0 && d > 0 && ntotal > 0) { "Invalid index dimension or vector count" }
                 val words = (nlist.toLong() + ntotal) * (d + 1L) + 1L
                 val bytes = ch.size() - 20
                 require(bytes % 4 == 0L && bytes / 4 == words && nlist < Int.MAX_VALUE &&
-                    nlist.toLong() * d <= Int.MAX_VALUE && ntotal.toLong() * d <= Int.MAX_VALUE) { "索引文件长度不符" }
+                    nlist.toLong() * d <= Int.MAX_VALUE && ntotal.toLong() * d <= Int.MAX_VALUE) { "Index file length mismatch" }
 
                 // Keep one small transfer buffer even for indices with tens of megabytes of vectors.
                 val buf = ByteBuffer.allocate(minOf(64 * 1024L, bytes).toInt()).order(ByteOrder.LITTLE_ENDIAN)
@@ -195,10 +195,10 @@ class FaissIvfIndex private constructor(
                 fun ints(n: Int) = IntArray(n).also { a -> readWords(n) { at, size -> buf.asIntBuffer().get(a, at, size) } }
                 fun floats(n: Int) = FloatArray(n).also { a -> readWords(n) { at, size -> buf.asFloatBuffer().get(a, at, size) } }
                 val starts = ints(nlist + 1)
-                require(starts.first() == 0 && starts.last() == ntotal && (1..nlist).all { starts[it] >= starts[it - 1] }) { "索引倒排表无效" }
+                require(starts.first() == 0 && starts.last() == ntotal && (1..nlist).all { starts[it] >= starts[it - 1] }) { "Invalid index inverted list" }
                 val centroids = floats(nlist * d)
                 val ids = ints(ntotal)
-                require(ids.all { it in 0 until ntotal }) { "索引向量编号无效" }
+                require(ids.all { it in 0 until ntotal }) { "Invalid index vector ids" }
                 val vectors = floats(ntotal * d)
 
                 return FaissIvfIndex(nlist, d, ntotal, starts, centroids, ids, vectors)

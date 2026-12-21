@@ -61,12 +61,12 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
     if (anchors.size <= 1) {
         val a = anchors.firstOrNull()
         TextButton(tr("Open Downloads page"), onClick = {
-            runCatching { com.taocrypt.micmask.L.i("下载提示：打开资源下载页 ${a ?: "(顶部)"}") }
+            runCatching { com.taocrypt.micmask.L.i("Download hint: opening resource download page ${a ?: "(top)"}") }
             openUrl(ctx, ResourcePage.url(a)); onOpen()
         }, modifier = Modifier.fillMaxWidth().padding(top = top))
     } else anchors.forEachIndexed { i, a ->
         TextButton(tr("Open Downloads page: {0}", resourceName(a)), onClick = {
-            runCatching { com.taocrypt.micmask.L.i("下载提示：打开资源下载页 $a") }
+            runCatching { com.taocrypt.micmask.L.i("Download hint: opening resource download page $a") }
             openUrl(ctx, ResourcePage.url(a)); onOpen()
         }, modifier = Modifier.fillMaxWidth().padding(top = if (i == 0) top else 8.dp))
     }
@@ -84,7 +84,7 @@ internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) 
         ResourcePageButtons(listOf(anchor), top = 12.dp, onOpen = onDismiss)
         val ctx = LocalContext.current
         TextButton(tr("Open QQ Channel"), onClick = {
-            runCatching { com.taocrypt.micmask.L.i("未选文件弹窗：去腾讯频道（$anchor）") }
+            runCatching { com.taocrypt.micmask.L.i("No file selected dialog: going to Tencent channel ($anchor)") }
             onDismiss(); openQqChannel(ctx)
         }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         // User 12-16 23:35: cancel button tinted with the primary color (same as "Got it")

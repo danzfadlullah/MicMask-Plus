@@ -171,11 +171,11 @@ internal fun openQqWeb(ctx: Context, web: String, quietFail: Boolean = false): B
         val i = intent(pkg)
         if (runCatching { i.resolveActivity(pm) }.getOrNull() == null) continue
         if (runCatching { ctx.startActivity(i) }.isSuccess) {
-            com.taocrypt.micmask.L.i("加入频道：已唤起 QQ（${pkg ?: i.resolveActivity(pm)?.packageName ?: "?"}）→ $web")
+            com.taocrypt.micmask.L.i("Join channel: QQ launched (${pkg ?: i.resolveActivity(pm)?.packageName ?: "?"}) → $web")
             return true
         }
     }
-    com.taocrypt.micmask.L.i("加入频道：唤起 QQ 失败（已装 ${installed.ifEmpty { listOf("无") }.joinToString()}），改用浏览器打开网页 → $web")
+    com.taocrypt.micmask.L.i("Join channel: failed to launch QQ (installed ${installed.ifEmpty { listOf("none") }.joinToString()}), opening webpage in browser instead → $web")
     if (quietFail) return runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     return openBrowser(ctx, web)
 }

@@ -69,7 +69,7 @@ object SpeakerSfx {
                 java.util.Arrays.fill(buf, 0f); mixSfx(buf, HOP); toPcm(buf, pcm, HOP)
                 if (t.write(pcm, 0, HOP) < 0) break
             }
-        } catch (e: Throwable) { L.e("外放语音包失败", e) }
+        } catch (e: Throwable) { L.e("loudspeaker voice pack playback failed", e) }
         finally { runCatching { t?.stop() }; runCatching { t?.release() }; sfxTrack = null }
     }
 

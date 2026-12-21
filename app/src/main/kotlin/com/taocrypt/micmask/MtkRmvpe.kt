@@ -97,18 +97,18 @@ object MtkRmvpe {
         val cons = HashMap<String, MutableList<MtkHubert.Node>>()
         for (n in o.order) for (i in n.inputs) cons.getOrPut(i) { ArrayList() } += n
         val fused = HashSet<MtkHubert.Node>()
-        fun tin(name: String) = m[name] ?: error("RMVPE 图：找不到张量 $name")
+        fun tin(name: String) = m[name] ?: error("RMVPE graph: tensor $name not found")
         var out0 = -1
         loop@ for (n in o.order) {
             if (n in fused) continue
             when (n.op) {
                 "Constant" -> {}
                 "Transpose", "Unsqueeze" -> {
-                    require(n.name == "/Transpose" || n.name == "/Unsqueeze") { "RMVPE 图：没想到的 ${n.op} ${n.name}" }
+                    require(n.name == "/Transpose" || n.name == "/Unsqueeze") { "RMVPE graph: unexpected ${n.op} ${n.name}" }
                     m[n.outputs[0]] = x0
                 }
                 "QuantizeLinear", "DequantizeLinear", "Pad" -> {
-                    if (n.op == "Pad") require(n.inputs.size == 1 || n.inputs.drop(1).all { it.isEmpty() || o.has(it) }) { "RMVPE 图：Pad ${n.name}" }
+                    if (n.op == "Pad") require(n.inputs.size == 1 || n.inputs.drop(1).all { it.isEmpty() || o.has(it) }) { "RMVPE graph: Pad ${n.name}" }
                     m[n.outputs[0]] = tin(n.inputs[0])
                 }
                 "BatchNormalization" -> {   // Only the input one remains (the decoder's are all folded into ConvTranspose)
@@ -117,12 +117,12 @@ object MtkRmvpe {
                 }
                 "QLinearConv" -> {
                     val xs = o.f32(n.inputs[1])[0]
-                    val wI = o.init(n.inputs[3]); val wd = wI.dims; require(wI.type == 3) { "RMVPE 卷积权重不是 int8" }
+                    val wI = o.init(n.inputs[3]); val wd = wI.dims; require(wI.type == 3) { "RMVPE conv weights are not int8" }
                     // Read from the mmap directly while building the graph (do not copy the ~90 MB int8 weights into the Java heap first)
                     val wi = wI.ints; val wOff = wI.off
                     val wq: (Int) -> Int = if (wi != null) { i -> wi[i].toByte().toInt() } else { i -> o.b.get(wOff + i).toInt() }
                     val co = wd[0]; val ci = wd[1]; val k = wd[2]
-                    require(wd.size == 4 && wd[3] == k && (k == 3 || k == 1)) { "RMVPE 卷积 ${n.name} 形状 ${wd.toList()}" }
+                    require(wd.size == 4 && wd[3] == k && (k == 3 || k == 1)) { "RMVPE conv ${n.name} shape ${wd.toList()}" }
                     val wsA = o.f32(n.inputs[4]); val ws = FloatArray(co) { wsA[if (wsA.size == 1) 0 else it] }
                     val wzA = o.zp(n.inputs[5]); val wz = FloatArray(co) { wzA[if (wzA.size == 1) 0 else it] }
                     val bias = if (n.inputs.size > 8 && n.inputs[8].isNotEmpty()) o.i32(n.inputs[8]).let { q -> FloatArray(co) { (q[it].toDouble() * xs * ws[it]).toFloat() } } else FloatArray(co)
@@ -142,11 +142,11 @@ object MtkRmvpe {
                 "AveragePool" -> m[n.outputs[0]] = b.avg(tin(n.inputs[0]))
                 "ConvTranspose" -> {
                     val wn = n.inputs[1]; val wd = o.init(wn).dims; val ci = wd[0]; val co = wd[1]
-                    require(wd.toList() == listOf(ci, co, 3, 3)) { "RMVPE 反卷积 ${n.name} 形状 ${wd.toList()}" }
-                    val bnN = cons[n.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "BatchNormalization" } ?: error("RMVPE：${n.name} 后面不是 BN")
-                    val rl = cons[bnN.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } ?: error("RMVPE：${bnN.name} 后面不是 Relu")
+                    require(wd.toList() == listOf(ci, co, 3, 3)) { "RMVPE deconv ${n.name} shape ${wd.toList()}" }
+                    val bnN = cons[n.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "BatchNormalization" } ?: error("RMVPE: ${n.name} is not followed by BN")
+                    val rl = cons[bnN.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } ?: error("RMVPE: ${bnN.name} is not followed by Relu")
                     val (a, c) = bn(o, bnN)
-                    val wI = o.init(wn); require(wI.type == 1) { "RMVPE 反卷积权重不是 float" }; val wOff = wI.off
+                    val wI = o.init(wn); require(wI.type == 1) { "RMVPE deconv weights are not float" }; val wOff = wI.off
                     var y = b.tconv(tin(n.inputs[0]), co, c, "tc") { bb ->
                         for (oo in 0 until co) for (yy in 0 until 3) for (xx in 0 until 3) for (i in 0 until ci) bb.putFloat(o.b.getFloat(wOff + 4 * (((i * co + oo) * 3 + yy) * 3 + xx)) * a[oo])
                     }
@@ -154,11 +154,11 @@ object MtkRmvpe {
                     m[rl.outputs[0]] = y; fused += bnN; fused += rl
                 }
                 "Concat" -> m[n.outputs[0]] = b.concat(IntArray(n.inputs.size) { tin(n.inputs[it]) })
-                else -> error("RMVPE 图：不认识的算子 ${n.op}（${n.name}）")
+                else -> error("RMVPE graph: unknown op ${n.op} (${n.name})")
             }
         }
-        require(out0 >= 0) { "RMVPE 图：没找到 /cnn/Conv_quant" }
-        require(b.shp(out0).toList() == listOf(1, t, 128, 3)) { "RMVPE 段一输出 ${b.shp(out0).toList()}" }
+        require(out0 >= 0) { "RMVPE graph: /cnn/Conv_quant not found" }
+        require(b.shp(out0).toList() == listOf(1, t, 128, 3)) { "RMVPE stage-1 output ${b.shp(out0).toList()}" }
         MtkVocoder.write(g, out0, out, "micmask_rmvpe")
         return g.ops.size
     }
@@ -189,11 +189,11 @@ object MtkRmvpe {
 
     fun writeTail(src: File, t: Int, out: File) {
         val o = MtkHubert.Onnx(src)
-        val gru = o.order.firstOrNull { it.op == "GRU" } ?: error("RMVPE：没有 GRU")
+        val gru = o.order.firstOrNull { it.op == "GRU" } ?: error("RMVPE: no GRU")
         val w = o.f32(gru.inputs[1]); val r = o.f32(gru.inputs[2]); val bb = o.f32(gru.inputs[3])
-        require(o.init(gru.inputs[1]).dims.toList() == listOf(2, 768, 384) && o.init(gru.inputs[2]).dims.toList() == listOf(2, 768, 256)) { "RMVPE GRU 形状不对" }
+        require(o.init(gru.inputs[1]).dims.toList() == listOf(2, 768, 384) && o.init(gru.inputs[2]).dims.toList() == listOf(2, 768, 256)) { "RMVPE GRU shape is wrong" }
         val mm = o.node("/fc/fc.1/MatMul_quant")
-        val fq = o.i8arr(mm.inputs[3]); val fd = o.init(mm.inputs[3]).dims; require(fd.toList() == listOf(512, 360)) { "RMVPE fc 形状 ${fd.toList()}" }
+        val fq = o.i8arr(mm.inputs[3]); val fd = o.init(mm.inputs[3]).dims; require(fd.toList() == listOf(512, 360)) { "RMVPE fc shape ${fd.toList()}" }
         val fsA = o.f32(mm.inputs[4]); val fzA = o.zp(mm.inputs[5])
         val fw = FloatArray(512 * 360) { val c = it % 360; (fq[it] - fzA[if (fzA.size == 1) 0 else c]) * fsA[if (fsA.size == 1) 0 else c] }
         val fb = o.f32(o.initIn("/fc/fc.1/Add"))
@@ -239,7 +239,7 @@ object MtkRmvpe {
         private val tr = FloatArray(t * 128)
         /** flat = Rmvpe.padMel's [mel][frame] flattening (t frames) -> salience [t*360] */
         @Synchronized override fun run(flat: FloatArray): FloatArray {
-            require(flat.size == 128 * t) { "RMVPE NPU 输入 ${flat.size} ≠ ${128 * t}" }
+            require(flat.size == 128 * t) { "RMVPE NPU input ${flat.size} ≠ ${128 * t}" }
             for (mm in 0 until 128) { val o = mm * t; for (f in 0 until t) tr[f * 128 + mm] = flat[o + f] }
             ins[0].writeFloat(tr); MtkVocoder.infer { m.run(ins, outs) }
             val h = outs[0].readFloat()
@@ -296,7 +296,7 @@ object MtkRmvpe {
             val t0 = System.nanoTime()
             if (!tfl.isFile || tfl.length() == 0L || !tailF.isFile || tailF.length() == 0L) {
                 runCatching { writeTflite(src, t, tfl); MtkVocoder.atomicWrite(tailF) { f -> writeTail(src, t, f) } }
-                    .onFailure { tfl.delete(); tailF.delete(); L.w("天玑 NPU 音高预编译：写图失败（${it.message}），开始变声时再按原流程试"); return false }
+                    .onFailure { tfl.delete(); tailF.delete(); L.w("Dimensity NPU pitch precompile: failed to write the graph (${it.message}), will retry via the normal flow when voice conversion starts"); return false }
                 cache.deleteRecursively()
             }
             MtkVocoder.cacheGuard(cache, "天玑 NPU 音高")
@@ -307,24 +307,24 @@ object MtkRmvpe {
             val env = runCatching { Environment.create(CacheCtx(cache), opts, true) }.getOrNull() ?: return false
             try {
                 val m = runCatching { CompiledModel.create(tfl.path, CompiledModel.Options(Accelerator.NPU), env) }
-                    .onFailure { L.w("天玑 NPU 音高预编译失败（${it.message?.take(120)}），开始变声时再按原流程试"); cache.deleteRecursively() }.getOrNull() ?: return false
+                    .onFailure { L.w("Dimensity NPU pitch precompile failed (${it.message?.take(120)}), will retry via the normal flow when voice conversion starts"); cache.deleteRecursively() }.getOrNull() ?: return false
                 runCatching { m.close() }
             } finally { runCatching { env.close() } }
             MtkVocoder.cacheOk(cache)
-            L.i("天玑 NPU 音高：与 HuBERT 并行预编译完成 ${(System.nanoTime() - t0) / 1_000_000}ms（缓存 ${cache.walkTopDown().filter { it.isFile }.sumOf { it.length() } shr 20} MB）")
+            L.i("Dimensity NPU pitch: precompiled in parallel with HuBERT, done in ${(System.nanoTime() - t0) / 1_000_000}ms (cache ${cache.walkTopDown().filter { it.isFile }.sumOf { it.length() } shr 20} MB)")
             return true
         } finally { MtkVocoder.crashExit(base) }
     }
 
     private fun openBody(src: File, t: Int, ort: OrtEnvironment, base: File, meta: File, mels: List<FloatArray>, frames: Int,
                          ref: (FloatArray) -> FloatArray, mkTail: (File) -> OrtSession, closeTail: (OrtSession) -> Unit): Rm? {
-        val lib = MtkVocoder.libDir() ?: run { L.w("天玑 NPU 音高：找不到 LiteRT 联发科库"); return null }
+        val lib = MtkVocoder.libDir() ?: run { L.w("Dimensity NPU pitch: cannot find the LiteRT MediaTek library"); return null }
         val mj = if (meta.isFile) runCatching { org.json.JSONObject(meta.readText()) }.getOrNull() else null
-        if (mj?.optBoolean("ok", true) == false) { L.w("天玑 NPU 音高：之前判定不可用（${mj.optString("why")}）；删除 ${meta.name} 可重试"); return null }
+        if (mj?.optBoolean("ok", true) == false) { L.w("Dimensity NPU pitch: previously judged unavailable (${mj.optString("why")}); delete ${meta.name} to retry"); return null }
         val soc = MtkVocoder.soc()
         val tfl = File(base.path + ".tflite"); val tailF = File(base.path + ".tail.onnx"); val cache = File(base.path + ".cache")
         fun bad(why: String, e: Throwable? = null): Rm? {
-            if (e != null) L.e("天玑 NPU 音高：$why", e) else L.w("天玑 NPU 音高：$why")
+            if (e != null) L.e("Dimensity NPU pitch: $why", e) else L.w("Dimensity NPU pitch: $why")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", false).put("why", why + (e?.message?.take(160)?.let { "：$it" } ?: "")).put("soc", soc).toString()) }
             return null
         }
@@ -334,7 +334,7 @@ object MtkRmvpe {
             // mtknpu5: the tail also goes to a temp file first then renames (it used to be written directly, leaving half a file on a mid-write exit and failing the next session creation, judged unavailable)
             val nOps = try { writeTflite(src, t, tfl).also { MtkVocoder.atomicWrite(tailF) { f -> writeTail(src, t, f) } } } catch (e: Throwable) { tfl.delete(); tailF.delete(); return bad("写图失败", e) }
             writeMs = (System.nanoTime() - t0) / 1_000_000
-            L.i("天玑 NPU 音高：已写出 ${tfl.name}（${tfl.length() shr 20} MB，$nOps 个算子）+ 尾段 ${tailF.length() shr 10} KB，${writeMs}ms")
+            L.i("Dimensity NPU pitch: wrote out ${tfl.name} (${tfl.length() shr 20} MB, $nOps ops) + tail section ${tailF.length() shr 10} KB, ${writeMs}ms")
             cache.deleteRecursively()
         }
         val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("尾段（GRU）建会话失败", e) }
@@ -345,7 +345,7 @@ object MtkRmvpe {
         val t1 = System.nanoTime()
         val held = MtkVocoder.loadGate(fresh, "天玑 NPU 音高")
         val opts = mapOf(Environment.Option.DispatchLibraryDir to lib, Environment.Option.CompilerPluginLibraryDir to lib)
-        val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); closeTail(tail); L.e("天玑 NPU 音高：LiteRT 环境创建失败", e); return null }
+        val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); closeTail(tail); L.e("Dimensity NPU pitch: LiteRT environment creation failed", e); return null }
         val m = try { CompiledModel.create(tfl.path, CompiledModel.Options(Accelerator.NPU), env) } catch (e: Throwable) { MtkVocoder.unloadGate(held);
             runCatching { env.close() }; closeTail(tail); cache.deleteRecursively(); return bad("建模型失败（$soc）", e)
         }
@@ -360,7 +360,7 @@ object MtkRmvpe {
         rm.desc = "天玑 NPU（LiteRT ${MtkVocoder.VERSION.substringAfter('-')}）fp16 · $soc · T=$t · " +
             (if (fresh) "首次编译 ${loadMs}ms" else "从缓存加载 ${loadMs}ms") + " · 缓存 $cacheMb MB · 单次（含 CPU 尾段）%.1fms".format(runMs) +
             (if (writeMs > 0) " · 写图 ${writeMs}ms" else "")
-        L.i("天玑 NPU 音高：${rm.desc}")
+        L.i("Dimensity NPU pitch: ${rm.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try {
@@ -368,7 +368,7 @@ object MtkRmvpe {
             } catch (e: Throwable) { rm.close(); return bad("校验出错", e) }
             val ok = cos >= CHECK_COS
             val why = "与 CPU 版 salience 平均余弦 ${"%.4f".format(cos)}（${mels.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
-            L.i("天玑 NPU 音高校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("Dimensity NPU pitch verification: $why → ${if (ok) "pass" else "fail"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { rm.close(); cache.deleteRecursively(); tfl.delete(); tailF.delete(); return null }
         }

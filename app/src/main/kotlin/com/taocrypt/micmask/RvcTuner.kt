@@ -51,7 +51,7 @@ object RvcTuner {
             return try {
                 engine.configureTrial(profile)
                 engine.load({ })
-                if (cancelled()) throw CancellationException("测速被新的操作终止")
+                if (cancelled()) throw CancellationException("Benchmark terminated by a new operation")
                 run(engine)
             } finally {
                 try {

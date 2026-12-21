@@ -76,12 +76,12 @@ object PhaseLock {
         val key = "${model.absolutePath}@${model.length()}@${model.lastModified()}"
         if (key in oomFailed) return null
         return try {
-            if (rewrite(model, dst)) { L.i("相位锁定：已改写 ${model.name}"); dst }
-            else { runCatching { no.writeText("${model.length()}@${model.lastModified()}") }; L.w("相位锁定：${model.name} 没有可改写的正弦激励，照常"); null }
+            if (rewrite(model, dst)) { L.i("Phase lock: rewrote ${model.name}"); dst }
+            else { runCatching { no.writeText("${model.length()}@${model.lastModified()}") }; L.w("Phase lock: ${model.name} has no rewritable sinusoidal excitation, proceeding as usual"); null }
         } catch (oom: OutOfMemoryError) {
             oomFailed += key; dst.delete()
-            L.w("相位锁定：改写 ${model.name} 时内存不足，本进程不再尝试，照常用原模型"); null
-        } catch (t: Throwable) { L.e("相位锁定改写 ${model.name} 失败", t); dst.delete(); null }
+            L.w("Phase lock: out of memory while rewriting ${model.name}, no further attempts in this process, continuing with the original model"); null
+        } catch (t: Throwable) { L.e("Phase lock rewrite of ${model.name} failed", t); dst.delete(); null }
     }
 
     private fun rewrite(src: File, dst: File): Boolean {

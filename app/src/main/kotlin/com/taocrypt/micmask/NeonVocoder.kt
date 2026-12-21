@@ -35,7 +35,7 @@ object NeonVocoder {
         synchronized(this) {
             lib?.let { return it }
             val ok = runCatching { System.loadLibrary("micmask_vocoder"); true }
-                .onFailure { loadError = it.toString(); L.w("原生声码器库加载失败：$it") }.getOrDefault(false)
+                .onFailure { loadError = it.toString(); L.w("Native vocoder library load failed: $it") }.getOrDefault(false)
             lib = ok
             return ok
         }
@@ -93,39 +93,39 @@ object NeonVocoder {
         if (meta.isFile) {
             val j = runCatching { org.json.JSONObject(meta.readText()) }.getOrNull()
             if (j != null) {
-                if (!j.optBoolean("ok", false)) { L.w("声码器 ${model.name}：之前判定不可用（${j.optString("why")}），用 ORT 整图"); return null }
+                if (!j.optBoolean("ok", false)) { L.w("Vocoder ${model.name}: previously judged unavailable (${j.optString("why")}), using the ORT whole graph"); return null }
                 if (pre.isFile && blob.isFile)
                     return Split(pre, blob, j.getString("z"), j.getString("har"), j.optString("cond").ifEmpty { null }, j.optString("summary"), meta)
             }
         }
-        if (!runCatching { dir.mkdirs(); dir.isDirectory && dir.canWrite() }.getOrDefault(false)) { L.w("声码器：${dir} 不可写"); return null }
+        if (!runCatching { dir.mkdirs(); dir.isDirectory && dir.canWrite() }.getOrDefault(false)) { L.w("Vocoder: ${dir} is not writable"); return null }
         cleanup(model, dir)
         val t0 = System.nanoTime()
         // Stream the blob straight to disk (previously the whole thing was accumulated on the heap then written, blowing the 512 MB heap together with the old voice/timbre during hot switches, 12-13 iQOO Neo9 Pro)
         val blobTmp = File(dir, "$s.mmvoc.tmp")
         val plan = try { VocoderSplit.plan(VocoderSplit.map(model), blobTmp) } catch (e: VocoderSplit.Unsupported) {
             blobTmp.delete()
-            L.w("声码器 ${model.name} 不支持原生拆分：${e.message}")
+            L.w("Vocoder ${model.name} does not support native split: ${e.message}")
             writeMeta(meta, false, e.message ?: "", null); return null
         } catch (e: Throwable) {
             blobTmp.delete()
             if (e is OutOfMemoryError) lastOom = true
-            L.e("声码器 ${model.name} 拆分失败${if (e is OutOfMemoryError) "（内存不足：${heapLine()}）" else ""}", e); return null
+            L.e("Vocoder ${model.name} split failed${if (e is OutOfMemoryError) " (out of memory: ${heapLine()})" else ""}", e); return null
         }
-        blob.delete(); if (!blobTmp.renameTo(blob)) { blobTmp.delete(); L.w("声码器：写 ${blob.name} 失败"); return null }
+        blob.delete(); if (!blobTmp.renameTo(blob)) { blobTmp.delete(); L.w("Vocoder: failed to write ${blob.name}"); return null }
         VocoderSplit.write(plan, pre, pruned = true)
         val tSplit = (System.nanoTime() - t0) / 1_000_000
-        L.i("声码器拆分 ${model.name} 用时 ${tSplit}ms：${plan.summary}")
+        L.i("Vocoder split ${model.name} took ${tSplit}ms: ${plan.summary}")
         // First verification: original graph + extra outputs, compare native vs ORT in the same run
         val check = File(dir, "$s.check.onnx")
         val snr = try {
             VocoderSplit.write(plan, check, pruned = false)
             selfCheck(env, check, blob, plan.z, plan.har, plan.cond, threads)
-        } catch (e: Throwable) { L.e("声码器校验出错（下次加载再试）", e); null } finally { check.delete() }
+        } catch (e: Throwable) { L.e("Vocoder check error (will retry on next load)", e); null } finally { check.delete() }
         if (snr == null || snr.isNaN()) { pre.delete(); blob.delete(); return null }   // On error record no conclusion, retry next time
         val ok = snr >= CHECK_SNR_DB
         val why = "校验 SNR ${"%.1f".format(snr)} dB（阈值 $CHECK_SNR_DB）"
-        L.i("声码器校验 ${model.name}：$why → ${if (ok) "通过" else "不通过，回退 ORT"}")
+        L.i("Vocoder check ${model.name}: $why → ${if (ok) "passed" else "failed, falling back to ORT"}")
         writeMeta(meta, ok, why, plan)
         if (!ok) { pre.delete(); blob.delete(); return null }
         return Split(pre, blob, plan.z, plan.har, plan.cond, plan.summary, meta)
@@ -192,9 +192,9 @@ object NeonVocoder {
     }
 
     fun open(blob: File, threads: Int, fp16: Boolean, fused: Boolean = false): Dec {
-        if (!available()) throw IllegalStateException("原生声码器库不可用：$loadError")
+        if (!available()) throw IllegalStateException("Native vocoder library unavailable: $loadError")
         val h = nCreate(blob.absolutePath, threads, fp16)
-        if (h == 0L) throw IllegalStateException("原生声码器创建失败：${nLastError()}")
+        if (h == 0L) throw IllegalStateException("Native vocoder creation failed: ${nLastError()}")
         return Dec(h, fused)
     }
 
@@ -213,11 +213,11 @@ object NeonVocoder {
         val desc: String = nDescribe(h)
         /** z[C*T] har[T*upp] cond[c0]? -> 48k waveform [T*480], held by the caller. */
         @Synchronized fun run(z: FloatArray, t: Int, har: FloatArray, cond: FloatArray?): FloatArray {
-            check(h != 0L) { "声码器已释放" }
+            check(h != 0L) { "Vocoder already released" }
             return layout.run({ useFused ->
                 val out = FloatArray(t * perFrame)
                 val r = nRun(h, z, t, har, cond, out, useFused)
-                check(r == out.size) { "原生声码器运行失败：${nLastError()} (samples=$r/${out.size})" }
+                check(r == out.size) { "Native vocoder run failed: ${nLastError()} (samples=$r/${out.size})" }
                 out
             }, { L.i("RVC_NEON_LAYOUT $it frames=$t") })
         }

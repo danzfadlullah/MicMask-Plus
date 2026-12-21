@@ -94,10 +94,10 @@ object ManualStore {
         val floor = maxOf(rev(bundled(ctx)), current?.let { rev(it) } ?: 0L)
         val url = URL + "?t=" + System.currentTimeMillis() / 60_000
         val t = com.taocrypt.micmask.update.Updater.fetchGhBest(ctx, url, { valid(it) }, { rev(it) }, minScore = floor, enough = floor) ?: return null
-        L.i("使用教程：取到修订号 ${rev(t)}（内置 / 当前不低于 $floor）")
+        L.i("Manual: got revision ${rev(t)} (builtin / current not below $floor)")
         withContext(Dispatchers.IO) {
             runCatching { cache(ctx).writeText(t); cacheVer(ctx).writeText(BuildConfig.VERSION_CODE.toString()) }
-                .onFailure { L.w("使用教程：写缓存失败 ${it.message}") }
+                .onFailure { L.w("Manual: failed to write cache ${it.message}") }
         }
         return t
     }
@@ -112,8 +112,8 @@ fun ManualPage(jump: String? = null) {
     var net by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         val t = runCatching { ManualStore.fetch(ctx.applicationContext, first.first) }.getOrNull()
-        if (t != null) { if (t != text) text = t; net = 1; L.i("使用教程：已获取最新版（${t.length} 字）") }
-        else { net = 2; L.i("使用教程：获取最新版失败，显示${if (first.second) "缓存" else "内置"}版本") }
+        if (t != null) { if (t != text) text = t; net = 1; L.i("Manual: fetched the latest version (${t.length} chars)") }
+        else { net = 2; L.i("Manual: failed to fetch the latest version, showing the ${if (first.second) "cached" else "builtin"} version") }
     }
     val blocks = remember(text) { Md.parse(text) }
     val anchors = remember(blocks) {

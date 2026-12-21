@@ -62,7 +62,7 @@ object MtkHubert {
                     1 -> { val s = p; p += 8; f(num, w, s, s + 8, 0); p = s + 8 }
                     5 -> { val s = p; p += 4; f(num, w, s, s + 4, 0); p = s + 4 }
                     2 -> { val len = varint().toInt(); val s = p; f(num, w, s, s + len, 0); p = s + len }
-                    else -> error("不支持的 protobuf wire type $w")
+                    else -> error("Unsupported protobuf wire type $w")
                 }
             }
         }
@@ -71,7 +71,7 @@ object MtkHubert {
         init {
             var gs = -1; var ge = -1
             each(0, b.capacity()) { num, w, s, e, _ -> if (num == 7 && w == 2) { gs = s; ge = e } }
-            require(gs >= 0) { "ONNX 里没有 graph" }
+            require(gs >= 0) { "No graph in the ONNX model" }
             val nodeR = ArrayList<IntArray>(); val initR = ArrayList<IntArray>()
             each(gs, ge) { num, w, s, e, _ -> if (w == 2) when (num) { 1 -> nodeR += intArrayOf(s, e); 5 -> initR += intArrayOf(s, e) } }
             for ((s0, e0) in nodeR.map { it[0] to it[1] }) {
@@ -107,37 +107,37 @@ object MtkHubert {
             }
         }
 
-        fun init(n: String): Init = inits[n] ?: error("ONNX 缺初始值 $n")
-        fun node(n: String): Node = nodes[n] ?: error("ONNX 缺节点 $n")
+        fun init(n: String): Init = inits[n] ?: error("ONNX missing initializer $n")
+        fun node(n: String): Node = nodes[n] ?: error("ONNX missing node $n")
         fun f32(n: String): FloatArray {
-            val t = init(n); require(t.type == 1) { "$n 不是 float（${t.type}）" }
+            val t = init(n); require(t.type == 1) { "$n is not float (${t.type})" }
             return FloatArray(t.len / 4) { b.getFloat(t.off + it * 4) }
         }
-        fun i8(n: String): Init { val t = init(n); require(t.type == 3 && t.raw) { "$n 不是 int8 raw（${t.type}）" }; return t }
+        fun i8(n: String): Init { val t = init(n); require(t.type == 3 && t.raw) { "$n is not int8 raw (${t.type})" }; return t }
         /** int32 tensor (QLinearConv bias): raw_data or int32_data */
         fun i32(n: String): IntArray {
-            val t = init(n); require(t.type == 6) { "$n 不是 int32（${t.type}）" }
+            val t = init(n); require(t.type == 6) { "$n is not int32 (${t.type})" }
             t.ints?.let { return it }
-            require(t.raw) { "$n 不是 int32 raw" }
+            require(t.raw) { "$n is not int32 raw" }
             return IntArray(t.len / 4) { b.getInt(t.off + it * 4) }
         }
         /** int8 weight raw values (raw_data or int32_data) */
         fun i8arr(n: String): ByteArray {
-            val t = init(n); require(t.type == 3) { "$n 不是 int8（${t.type}）" }
+            val t = init(n); require(t.type == 3) { "$n is not int8 (${t.type})" }
             t.ints?.let { a -> return ByteArray(a.size) { a[it].toByte() } }
-            require(t.raw) { "$n 不是 int8 raw" }
+            require(t.raw) { "$n is not int8 raw" }
             return ByteArray(t.len) { b.get(t.off + it) }
         }
         fun has(n: String) = n in inits
         /** int8 zero point: both raw_data and int32_data storage forms are recognized */
         fun zp(n: String): FloatArray {
-            val t = init(n); require(t.type == 3) { "$n 不是 int8（${t.type}）" }
+            val t = init(n); require(t.type == 3) { "$n is not int8 (${t.type})" }
             t.ints?.let { a -> return FloatArray(a.size) { a[it].toByte().toFloat() } }
-            require(t.raw) { "$n 不是 int8 raw" }
+            require(t.raw) { "$n is not int8 raw" }
             return FloatArray(t.len) { b.get(t.off + it).toFloat() }
         }
         /** Name of the first initializer among a node's inputs */
-        fun initIn(node: String): String = node(node).inputs.firstOrNull { it in inits } ?: error("$node 没有初始值输入")
+        fun initIn(node: String): String = node(node).inputs.firstOrNull { it in inits } ?: error("$node has no initializer input")
     }
 
     /** Quantized linear layer: W[in][out] = (q - zp[out]) * scale[out] */
@@ -153,7 +153,7 @@ object MtkHubert {
         val q = o.i8(n.inputs[1]); val zp = o.zp(n.inputs[3])
         val sc = o.f32(o.initIn("$base/${mm}_quant_scales_mul"))
         val bias = o.f32(o.initIn("$base/$add"))
-        require(q.dims.size == 2 && sc.size == q.dims[1] && zp.size == q.dims[1] && bias.size == q.dims[1]) { "$base 形状不对 ${q.dims.toList()}" }
+        require(q.dims.size == 2 && sc.size == q.dims[1] && zp.size == q.dims[1] && bias.size == q.dims[1]) { "$base wrong shape ${q.dims.toList()}" }
         return Lin(o, q, zp, sc, bias)
     }
 
@@ -181,7 +181,7 @@ object MtkHubert {
             }
         }
         fun fc(x: Int, l: Lin, k: Float, p: String): Int {
-            val s = shp(x); require(s.size == 2 && s[1] == l.nIn) { "$p：输入 ${s.toList()} 与 ${l.nIn} 不符" }
+            val s = shp(x); require(s.size == 2 && s[1] == l.nIn) { "$p: input ${s.toList()} does not match ${l.nIn}" }
             val w = g.floats("${p}_w", intArrayOf(l.nOut, l.nIn), l.nOut * l.nIn) { bb -> l.fill(bb, k) }
             val b = fl("${p}_b", FloatArray(l.nOut) { l.bias[it] * k })
             return op(FC, intArrayOf(x, w, b), intArrayOf(s[0], l.nOut), 8) { fb -> fb.startTable(5); fb.endTable() }
@@ -261,7 +261,7 @@ object MtkHubert {
             val t = o.init(wn); val co = t.dims[0]; val ci = t.dims[1]; val k = t.dims[2]
             val w = o.f32(wn)
             if (i == 0) {
-                require(ci == 1 && k == 10) { "conv0 形状 ${t.dims.toList()} 不是 [512,1,10]" }
+                require(ci == 1 && k == 10) { "conv0 shape ${t.dims.toList()} is not [512,1,10]" }
                 // k=10 stride=5 -> polyphase: w'[o][0][j][p] = W[o][0][5j+p], input [1,1,3264,5], k=2 stride 1
                 x = b.conv(x, co, 2, 1, null, "c0") { bb -> for (oo in 0 until co) for (j in 0 until 2) for (p in 0 until 5) bb.putFloat(w[oo * 10 + j * 5 + p]) }
                 val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
@@ -274,13 +274,13 @@ object MtkHubert {
             x = b.gelu(x)
         }
         val tt = b.shp(x)[2]; val c = b.shp(x)[3]
-        require(tt == 50 && c == 512) { "特征提取输出 ${b.shp(x).toList()} 不是 [1,1,50,512]" }
+        require(tt == 50 && c == 512) { "Feature extraction output ${b.shp(x).toList()} is not [1,1,50,512]" }
         x = b.reshape(x, intArrayOf(tt, c))
         x = b.normTime(x, o.f32("hubert.layer_norm.weight"), o.f32("hubert.layer_norm.bias"), "ln0")
         x = b.fc(x, lin(o, "/post_extract_proj"), 1f, "proj")
         val d = 768
         // pos_conv: groups 16, k=128, pad 64 on both sides, drop the last frame
-        val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv 形状 ${pt.dims.toList()}" }
+        val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv shape ${pt.dims.toList()}" }
         val pw = o.f32("hubert.encoder.pos_conv.0.weight"); val pb = o.f32("hubert.encoder.pos_conv.0.bias")
         val xp = b.pad(b.reshape(x, intArrayOf(1, 1, tt, d)), intArrayOf(0, 0, 0, 0, 64, 64, 0, 0))
         val parts = IntArray(16) { gi ->
@@ -307,7 +307,7 @@ object MtkHubert {
             x = b.normTime(b.add(x, f), o.f32(pre + "final_layer_norm.weight"), o.f32(pre + "final_layer_norm.bias"), "ln${l}b")
         }
         if (v1) {
-            val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj 形状 ${wt.dims.toList()}" }
+            val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj shape ${wt.dims.toList()}" }
             val w = o.f32("final_proj_wT")   // [768][256] → [256][768]
             x = b.fcDense(x, FloatArray(256 * 768) { val oo = it / 768; val ii = it % 768; w[ii * 256 + oo] }, 256, o.f32("final_proj_b"), "fproj")
         }
@@ -327,7 +327,7 @@ object MtkHubert {
         private val outs = m.createOutputBuffers()
         /** x[16320] -> [50*dim] (frame-major, same flattening as ORT's [1,50,dim]) */
         @Synchronized fun run(x: FloatArray): FloatArray {
-            require(x.size == n) { "HuBERT NPU 输入 ${x.size} ≠ $n" }
+            require(x.size == n) { "HuBERT NPU input ${x.size} ≠ $n" }
             ins[0].writeFloat(x); MtkVocoder.infer { m.run(ins, outs) }; return outs[0].readFloat()
         }
         override fun close() {
@@ -370,13 +370,13 @@ object MtkHubert {
     }
 
     private fun openBody(src: File, dim: Int, base: File, meta: File, samples: List<FloatArray>, ref: (FloatArray) -> FloatArray): Hub? {
-        val lib = MtkVocoder.libDir() ?: run { L.w("天玑 NPU HuBERT：找不到 LiteRT 联发科库"); return null }
+        val lib = MtkVocoder.libDir() ?: run { L.w("Dimensity NPU HuBERT: cannot find the LiteRT MediaTek library"); return null }
         val mj = if (meta.isFile) runCatching { org.json.JSONObject(meta.readText()) }.getOrNull() else null
-        if (mj?.optBoolean("ok", true) == false) { L.w("天玑 NPU HuBERT：之前判定不可用（${mj.optString("why")}）；删除 ${meta.name} 可重试"); return null }
+        if (mj?.optBoolean("ok", true) == false) { L.w("Dimensity NPU HuBERT: previously judged unavailable (${mj.optString("why")}); delete ${meta.name} to retry"); return null }
         val soc = MtkVocoder.soc()
         val tfl = File(base.path + ".tflite"); val cache = File(base.path + ".cache")
         fun bad(why: String, e: Throwable? = null): Hub? {
-            if (e != null) L.e("天玑 NPU HuBERT：$why", e) else L.w("天玑 NPU HuBERT：$why")
+            if (e != null) L.e("Dimensity NPU HuBERT: $why", e) else L.w("Dimensity NPU HuBERT: $why")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", false).put("why", why + (e?.message?.take(160)?.let { "：$it" } ?: "")).put("soc", soc).toString()) }
             return null
         }
@@ -385,7 +385,7 @@ object MtkHubert {
             val t0 = System.nanoTime()
             val nOps = try { writeTflite(src, dim == 256, tfl) } catch (e: Throwable) { tfl.delete(); return bad("写图失败", e) }
             writeMs = (System.nanoTime() - t0) / 1_000_000
-            L.i("天玑 NPU HuBERT：已写出 ${tfl.name}（${tfl.length() shr 20} MB，$nOps 个算子，${writeMs}ms）")
+            L.i("Dimensity NPU HuBERT: wrote out ${tfl.name} (${tfl.length() shr 20} MB, $nOps ops, ${writeMs}ms)")
             cache.deleteRecursively()
         }
         MtkVocoder.cacheGuard(cache, "天玑 NPU HuBERT")
@@ -395,7 +395,7 @@ object MtkHubert {
         val t1 = System.nanoTime()
         val held = MtkVocoder.loadGate(fresh, "天玑 NPU HuBERT")
         val opts = mapOf(Environment.Option.DispatchLibraryDir to lib, Environment.Option.CompilerPluginLibraryDir to lib)
-        val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); L.e("天玑 NPU HuBERT：LiteRT 环境创建失败", e); return null }
+        val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); L.e("Dimensity NPU HuBERT: LiteRT environment creation failed", e); return null }
         val m = try { CompiledModel.create(tfl.path, CompiledModel.Options(Accelerator.NPU), env) } catch (e: Throwable) { MtkVocoder.unloadGate(held);
             runCatching { env.close() }; cache.deleteRecursively(); return bad("建模型失败（$soc）", e)
         }
@@ -410,7 +410,7 @@ object MtkHubert {
         hub.desc = "天玑 NPU（LiteRT ${MtkVocoder.VERSION.substringAfter('-')}）fp16 · $soc · ${if (dim == 256) "v1" else "v2"} · " +
             (if (fresh) "首次编译 ${loadMs}ms" else "从缓存加载 ${loadMs}ms") + " · 缓存 $cacheMb MB · 单次 %.1fms".format(runMs) +
             (if (writeMs > 0) " · 写图 ${writeMs}ms" else "")
-        L.i("天玑 NPU HuBERT：${hub.desc}")
+        L.i("Dimensity NPU HuBERT: ${hub.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val vals = try {
@@ -423,7 +423,7 @@ object MtkHubert {
             val min = sorted.first()
             val ok = median >= CHECK_COS && min >= 0.75
             val why = "与 CPU 版余弦中位数 ${"%.4f".format(median)}（min ${"%.4f".format(min)}，${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
-            L.i("天玑 NPU HuBERT 校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("Dimensity NPU HuBERT check: $why → ${if (ok) "passed" else "failed"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", median).put("min", min).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { hub.close(); cache.deleteRecursively(); tfl.delete(); return null }
         }

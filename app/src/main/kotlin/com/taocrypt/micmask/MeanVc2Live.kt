@@ -43,7 +43,7 @@ class MeanVc2Live(private val threads: Int) {
 
         fun readEmb(f: File): FloatArray {
             val v = f.readText().trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }.map { it.toFloat() }.toFloatArray()
-            require(v.size == 256) { "声纹文件应为 256 个数，实际 ${v.size}" }
+            require(v.size == 256) { "Voiceprint file should have 256 values, got ${v.size}" }
             return v
         }
     }
@@ -72,42 +72,42 @@ class MeanVc2Live(private val threads: Int) {
      * Returns immediately if the voiceprint is unchanged; swaps on the spot if not running. Throws on failure (the caller falls back to a cold start).
      */
     fun swap(emb: File) {
-        val s = checkNotNull(stream) { "MeanVC2 未加载" }
+        val s = checkNotNull(stream) { "MeanVC2 not loaded" }
         val key = keyOf(emb)
-        if (key == embKey) { L.i("MeanVC2 实时：热切换声纹与当前相同，跳过"); return }
+        if (key == embKey) { L.i("MeanVC2 realtime: hot-swapped voiceprint same as current, skipping"); return }
         val v = readEmb(emb)
-        if (!running) { s.setTarget(v); embKey = key; L.i("MeanVC2 实时：未在运行，直接换声纹（${emb.name}）"); return }
+        if (!running) { s.setTarget(v); embKey = key; L.i("MeanVC2 realtime: not running, swapping voiceprint directly (${emb.name})"); return }
         val sw = Swap(v, key, emb.name)
         pendingSwap = sw
-        if (!sw.done.await(5, java.util.concurrent.TimeUnit.SECONDS)) { pendingSwap = null; throw IllegalStateException("推理线程 5 s 内没换上新声纹") }
+        if (!sw.done.await(5, java.util.concurrent.TimeUnit.SECONDS)) { pendingSwap = null; throw IllegalStateException("Inference thread did not swap in the new voiceprint within 5 s") }
         sw.err?.let { throw it }
     }
 
     /** [file] graph name -> file; [emb] voiceprint file. With models already present, only swap the voiceprint */
     fun load(file: (String) -> File?, emb: File, onLog: (String) -> Unit) {
-        check(!running) { "推理运行中不能重载" }
+        check(!running) { "Cannot reload while inference is running" }
         val key = keyOf(emb)
         val fresh = stream == null
         val s = stream ?: run {
-            onLog("加载 MeanVC2 …")
-            MeanVc2Stream.load(file, threads).also { L.i("MeanVC2 实时：模型已加载 ${it.loadMs}ms 线程 $threads") }
+            onLog("Loading MeanVC2 …")
+            MeanVc2Stream.load(file, threads).also { L.i("MeanVC2 realtime: model loaded ${it.loadMs}ms threads $threads") }
         }
         stream = s
         if (key != embKey) {
             s.setTarget(readEmb(emb)); embKey = key
-            L.i("MeanVC2 实时：目标声纹已设置（${emb.name}）")
+            L.i("MeanVC2 realtime: target voiceprint set (${emb.name})")
         }
         if (fresh) {
             // Warm-up: ORT's first run of each graph allocates memory and picks kernels (a single step measured 884 ms at session start on a real device); do it at load time
             val t0 = System.nanoTime()
-            runCatching { s.process(FloatArray(MeanVc2Stream.SR / 2)) }.onFailure { L.w("MeanVC2 实时：预热失败（${it.message}），不影响使用") }
+            runCatching { s.process(FloatArray(MeanVc2Stream.SR / 2)) }.onFailure { L.w("MeanVC2 realtime: warmup failed (${it.message}), does not affect use") }
             s.reset()
-            L.i("MeanVC2 实时：预热 500 ms 静音用时 ${(System.nanoTime() - t0) / 1_000_000}ms")
+            L.i("MeanVC2 realtime: warmup 500 ms of silence took ${(System.nanoTime() - t0) / 1_000_000}ms")
         }
     }
 
     fun start(io: LiveRvc.Io, gateDb: () -> Float, semis: () -> Float) {
-        val s = checkNotNull(stream) { "MeanVC2 未加载" }
+        val s = checkNotNull(stream) { "MeanVC2 not loaded" }
         if (running) return
         s.reset(); steps = 0; gatedMs = 0; over = 0; synchronized(wStep) { wStep.clear() }
         running = true
@@ -115,9 +115,9 @@ class MeanVc2Live(private val threads: Int) {
             runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
             try { loop(s, io, gateDb, semis) }
             catch (_: InterruptedException) {}
-            catch (t: Throwable) { L.e("MeanVC2 实时：推理线程异常", t); running = false }
+            catch (t: Throwable) { L.e("MeanVC2 realtime: inference thread error", t); running = false }
         }, "mv2-live").apply { start() }
-        L.i("MeanVC2 实时：开始（每 ${PULL * 1000 / SR48}ms 拉取，块 ${BLOCK_MS}ms，开播预缓冲 ${PRIME_MS}ms，静音后补喂 ${PREROLL_MS}ms，线程 $threads，音高偏移 ${semis()} 半音（${SolaPitchShifter.ALGO}）")
+        L.i("MeanVC2 realtime: start (pull every ${PULL * 1000 / SR48}ms, block ${BLOCK_MS}ms, startup prebuffer ${PRIME_MS}ms, post-silence refill ${PREROLL_MS}ms, threads $threads, pitch shift ${semis()} semitones (${SolaPitchShifter.ALGO}))")
     }
 
     private fun loop(s: MeanVc2Stream, io: LiveRvc.Io, gateDb: () -> Float, semis: () -> Float) {
@@ -148,7 +148,7 @@ class MeanVc2Live(private val threads: Int) {
             if (sv != lastSemis) {
                 ps.setSemis(sv); lastSemis = sv
                 val (a, b) = ps.delayRangeMs()
-                L.i("MeanVC2 实时：音高偏移 ${"%.1f".format(sv)} 半音（${SolaPitchShifter.ALGO}${if (b > 0f) "，附加延迟 ${"%.1f".format(a)}–${"%.1f".format(b)}ms" else "，旁路"}）")
+                L.i("MeanVC2 realtime: pitch shift ${"%.1f".format(sv)} semitones (${SolaPitchShifter.ALGO}${if (b > 0f) ", extra latency ${"%.1f".format(a)}–${"%.1f".format(b)}ms" else ", bypassed"})")
             }
             var swapHist: FloatArray? = null
             pendingSwap?.let { sw ->
@@ -160,10 +160,10 @@ class MeanVc2Live(private val threads: Int) {
                         swapHist = FloatArray(hFill) { hist16[(hW - hFill + it + histN) % histN] }
                         val lag = fed16 - out16
                         dropLeft = ((hFill - lag).coerceAtLeast(0L) * 3).toInt(); fadeLeft = fadeN
-                        L.i("MeanVC2 实时：热切换声纹（${sw.name}）gtm+重置 ${(System.nanoTime() - t0) / 1_000_000}ms，补喂 ${hFill * 1000 / MeanVc2Stream.SR}ms，旧流在途 ${lag * 1000 / MeanVc2Stream.SR}ms，新输出开头丢 ${dropLeft * 1000 / SR48}ms")
-                    } else L.i("MeanVC2 实时：热切换声纹（${sw.name}），当前静音暂停中，再开口时直接用新声纹")
+                        L.i("MeanVC2 realtime: hot-swap voiceprint (${sw.name}) gtm+reset ${(System.nanoTime() - t0) / 1_000_000}ms, refill ${hFill * 1000 / MeanVc2Stream.SR}ms, old stream in flight ${lag * 1000 / MeanVc2Stream.SR}ms, dropped at the start of the new output ${dropLeft * 1000 / SR48}ms")
+                    } else L.i("MeanVC2 realtime: hot-swap voiceprint (${sw.name}), currently paused in silence, the new voiceprint will be used directly when speaking resumes")
                     fed16 = 0; out16 = 0; hFill = 0
-                } catch (t: Throwable) { sw.err = t; L.e("MeanVC2 实时：热切换声纹失败", t) }
+                } catch (t: Throwable) { sw.err = t; L.e("MeanVC2 realtime: hot-swap voiceprint failed", t) }
                 finally { sw.done.countDown() }
             }
             var peak = 0f; var e = 0.0
@@ -188,10 +188,10 @@ class MeanVc2Live(private val threads: Int) {
                 feed = hist + x
                 // The backfill segment corresponds to silence before speaking; leave the last 60 ms unzeroed so a slightly late threshold judgement of speaking does not clip the syllable head
                 muteLeft = (hist.size - SR48 * 60 / 1000).coerceAtLeast(0)
-                L.i("MeanVC2 实时：静音后再开口，重置流式状态；补喂 ${hist.size * 1000 / SR48}ms，输出缓冲 ${if (q == null) "?" else (q * 1000 / SR48).toString()}ms，补静音 ${padN * 1000 / SR48}ms（开播量 ${PRIME_MS}ms）")
+                L.i("MeanVC2 realtime: speaking again after silence, resetting streaming state; refill ${hist.size * 1000 / SR48}ms, output buffer ${if (q == null) "?" else (q * 1000 / SR48).toString()}ms, silence padding ${padN * 1000 / SR48}ms (startup amount ${PRIME_MS}ms)")
                 preFill = 0
             }
-            if (!idle && quietMs >= IDLE_RESET_MS) { idle = true; preFill = 0; L.i("MeanVC2 实时：静音 ${IDLE_RESET_MS / 1000}s，暂停推理") }
+            if (!idle && quietMs >= IDLE_RESET_MS) { idle = true; preFill = 0; L.i("MeanVC2 realtime: silence ${IDLE_RESET_MS / 1000}s, pausing inference") }
             if (idle) {
                 for (v in x) { pre[preW] = v; preW = (preW + 1) % preN }
                 preFill = minOf(preN, preFill + x.size)
@@ -223,8 +223,8 @@ class MeanVc2Live(private val threads: Int) {
             io.push(ShortArray(y.size) { if (mute || it < m0) 0 else (y[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() })
             val now = System.nanoTime()
             if (now - statT > 5_000_000_000L) {
-                L.m("MeanVC2 实时/5s 步数=$steps 调用=$nCalls 最长=${maxMs}ms 超预算累计=$over 门限静音累计=${gatedMs}ms 输入=${"%.0f".format(db)}dB" +
-                    (if (kotlin.math.abs(lastSemis) >= SolaPitchShifter.EPS) " 移调${"%.1f".format(lastSemis)}半音 平均附加延迟${"%.1f".format(ps.takeMeanDelayMs())}ms" else ""))
+                L.m("MeanVC2 realtime/5s steps=$steps calls=$nCalls max=${maxMs}ms over-budget total=$over threshold-silence total=${gatedMs}ms input=${"%.0f".format(db)}dB" +
+                    (if (kotlin.math.abs(lastSemis) >= SolaPitchShifter.EPS) " shift ${"%.1f".format(lastSemis)} semitones mean extra latency ${"%.1f".format(ps.takeMeanDelayMs())}ms" else ""))
                 statT = now; nCalls = 0; maxMs = 0
             }
         }
@@ -235,8 +235,8 @@ class MeanVc2Live(private val threads: Int) {
      * Streaming output aligns with input sample-for-sample (the hot-switch drop logic likewise assumes this), so truncate directly to the input length.
      */
     fun offline(pcm48: ShortArray, semis: Float, progress: (Float) -> Unit): ShortArray {
-        val s = checkNotNull(stream) { "MeanVC2 未加载" }
-        check(!running) { "推理运行中不能录播转换" }
+        val s = checkNotNull(stream) { "MeanVC2 not loaded" }
+        check(!running) { "Cannot do record-and-convert while inference is running" }
         s.reset()
         val down = Resample3.Down(); val up = Resample3.Up()
         val ps = SolaPitchShifter(SR48).also { it.setSemis(semis) }
@@ -258,7 +258,7 @@ class MeanVc2Live(private val threads: Int) {
             progress(pos.toFloat() / total)
         }
         s.reset()
-        L.i("MeanVC2 录播转换：输入 ${pcm48.size * 1000L / SR48}ms，输出 ${w * 1000L / SR48}ms，用时 ${(System.nanoTime() - t0) / 1_000_000}ms，音高偏移 $semis 半音")
+        L.i("MeanVC2 record-convert: input ${pcm48.size * 1000L / SR48}ms, output ${w * 1000L / SR48}ms, took ${(System.nanoTime() - t0) / 1_000_000}ms, pitch shift $semis semitones")
         return ShortArray(pcm48.size) { i -> if (i < w) (out[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort() else 0 }
     }
 
@@ -268,7 +268,7 @@ class MeanVc2Live(private val threads: Int) {
         th?.interrupt()
         runCatching { th?.join(2000) }
         th = null
-        L.i("MeanVC2 实时：停止，共 $steps 步，超预算 $over，门限静音 ${gatedMs}ms")
+        L.i("MeanVC2 realtime: stopped, $steps steps total, over budget $over, threshold silence ${gatedMs}ms")
     }
 
     fun release() { stop(); runCatching { stream?.close() }; stream = null; embKey = null }

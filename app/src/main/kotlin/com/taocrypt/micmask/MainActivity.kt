@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) {
             // Round 6: the share/open-with target was "Import into MicMask sound pack" (activity-alias .SfxImport) -> import a sound pack. round10 removed that alias (only "Import into MicMask" remains); kept here only for old shortcuts
             val toSfx = i?.component?.className?.endsWith(".SfxImport") == true
-            L.i("收到分享/打开 ${uris.size} 个文件 type=${i?.type}${if (toSfx) "（导入音效包）" else ""}")
+            L.i("Received share/open for ${uris.size} files type=${i?.type}${if (toSfx) " (importing sound pack)" else ""}")
             SharedIn.toSfx = toSfx; SharedIn.uris.value = uris; i?.action = null
         }
     }
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
             kotlinx.coroutines.delay(1500)
             val st = vm.state.value
             val needUi = !st.liveOn || st.baseMissDialog || st.mv2MissDialog.isNotEmpty() || st.shellNoRouteAsk || st.shizukuCompatAsk
-            L.i("快捷设置磁贴：开始变声 ${if (st.liveOn) "已启动" else "未启动"}${if (needUi) "，停留在 App 显示提示" else "，退回原来的应用"}")
+            L.i("Quick settings tile: starting voice conversion ${if (st.liveOn) "started" else "not started"}${if (needUi) ", staying in the app to show the prompt" else ", returning to the previous app"}")
             if (!needUi) moveTaskToBack(true)
         }
     }

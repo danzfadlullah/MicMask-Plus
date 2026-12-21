@@ -22,7 +22,7 @@ private fun loadTensor(file: File, dtype: String, shape: IntArray): Any {
     val n = shape.fold(1L) { a, b -> a * b }.toInt()
     val bytes = file.readBytes()
     require(bytes.size >= n * (if (dtype == "i64") 8 else 4)) {
-        "${file.name}: 期望 $n 个 $dtype，文件只有 ${bytes.size} 字节"
+        "${file.name}: expected $n $dtype values, file has only ${bytes.size} bytes"
     }
     return when (dtype) {
         "f32" -> Wav.readF32(file, n)
@@ -34,7 +34,7 @@ private fun loadTensor(file: File, dtype: String, shape: IntArray): Any {
             val bb = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             LongArray(n).also { bb.asLongBuffer().get(it) }
         }
-        else -> error("未知 dtype $dtype")
+        else -> error("unknown dtype $dtype")
     }
 }
 
@@ -42,14 +42,14 @@ private fun asFloats(a: Any): FloatArray = when (a) {
     is FloatArray -> a
     is IntArray -> FloatArray(a.size) { a[it].toFloat() }
     is LongArray -> FloatArray(a.size) { a[it].toFloat() }
-    else -> error("不支持的类型 ${a::class}")
+    else -> error("unsupported type ${a::class}")
 }
 
 private class Cmp(val name: String, val maxAbs: Double, val meanAbs: Double, val cos: Double, val n: Int) {
     val ok: Boolean get() = cos > 0.999 || maxAbs < 1e-3
     override fun toString(): String =
         String.format("  %-20s n=%-9d maxAbs=%-11.3e meanAbs=%-11.3e cos=%-10.8f %s",
-            name, n, maxAbs, meanAbs, cos, if (ok) "PASS" else "!! 差异偏大")
+            name, n, maxAbs, meanAbs, cos, if (ok) "PASS" else "!! diff too large")
 }
 
 private fun compare(name: String, mine: Any, ref: Any): Cmp {
@@ -93,17 +93,17 @@ fun main(args: Array<String>) {
             "--index-rate" -> indexRate = args[++i].toFloat()
             "--random-rnd" -> useRefRnd = false
             "--skip-netg" -> skipNetG = true
-            else -> error("未知参数 ${args[i]}")
+            else -> error("unknown argument ${args[i]}")
         }
         i++
     }
     outDir.mkdirs()
 
-    say("=== Kotlin 管线 vs Python 基准 逐级对齐 ===")
+    say("=== Kotlin pipeline vs Python baseline stage-by-stage alignment ===")
     say("ref    = $refDir")
     say("models = $modelsDir")
-    say("index  = ${indexFile ?: "(不用)"}  rate=$indexRate")
-    say("rnd    = ${if (useRefRnd) "复用基准噪声(可做逐位比对)" else "随机"}")
+    say("index  = ${indexFile ?: "(not used)"}  rate=$indexRate")
+    say("rnd    = ${if (useRefRnd) "reuse baseline noise (bit-exact comparison possible)" else "random"}")
 
     val manifest = ConcurrentHashMap<String, Pair<String, IntArray>>()
     val manFile = File(refDir, "manifest.txt")
@@ -123,7 +123,7 @@ fun main(args: Array<String>) {
     }
 
     val audio = refOf("audio16k.f32") as FloatArray
-    say("输入音频 %d samples (%.2f s @16k)".format(audio.size, audio.size / 16000.0))
+    say("input audio %d samples (%.2f s @16k)".format(audio.size, audio.size / 16000.0))
 
     val env = OrtEnvironment.getEnvironment()
     val opts = OrtSession.SessionOptions().apply {
@@ -164,7 +164,7 @@ fun main(args: Array<String>) {
     )
 
     if (skipNetG) {
-        say("--skip-netg：只跑到特征阶段")
+        say("--skip-netg: only run up to the feature stage")
     }
 
     val t0 = System.nanoTime()
@@ -172,16 +172,16 @@ fun main(args: Array<String>) {
     val ms = (System.nanoTime() - t0) / 1_000_000
     val dur = audio.size / 16000.0
     println()
-    say("Kotlin 全链路耗时 %.0f ms  (音频 %.2f s -> RTF=%.3f)".format(ms.toDouble(), dur, ms / 1000.0 / dur))
-    say("net_g 输入名映射: ${pipe.resolvedNetGInputs()}")
-    say("--- 分阶段耗时 (ms) ---")
+    say("Kotlin end-to-end time %.0f ms  (audio %.2f s -> RTF=%.3f)".format(ms.toDouble(), dur, ms / 1000.0 / dur))
+    say("net_g input name mapping: ${pipe.resolvedNetGInputs()}")
+    say("--- per-stage time (ms) ---")
     for ((k, v) in pipe.timings) say("  %-8s %d".format(k, v))
 
     Wav.writeF32(File(outDir, "out_40000.f32"), out)
-    say("输出 %d samples -> %s".format(out.size, File(outDir, "out_40000.f32")))
+    say("output %d samples -> %s".format(out.size, File(outDir, "out_40000.f32")))
 
     say("")
-    say("=== 逐级对比（mine vs python ref）===")
+    say("=== stage-by-stage comparison (mine vs python ref) ===")
     val results = ArrayList<Cmp>()
     for (name in listOf(
         "hubert_feat", "feat_after_index", "feat_interp", "feat0_interp",
@@ -205,10 +205,10 @@ fun main(args: Array<String>) {
 
     val bad = results.count { !it.ok }
     say("")
-    say(if (bad == 0) "全部 %d 级对齐通过 ✓".format(results.size) else "有 %d 级差异偏大 ✗".format(bad))
+    say(if (bad == 0) "all %d stages aligned and passed ✓".format(results.size) else "%d stages with diff too large ✗".format(bad))
 
     File(outDir, "align_kotlin.txt").writeText(report.toString())
-    say("报告: ${File(outDir, "align_kotlin.txt")}")
+    say("report: ${File(outDir, "align_kotlin.txt")}")
 
     netG.close(); hub.close(); rm.close()
 }

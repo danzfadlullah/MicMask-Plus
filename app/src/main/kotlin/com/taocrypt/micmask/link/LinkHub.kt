@@ -277,7 +277,7 @@ object LinkHub {
         LinkMonitor.mode = monMode()
         LinkMonitor.gainDb = monGain() * 6
         // Remote connection (Tailscale, experimental, round 5): it was on last time and the plugin is downloaded -> start the node in the background
-        runCatching { LinkTailscale.init(ctx) }.onFailure { L.w("传音：Tailscale 初始化失败：${it.message}") }
+        runCatching { LinkTailscale.init(ctx) }.onFailure { L.w("Link audio: Tailscale init failed: ${it.message}") }
     }
 
     // ================================================================= Device name
@@ -297,7 +297,7 @@ object LinkHub {
         prefs()?.edit()?.apply { if (n.isEmpty() || n == defaultDeviceName()) remove("link_dev_name") else putString("link_dev_name", n) }?.apply()
         val shown = deviceName()
         upd { it.copy(name = shown) }
-        L.i("传音：设备名称 → $shown")
+        L.i("Link audio: device name → $shown")
         if (rxRun && server?.peer == null) { stopReceive(user = false); startReceive(user = false) }
         return shown
     }
@@ -332,7 +332,7 @@ object LinkHub {
         val i = l.indexOfFirst { if (id.isNotEmpty()) it.id == id else it.key == addrKey }
         val old = if (i >= 0) l.removeAt(i) else null
         if (id.isNotEmpty() && role == ROLE_TARGET) l.removeAll { it.id.isEmpty() && it.key == addrKey }
-        if (old != null && id.isNotEmpty() && (old.host != host || old.port != port) && host.isNotEmpty()) L.i("传音：自动连接 已保存设备「${old.label}」（ID ${id.take(8)}）地址 ${old.host}:${old.port} → $host:$port")
+        if (old != null && id.isNotEmpty() && (old.host != host || old.port != port) && host.isNotEmpty()) L.i("Link audio: auto-connect: saved device '${old.label}' (ID ${id.take(8)}) address ${old.host}:${old.port} → $host:$port")
         val d = SavedDevice(old?.key ?: (if (id.isNotEmpty()) id else addrKey), id, name.ifEmpty { old?.name ?: "" }, old?.alias ?: "",
             if (role == ROLE_TARGET || old == null || !old.isTarget) host else old.host, if (role == ROLE_TARGET || old == null || !old.isTarget) port else old.port,
             code.ifEmpty { old?.code ?: "" }, p, (old?.role ?: 0) or role, System.currentTimeMillis(), phone)
@@ -344,13 +344,13 @@ object LinkHub {
     fun renameSaved(key: String, alias: String) = synchronized(savedLock) {
         val a = sanitizeName(alias)
         storeSaved(_state.value.saved.map { if (it.key == key) it.copy(alias = if (a == it.name) "" else a) else it })
-        L.i("传音：已保存设备重命名 → ${a.ifEmpty { "（默认）" }}")
+        L.i("Link audio: saved device renamed → ${a.ifEmpty { "(default)" }}")
     }
 
     fun deleteSaved(key: String) = synchronized(savedLock) {
         val d = _state.value.saved.firstOrNull { it.key == key }
         storeSaved(_state.value.saved.filterNot { it.key == key })
-        d?.let { L.i("传音：已删除保存的设备「${it.label}」") }
+        d?.let { L.i("Link audio: deleted saved device '${it.label}'") }
     }
 
     /** Which saved device a discovered device corresponds to: native protocol by ID prefix, otherwise by name + protocol */
@@ -366,7 +366,7 @@ object LinkHub {
     fun setAuto(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_auto", on)?.apply()
         upd { it.copy(auto = on) }
-        L.i("传音：自动连接 ${if (on) "开" else "关"}")
+        L.i("Link audio: auto-connect ${if (on) "on" else "off"}")
     }
     private fun rxWanted(): Boolean = prefs()?.getBoolean("link_rx_want", false) ?: false
     private fun setRxWanted(v: Boolean) { prefs()?.edit()?.putBoolean("link_rx_want", v)?.apply(); rxInj = v; upd { it.copy(rxWant = v) }; writeLegacy() }
@@ -401,15 +401,15 @@ object LinkHub {
      */
     fun autoKick(reason: String) {
         if (app == null || !autoOn()) return
-        if (listenWanted() && !rxOpen) { rxRetryN = 0; L.i("传音：自动连接 恢复${if (rxWanted()) "接收" else "监听（为对方变声）"}（$reason）"); startReceive(user = false) }
+        if (listenWanted() && !rxOpen) { rxRetryN = 0; L.i("Link audio: auto-connect: resuming ${if (rxWanted()) "receive" else "listen-only (for peer voice change)"} ($reason)"); startReceive(user = false) }
         if (txRun || userStoppedTx || !txWanted()) return
         // alpha.25: restore alpha.17's "send" and "receive" cards both being openable at once: while receive injection runs, also auto-connect saved devices to send (real microphone, preventing loopback), no longer skipping the same device that is sending audio to us
         val cands = savedTargets()
         if (cands.isEmpty()) return
-        if (!hasMic() && !MicInjector.liveOn) { L.i("传音：自动连接 跳过发送：没有录音权限"); return }
+        if (!hasMic() && !MicInjector.liveOn) { L.i("Link audio: auto-connect: skipping send, no recording permission"); return }
         autoWindowUntil = System.currentTimeMillis() + 20_000
         if (proto == PROTO_MM && cands.any { it.id.isNotEmpty() }) discoverFor(20_000)
-        L.i("传音：自动连接（$reason）尝试 ${cands.size} 台已保存设备：${cands.joinToString { "${it.label}@${it.host}:${it.port}" }}")
+        L.i("Link audio: auto-connect ($reason): trying ${cands.size} saved device(s): ${cands.joinToString { "${it.label}@${it.host}:${it.port}" }}")
         launchTx(cands, auto = true)
     }
 
@@ -422,11 +422,11 @@ object LinkHub {
     private fun onDiscovered(d: LinkDevice) {
         val sv = savedFor(d) ?: return
         if (sv.id.isNotEmpty() && d.id.isNotEmpty() && (sv.host != d.host || sv.port != d.port) && sv.isTarget) synchronized(savedLock) {
-            L.i("传音：自动连接 mDNS 认出已保存设备「${sv.label}」（ID ${sv.id.take(8)}）新地址 ${d.host}:${d.port}（原 ${sv.host}:${sv.port}）")
+            L.i("Link audio: auto-connect: mDNS recognized saved device '${sv.label}' (ID ${sv.id.take(8)}) at a new address ${d.host}:${d.port} (was ${sv.host}:${sv.port})")
             storeSaved(_state.value.saved.map { if (it.key == sv.key) it.copy(host = d.host, port = d.port) else it })
         }
         if (autoOn() && !txRun && !userStoppedTx && txWanted() && deviceFits(d) && System.currentTimeMillis() < autoWindowUntil && sv.isTarget && sv.proto == proto && (proto != PROTO_MM || sv.code.length == 6)) {
-            L.i("传音：自动连接 mDNS 发现已配对设备「${sv.label}」→ 连接 ${d.host}:${d.port}")
+            L.i("Link audio: auto-connect: mDNS discovered paired device '${sv.label}' → connecting to ${d.host}:${d.port}")
             launchTx(listOf(TxTarget(d.host, d.port, sv.label, sv.code, sv.id)), auto = true)
         }
     }
@@ -441,7 +441,7 @@ object LinkHub {
         proto = p
         prefs()?.edit()?.putInt("link_proto", p)?.apply()
         upd { it.copy(proto = p, devices = emptyList(), txStatus = "", rxStatus = "", code = if (p == PROTO_MM) pairCode() else "") }
-        L.i("传音：协议 → ${if (p == PROTO_MM) "MicMask 自有" else "兼容 MicYou"}")
+        L.i("Link audio: protocol → ${if (p == PROTO_MM) "MicMask native" else "MicYou-compatible"}")
         return true
     }
 
@@ -466,7 +466,7 @@ object LinkHub {
         val c = MmCrypto.newPairingCode()
         prefs()?.edit()?.putString("link_code", c)?.apply()
         upd { it.copy(code = c) }
-        L.i("传音：已更换配对码")
+        L.i("Link audio: pairing code changed")
     }
 
     /** The sender remembers each receiver's pairing code (by device name) and autofills it next time */
@@ -490,7 +490,7 @@ object LinkHub {
         val ss = liveMmSessions()
         var n = 0
         for (x in ss) { x.setTxPrefer(c); if (x.setRxPrefer(c)) n++ }
-        L.i("传音：编码偏好 → ${if (v == 1) "PCM" else "Opus"}，已通知已连接的 $n 台设备（对方 2.1.1-alpha.13 起立即按它发）")
+        L.i("Link audio: codec preference → ${if (v == 1) "PCM" else "Opus"}, notified $n connected device(s) (peers from 2.1.1-alpha.13 send per it immediately)")
     }
 
     /** All live native-protocol sessions of this device (send connections + receiver-side sessions, deduplicated) */
@@ -523,7 +523,7 @@ object LinkHub {
         val u = MmPairUri.parse(text) ?: return false
         if (proto != PROTO_MM && !setProto(PROTO_MM)) { upd { it.copy(txStatus = tr("Can't switch protocol while sending or receiving; stop first"), txError = true) }; return true }
         val order = MmNet.orderHosts(u.hosts, MmNet.localAddrs().map { it.ip })
-        L.i("传音：扫码连接" + (if (u.name.isNotEmpty()) "「${u.name}」" else "") + (if (u.id.isNotEmpty()) "（ID ${u.id.take(8)}）" else "") + " 地址 ${order.joinToString()} 端口 ${u.port}")
+        L.i("Link audio: QR-code connect" + (if (u.name.isNotEmpty()) " \"${u.name}\"" else "") + (if (u.id.isNotEmpty()) " (ID ${u.id.take(8)})" else "") + " address ${order.joinToString()} port ${u.port}")
         userStoppedTx = false
         launchTx(order.map { TxTarget(it, u.port, u.name, u.code, u.id) }, auto = false)
         return true
@@ -558,10 +558,10 @@ object LinkHub {
         if (attempt == 0) upd { it.copy(discovering = true, devices = emptyList(), searchEmpty = false) }
         val started = java.util.concurrent.atomic.AtomicBoolean(false)
         val l = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(t: String) { started.set(true); L.i("传音：开始发现 $t${if (attempt > 0) "（第 ${attempt + 1} 次）" else ""}") }
+            override fun onDiscoveryStarted(t: String) { started.set(true); L.i("Link audio: discovery started $t${if (attempt > 0) " (attempt ${attempt + 1})" else ""}") }
             override fun onDiscoveryStopped(t: String) {}
             override fun onStartDiscoveryFailed(t: String, e: Int) {
-                started.set(true); L.w("传音：发现失败 err=$e（第 ${attempt + 1} 次）")
+                started.set(true); L.w("Link audio: discovery failed err=$e (attempt ${attempt + 1})")
                 main.post { if (discL === this) { discL = null; discRetry(attempt, "发现失败 err=$e") } }
             }
             override fun onStopDiscoveryFailed(t: String, e: Int) {}
@@ -577,11 +577,11 @@ object LinkHub {
         discL = l
         val p = proto
         runCatching { m.discoverServices(if (p == PROTO_MM) MmLink.MDNS_TYPE else MicYou.MDNS_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }
-            .onFailure { L.w("传音：discoverServices 失败 ${it.message}"); discL = null; discRetry(attempt, "discoverServices 抛出 ${it.javaClass.simpleName}"); return }
+            .onFailure { L.w("Link audio: discoverServices failed ${it.message}"); discL = null; discRetry(attempt, "discoverServices 抛出 ${it.javaClass.simpleName}"); return }
         // 12-09: when the system NSD is stuck, not even "discovery started" is called back -> stop after 5 s without a callback and retry with a fresh listener
         main.postDelayed({
             if (discL !== l || started.get()) return@postDelayed
-            L.w("传音：发现 ${NSD_TIMEOUT_MS / 1000} 秒没有回调（第 ${attempt + 1} 次，系统 NSD 可能卡住），停止后重新发现")
+            L.w("Link audio: discovery got no callback for ${NSD_TIMEOUT_MS / 1000} s (attempt ${attempt + 1}; system NSD may be stuck); stopping and rediscovering")
             discL = null
             runCatching { m.stopServiceDiscovery(l) }
             discRetry(attempt, "${NSD_TIMEOUT_MS / 1000} 秒无回调")
@@ -592,11 +592,11 @@ object LinkHub {
     private fun discRetry(attempt: Int, why: String) {
         if (!_state.value.discovering) return
         if (attempt >= NSD_RETRY_S.size) {
-            L.w("传音：发现重试 ${NSD_RETRY_S.size} 次仍未启动（$why），请扫二维码或手动输入对方 IP")
+            L.w("Link audio: discovery still did not start after ${NSD_RETRY_S.size} retries ($why); scan the QR code or enter the peer IP manually")
             stopDiscovery(); return
         }
         val w = NSD_RETRY_S[attempt]
-        L.i("传音：发现 ${w}s 后重试（第 ${attempt + 2} 次，原因：$why）")
+        L.i("Link audio: retrying discovery in ${w}s (attempt ${attempt + 2}, reason: $why)")
         main.postDelayed({ if (_state.value.discovering && discL == null) startDiscovery(attempt + 1) }, w * 1000L)
     }
 
@@ -635,7 +635,7 @@ object LinkHub {
         synchronized(resolveQ) { resolveQ.clear() }
         val was = _state.value.discovering
         upd { it.copy(discovering = false, searchEmpty = was && it.devices.isEmpty()) }
-        if (was && _state.value.devices.isEmpty()) L.i("传音：局域网搜索结束，没有发现设备（跨网段 / VPN 组网时 mDNS 不可达，请手填对方 IP）")
+        if (was && _state.value.devices.isEmpty()) L.i("Link audio: LAN search finished, no devices found (mDNS is unreachable across subnets / VPN setups; enter the peer IP manually)")
     }
 
     @Volatile private var discGen = 0
@@ -658,7 +658,7 @@ object LinkHub {
                 @Suppress("DEPRECATION")
                 val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
                 wifiLock = wm.createWifiLock(mode, "MicMask:link").apply { setReferenceCounted(false); acquire() }
-            }.onFailure { L.w("传音：Wi-Fi 低延迟锁失败 ${it.message}") }
+            }.onFailure { L.w("Link audio: Wi-Fi low-latency lock failed ${it.message}") }
         } else { runCatching { wifiLock?.release() }; wifiLock = null }
     }
 
@@ -674,9 +674,9 @@ object LinkHub {
             runCatching {
                 val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
                 wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MicMask:link").apply { setReferenceCounted(false); acquire() }
-                L.i("传音：已持有 CPU 唤醒锁 + Wi-Fi 低延迟锁（收发进行中）")
-            }.onFailure { L.w("传音：CPU 唤醒锁失败 ${it.message}") }
-        } else if (wakeLock != null) { runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }; wakeLock = null; L.i("传音：已释放 CPU 唤醒锁") }
+                L.i("Link audio: holding CPU wake lock + Wi-Fi low-latency lock (send/receive in progress)")
+            }.onFailure { L.w("Link audio: CPU wake lock failed ${it.message}") }
+        } else if (wakeLock != null) { runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }; wakeLock = null; L.i("Link audio: CPU wake lock released") }
     }
 
     private fun serviceSync() {
@@ -769,12 +769,12 @@ object LinkHub {
             var cur: TxTarget? = null
             for (t in cands) {
                 if (!txRun) break
-                if (auto) L.i("传音：自动连接 尝试「${t.label}」${t.host}:${t.port}")
+                if (auto) L.i("Link audio: auto-connect: trying '${t.label}' ${t.host}:${t.port}")
                 upd { it.copy(txPhase = 1, txTarget = t.label.ifEmpty { "${t.host}:${t.port}" }, txStatus = if (auto) tr("Auto-connecting to {0}…", t.label.ifEmpty { t.host }) else tr("Connecting to {0}…", t.label.ifEmpty { "${t.host}:${t.port}" })) }
                 r = txOnce(c, t, p, auto)
                 cur = t
                 if (r.connected) break
-                if (auto) L.i("传音：自动连接「${t.label}」不可用：${r.log}")
+                if (auto) L.i("Link audio: auto-connect: '${t.label}' unavailable: ${r.log}")
             }
             var tries = 0
             while (txRun && r != null) {
@@ -785,25 +785,25 @@ object LinkHub {
                 val wait = BACKOFF[minOf(tries, BACKOFF.size - 1)]; tries++
                 val rm = r.msg
                 upd { it.copy(txConnected = false, txPhase = 3, txStatus = tr("{0}; reconnecting in {1} s (attempt {2})", rm, wait, tries)) }
-                L.i("传音：自动连接 ${wait}s 后重连「${t0.label}」${t0.host}:${t0.port}（第 $tries 次）原因：${r.log}")
+                L.i("Link audio: auto-connect: reconnecting to '${t0.label}' ${t0.host}:${t0.port} in ${wait}s (attempt $tries), reason: ${r.log}")
                 if (p == PROTO_MM && t0.id.isNotEmpty() && tries >= 2) discoverFor(15_000)
                 if (!sleepWhileRun(wait * 1000L)) break
                 val t = refreshTarget(t0)
-                if (t.host != t0.host || t.port != t0.port) L.i("传音：自动连接「${t.label}」地址变为 ${t.host}:${t.port}")
+                if (t.host != t0.host || t.port != t0.port) L.i("Link audio: auto-connect: address of '${t.label}' changed to ${t.host}:${t.port}")
                 cur = t
                 upd { it.copy(txPhase = 1, txStatus = tr("Reconnecting to {0}… (attempt {1})", t.label.ifEmpty { t.host }, tries)) }
                 r = txOnce(c, t, p, true)
-                if (r.connected) L.i("传音：自动连接 重连成功后又结束：${r.log}")
+                if (r.connected) L.i("Link audio: auto-connect: ended again right after reconnecting: ${r.log}")
             }
         } catch (_: InterruptedException) {
         } catch (t: Throwable) {
             endMsg = tr("Send error: {0}", t.message ?: t.javaClass.simpleName); err = true
-            L.e("传音：发送", t)
+            L.e("Link audio: send", t)
         } finally {
             client?.close(endMsg); client = null
             txRun = false; micYield = false
             vcReqNow = false; vcReqBlocked = null
-            L.i("传音：发送结束（$endMsg）")
+            L.i("Link audio: send ended ($endMsg)")
             upd { it.copy(vcRemote = false, biDir = false, txOn = false, txConnected = false, txPhase = 0, txError = err, txStatus = endMsg, vcPeer = "", vcPeerMissing = false) }
             serviceSync()
         }
@@ -854,7 +854,7 @@ object LinkHub {
             // alpha.25: automatic ask-to-voice-convert request - when this device's "receive" is on and the peer broadcast "voice-convert for peer" in mDNS, carry CAP_VC_REQ from the start of the connection; after the handshake, decide by the peer's CAPS (see the send loop)
             vcReqBlocked = null
             vcReqNow = p == PROTO_MM && rxInj && vcAutoOn() && targetCaps(t) and MmLink.CAP_VC_NODE != 0
-            if (vcReqNow) L.i("传音：代为变声 「${t.label}」在 mDNS 里广播了「为对方变声」，本机「接收」开着 → 连接时请求代为变声")
+            if (vcReqNow) L.i("Link audio: peer voice change: '${t.label}' advertised 'change voice for the peer' over mDNS and local receive is on → requesting peer voice change when connecting")
             val cl: LinkTx = try {
                 if (p == PROTO_MM) {
                     val ses = MmLinkClient.connect(host, port, mmCfg(txIntent()), code, tcpOnly, object : MmSessionListener {
@@ -872,26 +872,26 @@ object LinkHub {
                         override fun onMonitor(s: MmSession, pcm: ShortArray, originTs: Int) = LinkMonitor.remote(pcm, LinkMonitor.SRC_MON, s.monLatencyMs, s.jitterMs, !s.udpTx)
                         override fun onVoiceReq(s: MmSession, req: MmVoiceReq) = onVoiceReqIn(s, req)
                         override fun onVoiceDenied(s: MmSession, req: MmVoiceReq, result: Int) = onVoiceDeniedIn(s, req, result)
-                    }, { if (MmSession.isWarn(it)) L.w("传音：发送 $it") else L.i("传音：发送 $it") }, cto, if (remote) 8000 else 5000)
+                    }, { if (MmSession.isWarn(it)) L.w("Link audio: send $it") else L.i("Link audio: send $it") }, cto, if (remote) 8000 else 5000)
                     ses.localBufMs = { _state.value.rxBufMs }
                     onTxConnected(t, ses, p)
                     MmTx(ses)
                 } else {
-                    val mc = MicYouClient(host, port, tcpOnly) { L.i("传音：发送 $it") }
+                    val mc = MicYouClient(host, port, tcpOnly) { L.i("Link audio: send $it") }
                     mc.open(cto); onTxConnected(t, null, p); MicYouTx(mc)
                 }
             } catch (e: Throwable) {
                 if (e is InterruptedException) throw e
                 val (msg, rt) = describeFail(e, host, port)
-                L.w("传音：发送连接 $host:$port 失败（${if (auto) "自动" else "手动"}，${if (remote) "跨网段/隧道地址" else "局域网地址"}，超时 ${cto}ms）：${e.message ?: e.javaClass.simpleName} → $msg")
+                L.w("Link audio: send connection to $host:$port failed (${if (auto) "auto" else "manual"}, ${if (remote) "cross-subnet/tunnel address" else "LAN address"}, timeout ${cto}ms): ${e.message ?: e.javaClass.simpleName} → $msg")
                 return TxEnd(msg, false, rt, e.message ?: e.javaClass.simpleName)
             }
             client = cl
             connectedAt = System.currentTimeMillis()
             upd { it.copy(txConnected = true, txPhase = 2, txError = false, txStatus = tr("Connected"), txCodec = if (p == PROTO_MM) "" else "PCM", txTransport = cl.transport) }
             // USB receive: once connected to 127.0.0.1 (via adb reverse to the PC), the receive card switches to "already connected to the PC over the send connection"
-            if (rxViaTx) { L.i("传音：USB 接收 发送连接已连上 $host:$port，电脑回传的声音在这条连接上接收（同一连接双向）"); usbRxStatus() }
-            L.i("传音：发送开始 → $host:$port 协议=${if (p == PROTO_MM) "MicMask 自有（加密）" else "兼容 MicYou"} ${if (tcpOnly) "纯 TCP（USB）" else "TCP+UDP"}")
+            if (rxViaTx) { L.i("Link audio: USB receive: send connection established to $host:$port; audio returned by the PC is received on this connection (bidirectional on one connection)"); usbRxStatus() }
+            L.i("Link audio: send started → $host:$port protocol=${if (p == PROTO_MM) "MicMask native (encrypted)" else "MicYou-compatible"} ${if (tcpOnly) "TCP only (USB)" else "TCP+UDP"}")
             val buf = ShortArray(MicYou.FRAME)
             var src = ""          // "tap" / "mic"
             var lastStat = System.currentTimeMillis(); var lastPk = 0L; var lastBytes = 0L
@@ -927,7 +927,7 @@ object LinkHub {
                         val nm = mses.peerName.ifEmpty { t.label }
                         val note = if (v?.state == MmVcStat.FAILED) tr("\"{0}\" failed to start inference; switched to normal sending (no longer asking it to change your voice)", nm)
                             else tr("\"{0}\" hasn't turned on \"Change voice for others\" or is busy; switched to normal sending (no longer asking it to change your voice)", nm)
-                        L.w("传音：代为变声 对方不再提供（平台=${mses.peerPlatform} caps=${pc.flags} 状态=${v?.state}）→ 这条连接不再请求：$note")
+                        L.w("Link audio: peer voice change: peer no longer offers it (platform=${mses.peerPlatform} caps=${pc.flags} state=${v?.state}) → this connection no longer requests it: $note")
                         upd { it.copy(modeNote = note) }
                     }
                     val want = rxInj && vcAutoOn() && vcReqBlocked !== mses && when {
@@ -938,7 +938,7 @@ object LinkHub {
                     if (want != vcReqNow) {
                         vcReqNow = want
                         if (want) upd { it.copy(modeNote = "") }
-                        L.i(if (want) "传音：代为变声 「${mses.peerName}」开着「为对方变声」，本机「接收」开着 → 请求代为变声（发原声，回传注入）" else "传音：代为变声 停止请求（${if (!rxInj) "本机关了接收" else if (!vcAutoOn()) "关了「自动请对方变声」" else "对方不提供"}），改为普通发送")
+                        L.i(if (want) "Link audio: peer voice change: '${mses.peerName}' has 'change voice for the peer' on and local receive is on → requesting peer voice change (send raw voice, return is injected)" else "Link audio: peer voice change: stopped requesting (${if (!rxInj) "local receive is off" else if (!vcAutoOn()) "\"auto-ask peer to change voice\" is off" else "peer does not offer it"}); falling back to a normal send")
                         syncTxIntent()
                     }
                 }
@@ -951,7 +951,7 @@ object LinkHub {
                         mses.txHook = { pos, t -> vcTiming.onSend(pos, t)?.let { mk -> mses.sendVcMark(mk) } }
                         val vp = runCatching { vcVoiceprint?.invoke() }.getOrNull()
                         mses.sendVcVp(vp ?: MmVcVp(false, 0f, FloatArray(0)))
-                        L.i("传音：代为变声 开始打点；声纹门限参数${if (vp?.on == true) "已发给对方（阈值 ${"%.2f".format(vp.thr)}）" else "：本机没开声纹门限，不发"}")
+                        L.i("Link audio: peer voice change: starting markers; voiceprint threshold params${if (vp?.on == true) " sent to the peer (threshold ${"%.2f".format(vp.thr)})" else ": local voiceprint threshold is off, not sending"}")
                     }
                     vcStatTick(mses, System.currentTimeMillis())
                 } else {
@@ -970,10 +970,10 @@ object LinkHub {
                     tapOn = (okSrc || want == "tap") && MicInjector.linkTap(true)
                     if (tapOn) {
                         src = want; micYield = false
-                        if (want == "tap") { upd { it.copy(txSource = tr("Voice changer output (what others hear)")) }; L.i("传音：音源 → 变声输出（shell 注入前取点）") }
-                        else if (vcReq) { upd { it.copy(txSource = tr("Raw voice (remote voice change)")) }; L.i("传音：音源 → 真麦（请对方代为变声，经注入服务取）") }
-                        else { upd { it.copy(txSource = tr("Raw microphone (receiving is injecting; received audio is not sent back)")) }; L.i("传音：音源 → 真麦（接收注入中，经注入服务取，防回环）") }
-                    } else if (++tapMiss == 1) L.w("传音：注入服务不支持取点（版本不一致？），改用原始麦克风")
+                        if (want == "tap") { upd { it.copy(txSource = tr("Voice changer output (what others hear)")) }; L.i("Link audio: source → voice-changer output (tapped before shell injection)") }
+                        else if (vcReq) { upd { it.copy(txSource = tr("Raw voice (remote voice change)")) }; L.i("Link audio: source → real mic (peer changes the voice; taken via the injection service)") }
+                        else { upd { it.copy(txSource = tr("Raw microphone (receiving is injecting; received audio is not sent back)")) }; L.i("Link audio: source → real mic (receive is injecting; taken via the injection service to avoid a loop)") }
+                    } else if (++tapMiss == 1) L.w("Link audio: injection service does not support tapping (version mismatch?); using the raw microphone")
                 }
                 if (want != src && (src == "tap" || src == "tapmic")) { MicInjector.linkTap(false); MicInjector.linkTapMic(false); tapOn = false; src = "" }
                 if (src == "tap" || src == "tapmic") {
@@ -997,10 +997,10 @@ object LinkHub {
                     val stWant = stOn && mses!!.peerStereoRx
                     val stLine = if (!stOn) "" else if (stWant) "开" else if (mses!!.peerCaps == null) "" else "对方不支持"
                     if (stLine != stLogged) { stLogged = stLine
-                        if (stLine == "开") L.i("传音：发送 立体声采集 开（原声，对方 ${mses!!.peerName} 支持立体声）")
-                        else if (stLine.isNotEmpty()) L.i("传音：发送 立体声发送开着，但对方 ${mses!!.peerName} 不支持立体声（旧版 / 手机），按单声道发") }
+                        if (stLine == "开") L.i("Link audio: send: stereo capture on (raw voice; peer ${mses!!.peerName} supports stereo)")
+                        else if (stLine.isNotEmpty()) L.i("Link audio: send: stereo sending is on, but peer ${mses!!.peerName} does not support stereo (old version / phone); sending mono") }
                     if (rec != null && stWant != (recCh == 2) && !(stWant && stFailed)) {
-                        L.i("传音：发送 立体声采集 ${if (stWant) "单声道 → 双声道" else "双声道 → 单声道"}，重开麦克风")
+                        L.i("Link audio: send: stereo capture ${if (stWant) "mono → stereo" else "stereo → mono"}; reopening the microphone")
                         runCatching { rec!!.stop() }; rec!!.release(); micBtRestore(); rec = null
                     }
                     if (rec == null) {
@@ -1008,10 +1008,10 @@ object LinkHub {
                         rec = openMic(stWant && !stFailed)
                         if (rec == null) { return TxEnd(tr("Couldn't open the microphone: another app may be using it"), true, false, "openMic failed") }
                         recCh = if (rec.channelCount == 2) 2 else 1
-                        if (stWant && recCh == 1) { stFailed = true; L.w("传音：发送 立体声采集 打不开双声道（设备不支持 / 蓝牙耳机麦），按单声道发") }
+                        if (stWant && recCh == 1) { stFailed = true; L.w("Link audio: send: stereo capture cannot open stereo (device unsupported / Bluetooth headset mic); sending mono") }
                         src = "mic"
                         upd { it.copy(txSource = if (vcReq) tr("Raw voice (remote voice change)") else if (recCh == 2) tr("Raw mic · stereo (voice changer off)") else tr("Raw microphone (voice changer off)")) }
-                        L.i("传音：音源 → 原始麦克风（App 录音，未开变声${if (recCh == 2) "，立体声" else ""}）")
+                        L.i("Link audio: source → raw microphone (app recording, voice changer off${if (recCh == 2) ", stereo" else ""})")
                     }
                     if (recCh == 2 && mses != null) {
                         val k = rec.read(buf2, 0, buf2.size) and 1.inv()
@@ -1026,9 +1026,9 @@ object LinkHub {
                     val dt = (now - lastStat).coerceAtLeast(1)
                     val kbps = ((cl.sentBytes - lastBytes) * 8 / dt).toInt()
                     upd { it.copy(txPackets = cl.sentPackets, txKbps = kbps, txRtt = cl.rttMs, txPeerLoss = cl.peerLoss ?: -1f, txPeerLatency = cl.peerLatency ?: -1, txCodec = cl.codec, txTransport = cl.transport) }
-                    mses?.let { m -> if (m.plainAllowed || m.plain) L.i("传音：发送 加密状态：${cryptoText(m)}") }
-                    L.i("传音：发送 → $host:$port（${cl.transport}，${if (p == PROTO_MM) "自有协议 ${cl.codec}${if (mses?.txChannels == 2) " 立体声" else ""}" else "MicYou PCM"}）音源=${when (src) { "tap" -> "变声输出"; "tapmic" -> "真麦（注入服务取，接收注入中）"; else -> "原始麦克风" }} 包 ${cl.sentPackets}（+${cl.sentPackets - lastPk}）" +
-                        " 码率 $kbps kbps RTT ${cl.rttMs}ms 本端丢弃积压 ${txDropped * 1000 / SR}ms" + (if (cl.peerLoss != null) " | 对端统计 丢包 ${"%.1f".format(cl.peerLoss!! * 100)}% 抖动 ${"%.1f".format(cl.peerJitter ?: 0f)}ms 延迟估计 ${cl.peerLatency}ms" else " | 对端未回统计"))
+                    mses?.let { m -> if (m.plainAllowed || m.plain) L.i("Link audio: send encryption state: ${cryptoText(m)}") }
+                    L.i("Link audio: send → $host:$port (${cl.transport}, ${if (p == PROTO_MM) "native protocol ${cl.codec}${if (mses?.txChannels == 2) " stereo" else ""}" else "MicYou PCM"}), source=${when (src) { "tap" -> "voice-changer output"; "tapmic" -> "real mic (via injection service, receive injecting)"; else -> "raw microphone" }} packets ${cl.sentPackets} (+${cl.sentPackets - lastPk})" +
+                        " bitrate $kbps kbps RTT ${cl.rttMs}ms local dropped backlog ${txDropped * 1000 / SR}ms" + (if (cl.peerLoss != null) " | peer stats loss ${"%.1f".format(cl.peerLoss!! * 100)}% jitter ${"%.1f".format(cl.peerJitter ?: 0f)}ms latency estimate ${cl.peerLatency}ms" else " | peer sent no stats"))
                     lastStat = now; lastPk = cl.sentPackets; lastBytes = cl.sentBytes; firstLog = false
                 } else if (now - lastStat >= 1000 && cl.sentPackets - lastPk > 0) {
                     upd { it.copy(txPackets = cl.sentPackets, txRtt = cl.rttMs, txPeerLoss = cl.peerLoss ?: -1f, txPeerLatency = cl.peerLatency ?: -1, txCodec = cl.codec, txTransport = cl.transport,
@@ -1038,12 +1038,12 @@ object LinkHub {
                     lastUiTick = now; txUiTick(mses, now)
                     // 12-08: log one line when the encoding is settled / changes (this device's "codec preference" governs only this device's receiving; sending follows the receiver's preference)
                     val why = cl.codecWhy
-                    if (why.isNotEmpty() && why != codecLogged) { codecLogged = why; L.i("传音：发送编码 → $host:$port $why（本机编码偏好 ${if (codecPref() == 1) "PCM" else "Opus"} 只决定别人发给本机用什么）") }
+                    if (why.isNotEmpty() && why != codecLogged) { codecLogged = why; L.i("Link audio: send codec → $host:$port $why (local codec preference ${if (codecPref() == 1) "PCM" else "Opus"} only decides what others send to this device)") }
                 }
             }
             if (cl.closed && txRun) {
                 why = cl.closeReason
-                if (why.contains("接收端已满")) L.w("传音：发送 对方接收端已满（$why），不自动重连")
+                if (why.contains("接收端已满")) L.w("Link audio: send: peer receiver is full ($why); not auto-reconnecting")
                 endMsg = when {
                     why.startsWith("心跳超时") -> tr("Disconnected: no reply for 5 s (network dropped or the other app was frozen)")
                     // Protocol revision 2 (B9a): the PC enabled "receive on multiple devices at once" and is full, so new arrivals are rejected (those in use are not kicked)
@@ -1082,11 +1082,11 @@ object LinkHub {
         val builtin = mics.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC }
         val bt = if (sel == 3) mics.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == 26 } else null
         val dev = when (sel) { 1 -> builtin ?: head; 2 -> head ?: builtin; 3 -> bt ?: head ?: builtin; else -> null }
-        if (sel == 3 && bt == null) L.w("传音：输入麦克风选了蓝牙耳机，但没找到蓝牙耳机麦（SCO/LE）→ 回退自动")
+        if (sel == 3 && bt == null) L.w("Link audio: input mic: Bluetooth headset selected but no Bluetooth headset mic (SCO/LE) found → falling back to auto")
         // Bluetooth SCO must first switch the communication device to the Bluetooth headset (Android 12+), otherwise the system only gives the body mic
         if (bt != null && Build.VERSION.SDK_INT >= 31 && am != null) runCatching {
             val out = am.availableCommunicationDevices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == 26 }
-            if (out != null && am.setCommunicationDevice(out)) { micBtComm = true; L.i("传音：已把通信设备切到蓝牙耳机 ${out.productName}") }
+            if (out != null && am.setCommunicationDevice(out)) { micBtComm = true; L.i("Link audio: switched the communication device to Bluetooth headset ${out.productName}") }
         }
         val src = if (bt != null) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
         // Protocol revision 2 (B9b): stereo capture (a Bluetooth headset mic is mono, do not try); fall back to mono when stereo cannot open
@@ -1098,7 +1098,7 @@ object LinkHub {
         if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); micBtRestore(); null } else {
             if (dev != null) runCatching { r.setPreferredDevice(dev) }
             r.startRecording()
-            L.i("传音：开麦 ${if (r.channelCount == 2) "双声道 " else ""}输入麦克风=${listOf("自动", "机身麦", "耳机麦", "蓝牙耳机")[sel]} 指定=${dev?.let { "${it.type}/${it.productName}" } ?: "无"} 实际=${runCatching { r.routedDevice?.let { "${it.type}/${it.productName}" } }.getOrNull() ?: "?"}")
+            L.i("Link audio: mic opened ${if (r.channelCount == 2) "stereo " else ""}input mic=${listOf("auto", "built-in mic", "headset mic", "Bluetooth headset")[sel]} requested=${dev?.let { "${it.type}/${it.productName}" } ?: "none"} actual=${runCatching { r.routedDevice?.let { "${it.type}/${it.productName}" } }.getOrNull() ?: "?"}")
             r
         }
     }.getOrNull()
@@ -1107,7 +1107,7 @@ object LinkHub {
         if (!micBtComm) return
         micBtComm = false
         if (Build.VERSION.SDK_INT >= 31) runCatching { app?.getSystemService(android.media.AudioManager::class.java)?.clearCommunicationDevice() }
-        L.i("传音：已还原通信设备")
+        L.i("Link audio: communication device restored")
     }
 
     // ================================================================= Receiving
@@ -1185,14 +1185,14 @@ object LinkHub {
                         override fun onVoiceDenied(s: MmSession, req: MmVoiceReq, result: Int) = onVoiceDeniedIn(s, req, result)
                     } },
                     onSession = { ses -> ses.localBufMs = { _state.value.rxBufMs }; if (vcNodeOn()) ses.updateIntent(nodeIntent(ses)); onRxPeer("${rememberSender(ses)}（${ses.peerIp.hostAddress}）", "") },
-                    log = { if (MmSession.isWarn(it)) L.w("传音：接收 $it") else L.i("传音：接收 $it") })
+                    log = { if (MmSession.isWarn(it)) L.w("Link audio: receive $it") else L.i("Link audio: receive $it") })
                 ms.start(); upd { it.copy(code = code) }; MmRx(ms)
             } else {
-                val mc = MicYouServer(port, onPcm = ::onRxPcm, onPeer = ::onRxPeer, log = { L.i("传音：接收 $it") }, bufMs = { _state.value.rxBufMs })
+                val mc = MicYouServer(port, onPcm = ::onRxPcm, onPeer = ::onRxPeer, log = { L.i("Link audio: receive $it") }, bufMs = { _state.value.rxBufMs })
                 mc.start(); MicYouRx(mc)
             }
         } catch (t: Throwable) {
-            L.w("传音：接收端口 $port 打开失败：${t.message}")
+            L.w("Link audio: failed to open receive port $port: ${t.message}")
             if (addrInUse(t)) { onPortBusy(port, p); return }
             if (rxViaTx) { usbRxStatus(); startUsbWatch(port); return }   // In USB receive: stay, keep watching the port
             upd { it.copy(rxOn = false, rxStatus = tr("Couldn't open port {0}, can't receive: {1}", port, t.message ?: t.javaClass.simpleName)) }
@@ -1202,7 +1202,7 @@ object LinkHub {
         // The port freed up (USB unplugged / mapping revoked): switch from USB receive back to ordinary listening
         if (rxViaTx) leaveUsbRx("端口 $port 已能监听，改回普通接收")
         rxRetryN = 0
-        if (!rxInj) L.i("传音：只开监听（为对方变声），收到的普通音频不注入")
+        if (!rxInj) L.i("Link audio: listen-only (for peer voice change); received ordinary audio is not injected")
         server = srv; rxRun = true; rxProto = p
         shizukuMode = MicInjector.shizukuGranted()
         val addrs = MmNet.localAddrs()
@@ -1210,7 +1210,7 @@ object LinkHub {
             rxStatus = if (shizukuMode) tr("Waiting for a sender…") else tr("Waiting for a sender… (basic mode: speaker playback only, no injection)")) }
         registerNsd(c)
         serviceSync()
-        L.i("传音：接收开启（${if (shizukuMode) "注入模式" else "普通模式，外放播放"}）协议=${if (p == PROTO_MM) "MicMask 自有（加密，配对码）" else "兼容 MicYou"} 本机 ${addrs.joinToString { a -> "${a.ip}（${a.iface}${if (a.vpn.isNotEmpty()) " " + a.vpn else ""}）" }} 监听 0.0.0.0 端口 " +
+        L.i("Link audio: receive on (${if (shizukuMode) "injection mode" else "normal mode, speaker playback"}), protocol=${if (p == PROTO_MM) "MicMask native (encrypted, pairing code)" else "MicYou-compatible"}, this device ${addrs.joinToString { a -> "${a.ip} (${a.iface}${if (a.vpn.isNotEmpty()) " " + a.vpn else ""})" }} listening on 0.0.0.0 port " +
             if (p == PROTO_MM) "$port（TCP/UDP）" else "$port/${port + 1}")
         startRxMonitor()
         syncTxIntent()
@@ -1252,7 +1252,7 @@ object LinkHub {
         upd { it.copy(rxOn = false, rxStatus = tr("Port {0} is in use; checking whether it's the desktop app's USB mapping…", port)) }
         Thread({
             val usb = loopbackListening(port)
-            L.i("传音：接收端口 $port 被占用，探测 127.0.0.1:$port ${if (usb) "能连上 → 判定为 USB 映射（adb reverse）" else "连不上 → 不是 USB 映射"}")
+            L.i("Link audio: receive port $port is in use; probing 127.0.0.1:$port ${if (usb) "connectable → judged a USB mapping (adb reverse)" else "not connectable → not a USB mapping"}")
             main.post {
                 // The user turned receive off / switched protocol / re-probed during probing: discard
                 if (g == usbGen && !rxRun && !rxViaTx && rxWanted() && proto == PROTO_MM) { if (usb) enterUsbRx(port) else portBusyFail(port) }
@@ -1269,7 +1269,7 @@ object LinkHub {
         rxViaTx = true; rxProto = PROTO_MM; rxRetryN = 0; rxRetryGen++
         rxSrc = null; rxIgnoreLogged = false
         shizukuMode = MicInjector.shizukuGranted()
-        L.i("传音：USB 接收 开启：端口 $port 被 USB 映射占用，不开监听；在本机连 127.0.0.1 的发送连接上接收电脑回传的声音（同一连接双向，${if (shizukuMode) "注入模式" else "普通模式，外放播放"}）")
+        L.i("Link audio: USB receive on: port $port is held by a USB mapping, not listening; receiving audio returned by the PC on the local send connection to 127.0.0.1 (bidirectional on one connection, ${if (shizukuMode) "injection mode" else "normal mode, speaker playback"})")
         upd { it.copy(rxUsb = true, rxOn = false, rxPeer = null, rxPackets = 0, rxLost = 0, rxBufMs = 0, rxLatency = -1, rxInjecting = false, rxPlayback = false) }
         usbRxStatus()
         startRxMonitor()
@@ -1281,7 +1281,7 @@ object LinkHub {
     private fun leaveUsbRx(why: String) {
         if (!rxViaTx) return
         rxViaTx = false; usbGen++; rxStatThread = null
-        L.i("传音：USB 接收 结束（$why）")
+        L.i("Link audio: USB receive ended ($why)")
         stopInject(why); stopPlayback()
         rxSrc = null; rxSpeakerFallback = false
         upd { it.copy(rxUsb = false, rxPeer = null, rxInjecting = false, rxPlayback = false) }
@@ -1295,7 +1295,7 @@ object LinkHub {
                 try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
                 if (g != usbGen || !rxViaTx || rxRun) return@Thread
                 if (portBindable(port)) {
-                    main.post { if (g == usbGen && rxViaTx && !rxRun) { L.i("传音：USB 接收 端口 $port 已空出（USB 映射撤销或 USB 已拔出）→ 改回普通监听"); startReceive(user = false) } }
+                    main.post { if (g == usbGen && rxViaTx && !rxRun) { L.i("Link audio: USB receive: port $port is free again (USB mapping revoked or USB unplugged) → back to normal listening"); startReceive(user = false) } }
                     return@Thread
                 }
             }
@@ -1317,14 +1317,14 @@ object LinkHub {
     private fun scheduleRxRetry(port: Int) {
         if (!autoOn() || !listenWanted()) return
         if (rxRetryN >= RX_RETRY_MAX) {
-            L.w("传音：自动连接 接收端口 $port 已连续 $RX_RETRY_MAX 次打开失败，停止自动重试")
+            L.w("Link audio: auto-connect: receive port $port failed to open $RX_RETRY_MAX times in a row; stopping auto-retry")
             upd { it.copy(rxStatus = tr("Port {0} is still in use; stopped retrying automatically (after {1} tries). Unplug the USB cable or close the program using it, then turn Receive off and on to retry", port, RX_RETRY_MAX)) }
             return
         }
         val n = ++rxRetryN
         val w = RX_RETRY_S[minOf(n - 1, RX_RETRY_S.size - 1)]
         val g = ++rxRetryGen
-        L.i("传音：自动连接 接收端口打开失败，${w}s 后重试（第 $n/$RX_RETRY_MAX 次）")
+        L.i("Link audio: auto-connect: failed to open the receive port; retrying in ${w}s (attempt $n/$RX_RETRY_MAX)")
         Thread({
             try { Thread.sleep(w * 1000L) } catch (_: InterruptedException) { return@Thread }
             main.post { if (g == rxRetryGen && !rxOpen && autoOn() && listenWanted()) startReceive(user = false) }
@@ -1337,7 +1337,7 @@ object LinkHub {
         val ip = ses.peerIp.hostAddress ?: ""
         val d = upsertSaved(ses.peerId, ses.peerName, ip, MmLink.DEFAULT_PORT, "", PROTO_MM, ROLE_SENDER, ses.peerPlatform != "windows")
         rxPeerId = ses.peerId
-        if (old != null) L.i("传音：自动连接 已知设备「${d.label}」（ID ${ses.peerId.take(8)}）连入本机，地址 $ip${if (old.host != ip && old.host.isNotEmpty()) "（上次 ${old.host}）" else ""}")
+        if (old != null) L.i("Link audio: auto-connect: known device '${d.label}' (ID ${ses.peerId.take(8)}) connected to this device from $ip${if (old.host != ip && old.host.isNotEmpty()) " (last time ${old.host})" else ""}")
         return d.label
     }
 
@@ -1354,7 +1354,7 @@ object LinkHub {
         stopInject(tr("Receive turned off"))
         stopPlayback()
         upd { it.copy(rxOn = false, rxUsb = false, rxPeer = null, rxInjecting = false, rxPlayback = false, rxStatus = tr("Off"), rxNetHint = "") }
-        L.i(if (usb) "传音：接收关闭（USB 接收）" else "传音：接收关闭")
+        L.i(if (usb) "Link audio: receive off (USB receive)" else "Link audio: receive off")
         rxSrc = null; rxSpeakerFallback = false
         syncTxIntent()
         serviceSync()
@@ -1384,12 +1384,12 @@ object LinkHub {
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(s: NsdServiceInfo) {
                 answered.set(true); myServiceName = s.serviceName
-                L.i("传音：mDNS 已广播「${s.serviceName}」${if (attempt > 0) "（第 ${attempt + 1} 次注册）" else ""}")
+                L.i("Link audio: mDNS advertised '${s.serviceName}'${if (attempt > 0) " (registration attempt ${attempt + 1})" else ""}")
                 if (g == nsdRegGen) main.post { if (g == nsdRegGen) setNetHint(false) }
             }
             override fun onRegistrationFailed(s: NsdServiceInfo, e: Int) {
                 answered.set(true)
-                L.w("传音：mDNS 广播失败 err=$e（第 ${attempt + 1} 次注册；对方可扫码或手动输入 IP）")
+                L.w("Link audio: mDNS advertisement failed err=$e (registration attempt ${attempt + 1}; the peer can scan the QR code or enter the IP manually)")
                 main.post { if (g == nsdRegGen) { if (nsdRegL === this) nsdRegL = null; nsdRetry(c, attempt, "注册失败 err=$e") } }
             }
             override fun onServiceUnregistered(s: NsdServiceInfo) {}
@@ -1398,14 +1398,14 @@ object LinkHub {
         nsdRegL = l
         if (attempt == 0) setNetHint(false)
         runCatching { m.registerService(si, NsdManager.PROTOCOL_DNS_SD, l) }.onFailure {
-            L.w("传音：registerService 失败 ${it.message}"); nsdRegL = null
+            L.w("Link audio: registerService failed ${it.message}"); nsdRegL = null
             nsdRetry(c, attempt, "registerService 抛出 ${it.javaClass.simpleName}")
             return
         }
         // 12-09 on a real device: when the system NSD is stuck it calls back neither success nor failure (6 receive opens since 22:18 had no callback) -> after 5 s without a callback, unregister the old one and re-register with a fresh listener
         main.postDelayed({
             if (g != nsdRegGen || nsdRegL !== l || answered.get() || !rxRun) return@postDelayed
-            L.w("传音：mDNS 广播 ${NSD_TIMEOUT_MS / 1000} 秒没有回调（第 ${attempt + 1} 次注册，系统 NSD 可能卡住），注销后重新注册")
+            L.w("Link audio: mDNS got no callback for ${NSD_TIMEOUT_MS / 1000} s (registration attempt ${attempt + 1}; system NSD may be stuck); unregistering and re-registering")
             nsdRegL = null
             runCatching { m.unregisterService(l) }
             nsdRetry(c, attempt, "${NSD_TIMEOUT_MS / 1000} 秒无回调")
@@ -1416,14 +1416,14 @@ object LinkHub {
     private fun nsdRetry(c: Context, attempt: Int, why: String) {
         if (!rxRun) return
         if (attempt >= NSD_RETRY_S.size) {
-            L.w("传音：mDNS 广播重试 ${NSD_RETRY_S.size} 次仍未生效（$why），电脑端搜不到本机：请扫二维码或手动输入本机 IP")
+            L.w("Link audio: mDNS advertisement still not working after ${NSD_RETRY_S.size} retries ($why); the PC cannot find this device: scan the QR code or enter this device IP manually")
             setNetHint(true)
             return
         }
         nsdRegTry = attempt + 1
         val g = nsdRegGen
         val w = NSD_RETRY_S[attempt]
-        L.i("传音：mDNS 广播 ${w}s 后重新注册（第 ${attempt + 2} 次，原因：$why）")
+        L.i("Link audio: re-registering mDNS in ${w}s (attempt ${attempt + 2}, reason: $why)")
         main.postDelayed({ if (g == nsdRegGen && rxRun && nsdRegL == null) registerNsd(c, attempt + 1) }, w * 1000L)
     }
 
@@ -1439,7 +1439,7 @@ object LinkHub {
             hs -> tr("This phone's hotspot is on: when the PC is on this hotspot, LAN broadcast may not work; on the PC, scan the QR code or enter this phone's IP manually")
             else -> ""
         }
-        if (hs && !hotspotLogged) { hotspotLogged = true; L.i("传音：本机开着热点，接收卡片提示电脑可扫码 / 手动输入本机 IP") }
+        if (hs && !hotspotLogged) { hotspotLogged = true; L.i("Link audio: this device has a hotspot on; the receive card tells the PC to scan the QR code / enter this device IP manually") }
         if (_state.value.rxNetHint != h) upd { it.copy(rxNetHint = h) }
     }
     @Volatile private var hotspotLogged = false
@@ -1501,7 +1501,7 @@ object LinkHub {
         // Inference node: the requester sends raw audio; run local inference and return it on the same session, never inject / play out
         vcNode?.let { n -> if (src === n.ses) { val t = System.currentTimeMillis(); n.eng.feed(pcm, n.ses.rxPos); n.timing.onIn(n.ses.rxPos, t); n.lastInMs = t; n.inFrames++; return } }
         // alpha.25: with only "voice-convert for peer" on (receive off), convert for others without injecting / playing out their audio
-        if (!rxInj) { if (src is MmSession && !rxIgnoreLogged) { rxIgnoreLogged = true; L.i("传音：收到「${src.peerName}」的音频，但本机「接收」关着（只开了为对方变声），不注入") }; return }
+        if (!rxInj) { if (src is MmSession && !rxIgnoreLogged) { rxIgnoreLogged = true; L.i("Link audio: received audio from '${src.peerName}', but local receive is off (only peer voice change is on); not injecting") }; return }
         // Round 6: the sender requested a monitor stream (it has no converted result of its own to hear) -> return the received audio to it at a low bitrate as sidetone
         if (src is MmSession && src.peerWantsMonitor && pcm.size == MmLink.FRAME) src.sendMonitor(pcm, src.rxPos - MmLink.FRAME)
         // The peer requested "voice-convert for us" (what it sent is raw audio) but this device's node is not running (load failed / off): raw audio is neither injected nor played out
@@ -1514,7 +1514,7 @@ object LinkHub {
         if (cur !== src) {
             rxSrc = src
             if (src is MmSession && src !== (server as? MmRx)?.c) {
-                L.i("传音：接收 ← 同一连接双向（${src.peerName}，本机发送连接上回传的音频）")
+                L.i("Link audio: receive ← bidirectional on the same connection (${src.peerName}, audio returned on this device send connection)")
                 upd { it.copy(rxPeer = tr("{0} (same connection)", src.peerName), rxStatus = tr("Connected to {0}, waiting for audio…", src.peerName)) }
             }
         }
@@ -1533,7 +1533,7 @@ object LinkHub {
         } else {
             if (voiceChangerBusy && !rxSpeakerFallback) {
                 rxSpeakerFallback = true
-                L.i("传音：变声正在运行，接收的声音不能注入，改为外放")
+                L.i("Link audio: voice changer is running; received audio cannot be injected, playing it on the speaker instead")
                 upd { it.copy(rxStatus = tr("Voice changer is running: received audio plays on the speaker instead (switches back to injection after you stop the voice changer)")) }
             }
             if (playThread == null) startPlayback()
@@ -1596,7 +1596,7 @@ object LinkHub {
         injectStarting = true
         MicInjector.modeLabel = tr("Link receive")
         val prime = rxTargetMs
-        L.i("传音：开始注入远端音频 目标=${if (MicInjector.scopeAuto) "自动识别" else target} 预缓冲 ${prime}ms（随链路自适应）")
+        L.i("Link audio: starting injection of remote audio, target=${if (MicInjector.scopeAuto) "auto-detect" else target}, pre-buffer ${prime}ms (link-adaptive)")
         upd { it.copy(rxStatus = tr("Taking over the microphone…")) }
         linkRxActive = true; shellPrimeMs = prime; rxPush.reset(); rxDrift.targetMs = prime
         MicInjector.startLive(c, target, 0f, source, external = true, primeMs = prime, rvcInShell = false, linkRx = true) { msg ->
@@ -1620,7 +1620,7 @@ object LinkHub {
         injected = false; injectStarting = false; linkRxActive = false
         if (MicInjector.liveOn) MicInjector.stopLive()
         MicInjector.modeLabel = null
-        L.i("传音：停止注入（$why）")
+        L.i("Link audio: stopped injection ($why)")
         upd { it.copy(rxInjecting = false) }
     }
 
@@ -1687,7 +1687,7 @@ object LinkHub {
                 else shellPrimeMs = target   // An old shell does not support it: no more repeated attempts (the target is still used for app-side trimming)
             }
             if (kotlin.math.abs(target - lastTargetLog) >= 20) {
-                L.i("传音：接收缓冲目标 → ${target}ms（${if (tcp) "TCP" else "UDP"}，抖动 ${"%.1f".format(s.jitterMs)}ms，RTT ${s.rttMs}ms，断流补偿 ${rxTarget.boostMs}ms）")
+                L.i("Link audio: receive buffer target → ${target}ms (${if (tcp) "TCP" else "UDP"}, jitter ${"%.1f".format(s.jitterMs)}ms, RTT ${s.rttMs}ms, underrun compensation ${rxTarget.boostMs}ms)")
                 lastTargetLog = target
             }
             if (tick % 4 != 0) continue
@@ -1707,11 +1707,11 @@ object LinkHub {
                 e2eMs = if (it.txOn) it.e2eMs else lat, e2eSrc = if (it.txOn) it.e2eSrc else tr("local estimate"), jitterMs = if (it.txOn) it.jitterMs else s.jitterMs) }
             if (s.peer != null && now - lastLog >= (if (firstLog) 5000 else 10000)) {
                 val total = s.packets + s.lost
-                L.i("传音：接收 ← ${s.peer}（${s.transport.ifEmpty { "?" }}，${if (rxProto == PROTO_MM) "自有协议" else "MicYou"}${s.extra}）包 ${s.packets}（+${s.packets - lastPk}）丢包 ${s.lost}（+${s.lost - lastLost}，" +
-                    "${if (total > 0) "%.1f".format(s.lost * 100.0 / total) else "0.0"}%）乱序 ${s.reordered} 迟到 ${s.late} 抖动 ${"%.1f".format(s.jitterMs)}ms " +
-                    "缓冲 ${bufMs}ms（目标 $target）RTT ${rtt}ms 延迟估计 ${lat}ms " + rxLevelTake() +
-                    (if (injected) "注入=是 断流 ${MicInjector.underNow} 漂移丢 ${rxPush.droppedSamples / 48}ms 补 ${rxPush.insertedSamples / 48}ms（有声段平滑 ${rxDrift.forced} 次）" else if (playThread != null) "外放${if (rxSpeakerFallback) "（变声占用注入）" else ""} 断流 ${playBuf.underruns} 裁剪 ${playBuf.trimmedMs}ms 补 ${playBuf.insertedMs}ms（平滑 ${playBuf.smoothOps} 次）PLC ${playBuf.plcFrames}" else "注入=否") +
-                    (if (s.opusPackets > 0) " Opus包(未解) ${s.opusPackets}" else "") + (if (s.rejected > 0) " 拒收 ${s.rejected}" else ""))
+                L.i("Link audio: receive ← ${s.peer} (${s.transport.ifEmpty { "?" }}, ${if (rxProto == PROTO_MM) "native protocol" else "MicYou"}${s.extra}) packets ${s.packets} (+${s.packets - lastPk}) lost ${s.lost} (+${s.lost - lastLost}," +
+                    "${if (total > 0) "%.1f".format(s.lost * 100.0 / total) else "0.0"}% ) reordered ${s.reordered} late ${s.late} jitter ${"%.1f".format(s.jitterMs)}ms " +
+                    "buffer ${bufMs}ms (target $target) RTT ${rtt}ms latency estimate ${lat}ms " + rxLevelTake() +
+                    (if (injected) "injected=yes underruns ${MicInjector.underNow} drift-drop ${rxPush.droppedSamples / 48}ms insert ${rxPush.insertedSamples / 48}ms (voiced-segment smoothing ${rxDrift.forced}x)" else if (playThread != null) "speaker${if (rxSpeakerFallback) " (voice changer holds injection)" else ""} underruns ${playBuf.underruns} trimmed ${playBuf.trimmedMs}ms inserted ${playBuf.insertedMs}ms (smoothing ${playBuf.smoothOps}x) PLC ${playBuf.plcFrames}" else "injected=no") +
+                    (if (s.opusPackets > 0) " Opus packets (undecoded) ${s.opusPackets}" else "") + (if (s.rejected > 0) " rejected ${s.rejected}" else ""))
                 lastLog = now; firstLog = false; lastPk = s.packets; lastLost = s.lost
             }
         }
@@ -1783,7 +1783,7 @@ object LinkHub {
     fun setVcAuto(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_vc_auto", on)?.apply()
         upd { it.copy(vcAuto = on) }
-        L.i("传音：自动请对方变声 ${if (on) "开" else "关"}")
+        L.i("Link audio: auto-ask peer to change voice ${if (on) "on" else "off"}")
     }
     /** Whether the current send connection is requesting ask-to-voice-convert (maintained by the send thread; used by txIntent) */
     @Volatile private var vcReqNow = false
@@ -1827,7 +1827,7 @@ object LinkHub {
             if (sp.getBoolean("link_vc_req", false)) rx = true
         }
         sp.edit().putBoolean("link_tx_want", tx).putBoolean("link_rx_want", rx).putBoolean("link_vc_node", node).putInt("link_layout", LAYOUT).apply()
-        L.i("传音：设置迁移 $from → 发送${if (tx) "开" else "关"} · 接收${if (rx) "开" else "关"} · 为对方变声${if (node) "开" else "关"}")
+        L.i("Link audio: settings migrated $from → send${if (tx) " on" else " off"} · receive${if (rx) " on" else " off"} · peer voice change${if (node) " on" else " off"}")
         writeLegacy()
     }
 
@@ -1848,7 +1848,7 @@ object LinkHub {
         if (vcNodeOn()) {
             stopInject(tr("Receive turned off")); stopPlayback()
             upd { it.copy(rxInjecting = false, rxPlayback = false, rxStatus = "") }
-            L.i("传音：接收关（「为对方变声」开着，监听端继续运行，只是不再注入收到的声音）")
+            L.i("Link audio: receive off ('change voice for the peer' is on; the listener keeps running but no longer injects received audio)")
             reAdvertise(); syncTxIntent()
         } else stopReceive(user = true)
     }
@@ -1868,7 +1868,7 @@ object LinkHub {
         prefs()?.edit()?.putBoolean("link_vc_node", on)?.apply()
         writeLegacy()
         upd { it.copy(vcNode = on, vcNodeLine = if (on) it.vcNodeLine else "", vcServing = if (on) it.vcServing else "") }
-        L.i("传音：为对方变声 ${if (on) "开" else "关"}${if (on && MicInjector.liveOn) "（本机也在变声：两路推理会抢算力）" else ""}")
+        L.i("Link audio: peer voice change ${if (on) "on" else "off"}${if (on && MicInjector.liveOn) " (this device is changing voice too: two inference streams will compete for compute)" else ""}")
         // alpha.25: "voice-convert for peer" moved to the advanced area, independent of "receive": turning it on only opens the listener (without injecting others' audio)
         if (on && !rxRun) { startReceive(user = false); return }
         val s = (server as? MmRx)?.c
@@ -1881,7 +1881,7 @@ object LinkHub {
     }
 
     private fun onRxCaps(s: MmSession, c: MmCaps) {
-        if (!vcNodeOn()) { if (c.vcReq) L.i("传音：「${s.peerName}」请求代为变声，但本机没开「为对方变声」"); return }
+        if (!vcNodeOn()) { if (c.vcReq) L.i("Link audio: '${s.peerName}' requested peer voice change, but 'change voice for the peer' is off on this device"); return }
         s.updateIntent(nodeIntent(s))
         if (c.vcReq) startVcNode(s) else if (vcNode?.ses === s) stopVcNode(tr("The other device cancelled remote voice change"))
     }
@@ -1891,13 +1891,13 @@ object LinkHub {
         stopVcNode(tr("Switched to another requester"))
         val (cpu, temp, th) = sysLoad()
         // alpha.25: no longer refusing while this device is also voice-converting (the user's decision "hint, do not forbid"): two inference streams at once compete for compute, hinted in the advanced UI area
-        if (MicInjector.liveOn && !linkRxActive) L.w("传音：为对方变声 本机实时变声也在运行：两路推理同时跑，可能卡顿（只提示，不拒绝）")
+        if (MicInjector.liveOn && !linkRxActive) L.w("Link audio: peer voice change: local realtime voice change is also running; two inference streams at once may stutter (warning only, not rejected)")
         val eng = runCatching { vcEngineFactory?.invoke() }.getOrNull()
         if (eng == null) {
             s.sendVc(MmVcStat(MmVcStat.FAILED, cpu, temp, 0, 0, "", th))
             upd { it.copy(vcServing = s.peerName, vcNodeLine = tr("No voice available on this phone yet: download or import one on the Voice page")) }
             s.updateIntent(MmLink.CAP_RECV)
-            L.w("传音：为对方变声 失败：没有可用音色")
+            L.w("Link audio: peer voice change failed: no available voice")
             return
         }
         val n = VcNode(s, eng); vcNode = n
@@ -1912,13 +1912,13 @@ object LinkHub {
         holdNode(false, "")
         runCatching { n.ses.sendVc(MmVcStat(MmVcStat.OFF, 0, -1000, 0, 0, n.eng.voice)) }
         upd { it.copy(vcServing = "", vcNodeLine = why) }
-        L.i("传音：为对方变声 结束（$why），共收原声 ${n.inFrames * 10 / 1000}s、回传 ${n.outFrames * 10 / 1000}s")
+        L.i("Link audio: peer voice change ended ($why); received ${n.inFrames * 10 / 1000}s of raw voice, returned ${n.outFrames * 10 / 1000}s")
     }
 
     private fun vcNodeLoop(n: VcNode) {
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
         val peer = n.ses.peerName
-        L.i("传音：为对方变声 开始：「$peer」，音色 ${n.eng.voice}")
+        L.i("Link audio: peer voice change started: '$peer', voice ${n.eng.voice}")
         upd { it.copy(vcServing = peer, vcNodeLine = tr("Loading models…")) }
         Thread({
             var lastLog = 0L
@@ -1929,13 +1929,13 @@ object LinkHub {
                 if (n.state == MmVcStat.RUNNING) upd { it.copy(vcNodeLine = tr("Inference {0} ms · return buffer {1} ms · CPU {2}% · {3}", st.inferMs, st.bufMs, cpu, tempText(temp, th))) }
                 val now = System.currentTimeMillis()
                 if (n.state == MmVcStat.RUNNING && now - n.lastInMs > NODE_IDLE_MS) {
-                    L.i("传音：为对方变声 空闲超时（「$peer」${NODE_IDLE_MS / 1000}s 没发来原声），结束并释放唤醒锁 / 模型")
+                    L.i("Link audio: peer voice change idle timeout ('$peer' sent no raw voice for ${NODE_IDLE_MS / 1000}s); ending and releasing the wake lock / model")
                     stopVcNode(tr("Idle timeout: no audio from the peer for {0} s", NODE_IDLE_MS / 1000)); break
                 }
                 if (now - lastLog >= 10_000) {
                     lastLog = now
-                    L.i("传音：为对方变声 → 「$peer」状态=${n.state} 音色 ${n.eng.voice} 块 ${n.eng.blockMs}ms 推理延迟 ${st.inferMs}ms 回传缓冲 ${st.bufMs}ms（目标 ${n.out.targetMs}，断流 ${n.out.underruns} 裁剪 ${n.out.trimmedMs}ms 补 ${n.out.insertedMs}ms）" +
-                        " 收 ${n.inFrames} 帧 发 ${n.outFrames} 帧 RTT ${n.ses.rttMs}ms CPU ${cpu}% ${tempText(temp, th)}")
+                    L.i("Link audio: peer voice change → '$peer' state=${n.state} voice ${n.eng.voice} block ${n.eng.blockMs}ms inference latency ${st.inferMs}ms return buffer ${st.bufMs}ms (target ${n.out.targetMs}, underruns ${n.out.underruns} trimmed ${n.out.trimmedMs}ms inserted ${n.out.insertedMs}ms)" +
+                        " received ${n.inFrames} frames sent ${n.outFrames} frames RTT ${n.ses.rttMs}ms CPU ${cpu}% ${tempText(temp, th)}")
                 }
                 try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
             }
@@ -1947,7 +1947,7 @@ object LinkHub {
             n.out.targetMs = n.eng.blockMs + 80
             n.lastInMs = System.currentTimeMillis()
             n.state = MmVcStat.RUNNING
-            L.i("传音：为对方变声 模型就绪（${(System.currentTimeMillis() - n.t0) / 1000.0}s），块 ${n.eng.blockMs}ms，回传缓冲目标 ${n.out.targetMs}ms")
+            L.i("Link audio: peer voice change: model ready (${(System.currentTimeMillis() - n.t0) / 1000.0}s), block ${n.eng.blockMs}ms, return buffer target ${n.out.targetMs}ms")
             val f = ShortArray(MmLink.FRAME)
             var next = System.nanoTime()
             while (n.run && !n.ses.closed) {
@@ -1965,7 +1965,7 @@ object LinkHub {
             runCatching { n.ses.sendVc(MmVcStat(MmVcStat.FAILED, cpu, temp, 0, 0, n.eng.voice, th)) }
             upd { it.copy(vcNodeLine = tr("Inference failed to start: {0}", t.message ?: t.javaClass.simpleName)) }
             runCatching { if (!n.ses.closed) n.ses.updateIntent(MmLink.CAP_RECV) }
-            L.e("传音：为对方变声 推理失败", t)
+            L.e("Link audio: peer voice change inference failed", t)
         } finally {
             runCatching { n.eng.stop() }
             if (vcNode === n) { vcNode = null; upd { it.copy(vcServing = "") } }
@@ -1994,10 +1994,10 @@ object LinkHub {
             val rxBuf = _state.value.rxBufMs
             // End-to-end estimate: local capture 10 + uplink RTT/2 + peer inference latency (including block length) + peer return buffer + downlink RTT/2 + local receive / injection buffer
             val e2e = 10 + rtt + v.inferMs + v.bufMs + rxBuf
-            L.i("传音：代为变声 延迟 估计端到端 ${e2e}ms = 采集 10 + RTT $rtt + 对方推理 ${v.inferMs} + 对方回传缓冲 ${v.bufMs} + 本机接收缓冲 $rxBuf；" +
-                "对方状态=${v.state} 音色 ${v.voice} CPU ${v.cpuPct}% ${tempText(v.tempDeci, v.thermal)}；本机发 ${s.txPackets} 帧 收 ${s.rxPackets} 帧 丢 ${s.rxLost}")
+            L.i("Link audio: peer voice change latency: estimated end-to-end ${e2e}ms = capture 10 + RTT $rtt + peer inference ${v.inferMs} + peer return buffer ${v.bufMs} + local receive buffer $rxBuf;" +
+                "peer state=${v.state} voice ${v.voice} CPU ${v.cpuPct}% ${tempText(v.tempDeci, v.thermal)}; this device sent ${s.txPackets} frames received ${s.rxPackets} frames lost ${s.rxLost}")
             // Round 6: measured by markers (requester sent -> requester received the return; excluding local capture 10 ms and the receive / injection buffer)
-            L.i("传音：代为变声 实测 ${vcTiming.summary()}；到目标应用 ≈ 实测 + 采集 10 + 本机接收缓冲 $rxBuf；耳返 ${LinkMonitor.label()} ${LinkMonitor.latencyMs}ms")
+            L.i("Link audio: peer voice change measured ${vcTiming.summary()}; to the target app ≈ measured + capture 10 + local receive buffer $rxBuf; sidetone ${LinkMonitor.label()} ${LinkMonitor.latencyMs}ms")
         }
     }
 
@@ -2008,7 +2008,7 @@ object LinkHub {
     fun setPlain(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_plain", on)?.apply()
         upd { it.copy(plainOn = on) }
-        L.i("传音：隧道内不加密 ${if (on) "开（只对经 VPN / tailnet 隧道的连接生效，双方都开才明文）" else "关"}（下次连接生效）")
+        L.i("Link audio: plaintext inside tunnels ${if (on) "on (only for connections via a VPN/tailnet tunnel; plaintext only when both sides enable it)" else "off"} (applies from the next connection)")
     }
     // ================================================================= Protocol revision 2: remote voice switching (E8), stereo sending (B9b)
 
@@ -2017,7 +2017,7 @@ object LinkHub {
     fun setStereoTx(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_stereo_tx", on)?.apply()
         upd { it.copy(stereoTx = on) }
-        L.i("传音：立体声发送${if (on) "开（只在发原始麦克风、对方支持立体声时生效；不支持时按单声道）" else "关"}")
+        L.i("Link audio: stereo sending${if (on) " on (only when sending the raw mic and the peer supports stereo; otherwise mono)" else " off"}")
     }
 
     /**
@@ -2045,7 +2045,7 @@ object LinkHub {
         upd { it.copy(voiceRemote = on) }
         val ss = liveMmSessions()
         ss.forEach { it.resendCaps() }
-        L.i("传音：允许已配对设备切换本机音色 ${if (on) "开" else "关"}（已通知 ${ss.size} 条连接）")
+        L.i("Link audio: allow paired devices to switch this device voice ${if (on) "on" else "off"} (notified ${ss.size} connection(s))")
         if (on) onLocalVoiceChanged()
     }
 
@@ -2062,11 +2062,11 @@ object LinkHub {
     }
 
     /** The shared layer has already judged "allowed + per-session rate limit"; here, on a background thread, handle by whole-device state (reading the list from files, switching must wait for the engine) */
-    private fun onVoiceReqIn(s: MmSession, req: MmVoiceReq) { Thread({ runCatching { handleVoiceReq(s, req) }.onFailure { L.w("传音：远程音色 处理请求出错：${it.message}") } }, "link-voice").start() }
+    private fun onVoiceReqIn(s: MmSession, req: MmVoiceReq) { Thread({ runCatching { handleVoiceReq(s, req) }.onFailure { L.w("Link audio: remote voice: failed to handle the request: ${it.message}") } }, "link-voice").start() }
 
     private fun onVoiceDeniedIn(s: MmSession, req: MmVoiceReq, result: Int) {
-        if (result == MmVoiceInfo.R_DENIED) L.i("传音：远程音色 拒绝「${s.peerName}」：本机未允许（允许已配对设备切换本机音色 = 关）")
-        else L.i("传音：远程音色 ← 「${s.peerName}」切换到 ${req.id}：结果=${VoiceRemote.resultText(result)}（共享层限速）")
+        if (result == MmVoiceInfo.R_DENIED) L.i("Link audio: remote voice: rejected '${s.peerName}': not allowed on this device (allow paired devices to switch this device voice = off)")
+        else L.i("Link audio: remote voice ← '${s.peerName}' switched to ${req.id}: result=${VoiceRemote.resultText(result)} (rate-limited by the shared layer)")
     }
 
     private fun handleVoiceReq(s: MmSession, req: MmVoiceReq) {
@@ -2076,7 +2076,7 @@ object LinkHub {
             val r = if (vc == null) MmVoiceInfo.R_UNAVAILABLE else MmVoiceInfo.R_OK
             val info = voiceInfo(MmVoiceInfo.KIND_REPLY, req.reqId, r, req.op == MmVoiceReq.OP_LIST && vc != null)
             s.sendVoiceInfo(info)
-            L.i("传音：远程音色 ← 「$peer」请求${if (req.op == MmVoiceReq.OP_LIST) "列表（${info.items.size} 个，当前 ${info.cur}）" else "当前音色（${info.cur}）"}${if (vc == null) "：界面未就绪，回暂不可用" else ""}")
+            L.i("Link audio: remote voice ← '$peer' requested${if (req.op == MmVoiceReq.OP_LIST) " the list (${info.items.size} item(s), current ${info.cur})" else " the current voice (${info.cur})"}${if (vc == null) ": UI not ready, replying temporarily unavailable" else ""}")
             return
         }
         val list = runCatching { vc?.list() }.getOrNull().orEmpty()
@@ -2086,7 +2086,7 @@ object LinkHub {
         val g = VoiceRemote.gateSwitch(req.id, voiceRemoteOn(), vc != null, list.map { it.id }, cur, busy, voiceLastSwitchMs, now)
         if (g != MmVoiceInfo.R_STARTED) {
             s.sendVoiceInfo(voiceInfo(MmVoiceInfo.KIND_REPLY, req.reqId, g, false))
-            L.i("传音：远程音色 ← 「$peer」切换到 ${req.id}：结果=${VoiceRemote.resultText(g)}")
+            L.i("Link audio: remote voice ← '$peer' switched to ${req.id}: result=${VoiceRemote.resultText(g)}")
             if (g == MmVoiceInfo.R_NO_SUCH || g == MmVoiceInfo.R_BUSY || g == MmVoiceInfo.R_UNAVAILABLE)
                 voiceToast(tr("\"{0}\" failed to switch the voice: {1}", peer, when (g) { MmVoiceInfo.R_NO_SUCH -> tr("this voice isn't on this phone"); MmVoiceInfo.R_BUSY -> tr("busy switching or benchmarking"); else -> tr("open MicMask once first") }))
             return
@@ -2095,13 +2095,13 @@ object LinkHub {
         val label = list.firstOrNull { it.id == req.id }?.label ?: req.id
         val hot = runCatching { vc!!.live() }.getOrDefault(false)
         s.sendVoiceInfo(voiceInfo(MmVoiceInfo.KIND_REPLY, req.reqId, MmVoiceInfo.R_STARTED, false))
-        L.i("传音：远程音色 ← 「$peer」请求切换到 ${req.id}（当前 $cur，热切换=${if (hot) "是" else "否"}）")
+        L.i("Link audio: remote voice ← '$peer' requested a switch to ${req.id} (current $cur, hot switch=${if (hot) "yes" else "no"})")
         val t0 = System.currentTimeMillis()
         vc!!.switch(req.id) { r ->
             voiceRemotePending = false
             val node = vcNode
             val nodeRestart = r == MmVoiceInfo.R_OK && node != null && !node.ses.closed
-            L.i("传音：远程音色 ← 「$peer」切换到 ${req.id}：结果=${VoiceRemote.resultText(r)}（耗时 ${System.currentTimeMillis() - t0} ms，热切换=${if (hot) "是" else "否"}，为对方变声重启=${if (nodeRestart) "是" else "否"}）")
+            L.i("Link audio: remote voice ← '$peer' switched to ${req.id}: result=${VoiceRemote.resultText(r)} (${System.currentTimeMillis() - t0} ms, hot switch=${if (hot) "yes" else "no"}, peer voice change restarted=${if (nodeRestart) "yes" else "no"})")
             if (r == MmVoiceInfo.R_OK) voiceToast(tr("\"{0}\" switched the voice to {1}", peer, label))
             else voiceToast(tr("\"{0}\" failed to switch the voice: {1}", peer, if (r == MmVoiceInfo.R_BUSY) tr("busy switching or benchmarking") else tr("kept the previous voice")))
             // The "voice-convert for peer" engine pins its voice at creation: when the voice changes, restart the node (reload the model, a few seconds of silence; the PC side confirms before switching)
@@ -2140,13 +2140,13 @@ object LinkHub {
         prefs()?.edit()?.putInt("link_mon_gain", g)?.apply()
         LinkMonitor.gainDb = g * 6
         upd { it.copy(monGain = g) }
-        L.i("传音：耳返音量 → ${if (g == 0) "原样" else "+${g * 6} dB（软限幅）"}")
+        L.i("Link audio: sidetone volume → ${if (g == 0) "unchanged" else "+${g * 6} dB (soft limiting)"}")
     }
     fun setMonMode(m: Int) {
         prefs()?.edit()?.putInt("link_mon", m)?.apply()
         LinkMonitor.mode = m; if (m == LinkMonitor.MODE_OFF) LinkMonitor.stop()
         upd { it.copy(monMode = m) }
-        L.i("传音：耳返 → ${when (m) { 1 -> "自动（远端回传优先，没有时本地原声）"; 2 -> "只听远端回传"; else -> "关" }}")
+        L.i("Link audio: sidetone → ${when (m) { 1 -> "auto (remote return preferred, local raw voice otherwise)"; 2 -> "remote return only"; else -> "off" }}")
         syncTxIntent()
     }
     fun setOverlay(on: Boolean) { prefs()?.edit()?.putBoolean("link_overlay", on)?.apply(); upd { it.copy(overlay = on) } }
@@ -2164,7 +2164,7 @@ object LinkHub {
         val vp = peerVp?.takeIf { st.vcNodeVp && it.on && it.emb.isNotEmpty() }
         val line = runCatching { n.eng.configure(dn, st.vcNodeGate, vp) }.getOrElse { "配置失败：${it.message}" }
         n.cfgLine = line
-        L.i("传音：为对方变声 推理前处理：$line")
+        L.i("Link audio: peer voice change pre-inference processing: $line")
     }
 
     /** Encryption-state description */
@@ -2200,12 +2200,12 @@ object LinkHub {
                 if (nodeWake == null) nodeWake = (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "MicMask:vcnode").apply { setReferenceCounted(false); acquire(4 * 3600_000L) }
                 if (nodeWifi == null) nodeWifi = (c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
                     .createWifiLock(if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MicMask:vcnode").apply { setReferenceCounted(false); acquire() }
-                L.i("传音：为对方变声 保活：已持有唤醒锁 + Wi-Fi 锁（为「$peer」变声）")
-            }.onFailure { L.w("传音：为对方变声 保活锁失败：${it.message}") }
+                L.i("Link audio: peer voice change keepalive: holding wake lock + Wi-Fi lock (changing voice for '$peer')")
+            }.onFailure { L.w("Link audio: peer voice change keepalive lock failed: ${it.message}") }
         } else {
             nodeWake?.let { w -> runCatching { if (w.isHeld) w.release() } }; nodeWake = null
             nodeWifi?.let { w -> runCatching { if (w.isHeld) w.release() } }; nodeWifi = null
-            L.i("传音：为对方变声 保活锁已释放")
+            L.i("Link audio: peer voice change keepalive lock released")
         }
         LinkService.start(c)   // Refresh the notification (voice-converting for X / back to ordinary)
     }

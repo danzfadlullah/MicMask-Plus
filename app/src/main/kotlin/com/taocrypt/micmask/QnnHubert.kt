@@ -39,7 +39,7 @@ object QnnHubert {
                 1 -> { out += Field(num, w, s, p + 8, p, p + 8); p += 8 }
                 5 -> { out += Field(num, w, s, p + 4, p, p + 4); p += 4 }
                 2 -> { val (len, p2) = varint(b, p); val e = p2 + len.toInt(); out += Field(num, w, s, e, p2, e); p = e }
-                else -> throw IllegalStateException("不支持的 protobuf wire type $w")
+                else -> throw IllegalStateException("Unsupported protobuf wire type $w")
             }
         }
         return out
@@ -70,7 +70,7 @@ object QnnHubert {
     fun rewrite(src: File, dst: File): Int {
         val b = src.readBytes()
         val top = fields(b, 0, b.size)
-        val gf = top.firstOrNull { it.num == 7 && it.wire == 2 } ?: error("没有 graph")
+        val gf = top.firstOrNull { it.num == 7 && it.wire == 2 } ?: error("No graph")
         val gfs = fields(b, gf.vStart, gf.vEnd)
         val inits = HashSet<String>()
         for (f in gfs) if (f.num == 5 && f.wire == 2) fields(b, f.vStart, f.vEnd).firstOrNull { it.num == 8 }?.let { inits += str(b, it) }
@@ -147,7 +147,7 @@ object QnnHubert {
     /** Remember unavailable (trial run / verification threw) */
     fun markBad(src: File, why: String) {
         runCatching { badFile(src).writeText(org.json.JSONObject().put("ok", false).put("why", why.take(200)).put("soc", soc()).put("qnn", QnnPack.VERSION).toString()) }
-        L.w("NPU HuBERT：记住本机不可用（SoC ${soc()}，QNN ${QnnPack.VERSION}）：$why；之后不再尝试，删模型目录下 .qnn_hubert_bad_* 可重试")
+        L.w("NPU HuBERT: remembering this device as unavailable (SoC ${soc()}, QNN ${QnnPack.VERSION}): $why; will not try again, delete .qnn_hubert_bad_* in the model directory to retry")
     }
 
     /**
@@ -187,11 +187,11 @@ object QnnHubert {
 
     fun open(env: OrtEnvironment, dir: File, src: File, n: Int, ref: OrtSession, outName: String): OrtSession? {
         val arch = QnnPack.deviceArch() ?: return null
-        knownBad(src)?.let { L.w("NPU HuBERT：本机不支持（之前判定：$it），跳过，用 CPU"); return null }
+        knownBad(src)?.let { L.w("NPU HuBERT: not supported on this device (previous verdict: $it), skipping, using CPU"); return null }
         val base = File(src.parentFile, src.name.removeSuffix(".onnx") + ".qnn${n}_${arch}_${QnnPack.VERSION}")
         val ctx = File(base.path + ".ctx.onnx"); val meta = File(base.path + ".json")
         if (meta.isFile && runCatching { !org.json.JSONObject(meta.readText()).optBoolean("ok", true) }.getOrDefault(false)) {
-            L.w("NPU HuBERT：之前判定不可用（${runCatching { org.json.JSONObject(meta.readText()).optString("why") }.getOrNull()}）"); return null
+            L.w("NPU HuBERT: previously judged unavailable (${runCatching { org.json.JSONObject(meta.readText()).optString("why") }.getOrNull()})"); return null
         }
         fun fail(why: String, e: Throwable? = null): OrtSession? {
             if (e != null) L.e("NPU HuBERT：$why", e) else L.w("NPU HuBERT：$why")
@@ -203,17 +203,17 @@ object QnnHubert {
             val g = File(base.path + ".dq.onnx")
             try {
                 val c = rewrite(src, g)
-                L.i("NPU HuBERT：已改写 $c 个动态量化矩阵乘（${g.length() shr 20} MB，${(System.nanoTime() - t0) / 1_000_000}ms）")
+                L.i("NPU HuBERT: rewrote $c dynamic-quantization matmuls (${g.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
                 env.createSession(g.absolutePath, opts(dir, ctx, n)).close()
             } catch (e: Throwable) { ctx.delete(); return fail("生成 QNN 上下文失败", e) } finally { g.delete() }
             genMs = (System.nanoTime() - t0) / 1_000_000
-            L.i("NPU HuBERT：已生成 QNN 上下文 ${ctx.name}（${ctx.length() shr 10} KB，${genMs}ms）；${ctxSummary(ctx)}")
+            L.i("NPU HuBERT: generated QNN context ${ctx.name} (${ctx.length() shr 10} KB, ${genMs}ms); ${ctxSummary(ctx)}")
         }
         val t1 = System.nanoTime()
         val s = try { env.createSession(ctx.absolutePath, opts(dir, null, n)) } catch (e: Throwable) {
-            L.e("NPU HuBERT：从缓存加载失败，删缓存下次重建", e); ctx.delete(); return null
+            L.e("NPU HuBERT: failed to load from cache, deleting the cache to rebuild next time", e); ctx.delete(); return null
         }
-        L.i("NPU HuBERT：加载 ${(System.nanoTime() - t1) / 1_000_000}ms${if (genMs > 0) " · 首次编译 ${genMs}ms" else ""}")
+        L.i("NPU HuBERT: loaded ${(System.nanoTime() - t1) / 1_000_000}ms${if (genMs > 0) " · first compile ${genMs}ms" else ""}")
         if (!meta.isFile) {
             val cos = runCatching {
                 val x = FloatArray(n) { i -> (kotlin.math.sin(i * 0.031) * 0.3 + kotlin.math.sin(i * 0.0071) * 0.2 + (Math.random() - 0.5) * 0.05).toFloat() }
@@ -225,11 +225,11 @@ object QnnHubert {
                     sum += ab / kotlin.math.sqrt(aa * b2 + 1e-30); m++
                 }
                 sum / maxOf(m, 1)
-            }.onFailure { L.e("NPU HuBERT 校验出错 ${qnnErrName(it.message)}", it); markBad(src, "校验出错：${qnnErrName(it.message).ifEmpty { it.message ?: it.javaClass.simpleName }}") }.getOrNull()
+            }.onFailure { L.e("NPU HuBERT check error ${qnnErrName(it.message)}", it); markBad(src, "校验出错：${qnnErrName(it.message).ifEmpty { it.message ?: it.javaClass.simpleName }}") }.getOrNull()
             if (cos == null || cos.isNaN()) { s.close(); return null }
             val ok = cos >= CHECK_COS
             val why = "与 CPU 版平均余弦相似度 ${"%.4f".format(cos)}（阈值 $CHECK_COS）"
-            L.i("NPU HuBERT 校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("NPU HuBERT check: $why → ${if (ok) "passed" else "failed"}")
             meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).toString())
             if (!ok) { s.close(); ctx.delete(); return null }
         }

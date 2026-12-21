@@ -70,9 +70,9 @@ object AlkoveStore {
         val m = Models.MANIFEST["models"] as? Map<String, Any?> ?: return@runCatching
         for (s in MODELS) {
             val sha = (m[s.key] as? Map<*, *>)?.get("sha256") as? String
-            if (sha != null && sha != s.sha256) L.w("Alkove SDK 清单里 ${s.key} 的 sha256 与 AlkoveStore 钉的不同：请按新版 models.json 更新")
+            if (sha != null && sha != s.sha256) L.w("Alkove SDK manifest entry ${s.key}'s sha256 differs from the one pinned in AlkoveStore: update it from the new models.json")
         }
-    }.onFailure { L.w("Alkove 清单核对跳过：${it.message}") }
+    }.onFailure { L.w("Alkove manifest check skipped: ${it.message}") }
 
     // ---------------------------------------------------------------- Voiceprint storage
     fun printFile(ctx: Context) = File(File(ctx.filesDir, "voiceprint"), "alkove-voiceprint.json")
@@ -131,7 +131,7 @@ object AlkoveStore {
                                 if (nAcc >= WIN16) {
                                     val r = learner.offer(acc.copyOf(WIN16))
                                     accepted += r.accepted; rejected += r.rejected; progress = r.progress
-                                    if (r.restarted) L.i("声纹聚焦注册：前几段不一致，重新开始累计")
+                                    if (r.restarted) L.i("Voiceprint focus enrollment: first segments inconsistent, restarting accumulation")
                                     System.arraycopy(acc, WIN16, acc, 0, nAcc - WIN16); nAcc -= WIN16
                                 }
                             }
@@ -141,7 +141,7 @@ object AlkoveStore {
                         }
                     } finally { runCatching { rec.stop() }; rec.release() }
                     val vp = learner.voiceprint
-                    L.i("声纹聚焦注册：接受 $accepted 窗、拒绝 $rejected 窗，录音 ${got / SR} 秒，用时 ${(System.nanoTime() - t0) / 1_000_000}ms，结果=${vp ?: "无"}")
+                    L.i("Voiceprint focus enrollment: accepted $accepted windows, rejected $rejected windows, recorded ${got / SR}s, took ${(System.nanoTime() - t0) / 1_000_000}ms, result=${vp ?: "none"}")
                     if (vp == null) throw IllegalStateException(tr("Not enough usable speech: move closer to the mic, speak continuously at your normal volume, and try again"))
                     savePrint(ctx, vp.toJson())
                     return Result(accepted, rejected, got / SR)

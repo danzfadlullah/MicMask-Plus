@@ -72,7 +72,7 @@ internal data class RvcGraphScreen(val name: String, val ortMs: Long, val blockM
     }
 }
 
-class RvcBlockMismatch(val actualMs: Int) : IllegalArgumentException("实际输出块长为 ${actualMs}ms")
+class RvcBlockMismatch(val actualMs: Int) : IllegalArgumentException("Actual output block length is ${actualMs}ms")
 
 data class RvcReplay(
     val blocks: Int, val outputBlocks: Int, val elapsedMs: Long,
@@ -279,7 +279,7 @@ object RvcTuning {
         capacityBudget: Int? = null, defaultPin: RvcDefaultPin.Threads? = null,
         onStage: ((phase: String, done: Int, total: Int) -> Unit)? = null,
     ): Measurements {
-        fun checkActive() { if (cancelled()) throw CancellationException("测速被新的操作终止") }
+        fun checkActive() { if (cancelled()) throw CancellationException("Benchmark terminated by a new operation") }
         fun <T> attempt(phase: String, p: RvcProfile, action: (RvcProfile) -> T): T? {
             checkActive()
             return try {
@@ -288,7 +288,7 @@ object RvcTuning {
                 throw e
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
-                throw CancellationException("测速被中断")
+                throw CancellationException("Benchmark interrupted")
             } catch (e: Exception) {
                 log("RVC-CAL skip $phase ${p.label()} ${e.javaClass.simpleName}: ${e.message?.lineSequence()?.firstOrNull()}")
                 null
@@ -323,7 +323,7 @@ object RvcTuning {
         // "Pin to big cores by default" baseline (non-MediaTek, switch on, normally runs this way with no benchmark configuration): initial-screened before other alternatives, guaranteed not squeezed out by take(10)
         val base = baseline(quick, defaultPin)
         if (base != null) {
-            log("RVC-CAL baseline ${base.label()}（无测速配置时的默认绑大核）")
+            log("RVC-CAL baseline ${base.label()} (default big-core pinning when there is no benchmark configuration)")
             if (base !in quick) screen("baseline", listOf(base))
         }
         screen("alternatives", alternatives(quick, cores, fast, staged, capacityBudget))
@@ -437,7 +437,7 @@ internal fun sweepAtomicLeftovers(dir: File): Int {
     for (d in listOf(dir, File(dir, ".ortcache"))) d.listFiles()?.forEach { f ->
         if (f.isFile && f.name.startsWith("profile-") && f.name.endsWith(".tmp") && f.lastModified() < old && f.delete()) n++
     }
-    if (n > 0) runCatching { L.i("清理原子写遗留临时文件 $n 个（${dir.name}）") }
+    if (n > 0) runCatching { L.i("Cleaned up $n leftover temp files from atomic writes (${dir.name})") }
     return n
 }
 

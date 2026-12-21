@@ -409,7 +409,7 @@ class AecPreDelay(val maxMs: Int = 300, private val trigDelayMs: Int = 100, priv
         if (!allowed) {
             val changed = preMs != 0
             reset()
-            if (changed) { changes++; lastWhy = "已离开外放" }
+            if (changed) { changes++; lastWhy = "left loudspeaker playback" }
             return changed
         }
         if (hold > 0) { hold--; return false }
@@ -419,7 +419,7 @@ class AecPreDelay(val maxMs: Int = 300, private val trigDelayMs: Int = 100, priv
             n = 0
             if (++low >= needReads) {
                 val old = preMs; preMs = max(0, preMs - backMs); low = 0; hold = holdReads; changes++
-                lastWhy = "估计延迟 ${delayMs} ms 已贴底、ERLE ${"%.1f".format(erleDb)} dB 仍低，回退 $old → $preMs ms"
+                lastWhy = "estimated delay ${delayMs} ms already at floor, ERLE ${"%.1f".format(erleDb)} dB still low, falling back $old → $preMs ms"
                 return preMs != old
             }
             return false
@@ -436,7 +436,7 @@ class AecPreDelay(val maxMs: Int = 300, private val trigDelayMs: Int = 100, priv
         n = 0; hold = holdReads
         if (preMs == old) return false
         changes++
-        lastWhy = "AEC 估计延迟中位数 $med ms（连续 $needReads 次 > $trigDelayMs ms）、ERLE ${"%.1f".format(erleDb)} dB，$old → $preMs ms"
+        lastWhy = "AEC estimated delay median $med ms ($needReads consecutive readings > $trigDelayMs ms), ERLE ${"%.1f".format(erleDb)} dB, $old → $preMs ms"
         return true
     }
 }

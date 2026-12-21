@@ -87,7 +87,7 @@ object L {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { th, ex ->
             runCatching {
-                e("崩溃 [${th.name}]", ex)
+                e("Crash [${th.name}]", ex)
                 file?.let { f -> FileWriter(f, true).use { w -> while (true) { val l = q.poll() ?: break; w.write(l); w.write("\n") } } }
             }
             prev?.uncaughtException(th, ex)
@@ -95,13 +95,13 @@ object L {
         // Foreground/background switches, page create/destroy
         (ctx.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             var started = 0
-            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { sys('I', "界面创建 ${a.javaClass.simpleName}") }
-            override fun onActivityStarted(a: android.app.Activity) { AppFg.fg = true; if (started++ == 0) sys('I', "App 回到前台") }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { sys('I', "UI created ${a.javaClass.simpleName}") }
+            override fun onActivityStarted(a: android.app.Activity) { AppFg.fg = true; if (started++ == 0) sys('I', "App back in foreground") }
             override fun onActivityResumed(a: android.app.Activity) {}
             override fun onActivityPaused(a: android.app.Activity) {}
-            override fun onActivityStopped(a: android.app.Activity) { if (--started <= 0) { started = 0; AppFg.fg = false; sys('I', "App 进入后台") } }
+            override fun onActivityStopped(a: android.app.Activity) { if (--started <= 0) { started = 0; AppFg.fg = false; sys('I', "App moved to background") } }
             override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
-            override fun onActivityDestroyed(a: android.app.Activity) { sys('I', "界面销毁 ${a.javaClass.simpleName}") }
+            override fun onActivityDestroyed(a: android.app.Activity) { sys('I', "UI destroyed ${a.javaClass.simpleName}") }
         })
         if (Build.VERSION.SDK_INT >= 30) runCatching {
             val am = ctx.getSystemService(android.app.ActivityManager::class.java)
@@ -117,8 +117,8 @@ object L {
                 if (r.timestamp > System.currentTimeMillis() - 3 * 86400_000L)
                     sys(if (r.reason == android.app.ApplicationExitInfo.REASON_CRASH || r.reason == android.app.ApplicationExitInfo.REASON_ANR ||
                             r.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) 'W' else 'I',
-                        "上次退出：${exitName(r.reason)} ${SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(r.timestamp))} ${r.description ?: ""}" +
-                            " | reason=${r.reason} 进程=${r.processName} pid=${r.pid} 当时=${importanceName(r.importance)}(${r.importance})" +
+                        "Last exit: ${exitName(r.reason)} ${SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(r.timestamp))} ${r.description ?: ""}" +
+                            " | reason=${r.reason} process=${r.processName} pid=${r.pid} then=${importanceName(r.importance)}(${r.importance})" +
                             " pss=${r.pss / 1024}MB rss=${r.rss / 1024}MB status=${r.status}")
             }
         }
@@ -367,7 +367,7 @@ object L {
             val f = File(ctx.cacheDir, "module-full-diag.tgz").apply { delete() }
             val got = com.taocrypt.micmask.inject.ModuleRescue.pullFull(f)
             if (got != null) list += "module-diag/full-diag.tgz" to got
-            i("模块诊断：DE 目录 ${list.size - (if (got != null) 1 else 0)} 个文件；完整诊断（su）${if (got != null) "${got.length() / 1024}KB" else "未取到（无 root 或未授权）"}")
+            i("Module diagnostics: DE directory ${list.size - (if (got != null) 1 else 0)} files; full diagnostics (su) ${if (got != null) "${got.length() / 1024}KB" else "not retrieved (no root or not authorized)"}")
         }
         list
       }.getOrDefault(emptyList())
@@ -378,7 +378,7 @@ object L {
      * When over the limit, drop from the oldest log; if only the newest remains and still exceeds, keep only its tail.
      */
     fun zipForFeedback(ctx: Context, maxBytes: Long): File {
-        val d = dir ?: throw IllegalStateException("日志未初始化")
+        val d = dir ?: throw IllegalStateException("Log not initialized")
         flushQueue()
         val out = File(ctx.cacheDir, "feedback").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
             .let { File(it, "micmask-logs-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip") }
@@ -403,7 +403,7 @@ object L {
                 }
             }
         }
-        i("反馈日志：${out.name} ${out.length() / 1024}KB（${minOf(n, all.size)}/${all.size} 个日志文件）")
+        i("Feedback log: ${out.name} ${out.length() / 1024}KB (${minOf(n, all.size)}/${all.size} log files)")
         return out
     }
 
@@ -417,7 +417,7 @@ object L {
      * "Downloads/MicMask" as usual. Returns the zip under cache/logshare/ (shared via FileProvider) and the Downloads path (null on failure).
      */
     fun exportForShare(ctx: Context, title: String, problem: String, quick: Boolean = false, qq: String = "", kind: String = ""): Pair<File, String?> {
-        val d = dir ?: throw IllegalStateException("日志未初始化")
+        val d = dir ?: throw IllegalStateException("Log not initialized")
         val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val base = LogExportCheck.exportBaseName(title, kind, ts)
         val name = "$base.zip"
@@ -430,7 +430,7 @@ object L {
         // latency-help: attach the most recent latency self-check and foreground/background latency statistics
         val lat = runCatching { LatencyProbe.exportText() }.getOrDefault("")
         if (lat.isNotEmpty()) i(lat.replace('\n', ' '))
-        i("===== 用户导出日志：标题=${t.ifEmpty { none }} 遇到的具体问题=${pb.replace('\n', ' ').take(200).ifEmpty { none }}${if (q.isNotEmpty()) " QQ=$q" else ""}${if (kind.isNotEmpty()) " 问题类型=$kind" else ""} =====")
+        i("===== User log export: title=${t.ifEmpty { none }} specific problem encountered=${pb.replace('\n', ' ').take(200).ifEmpty { none }}${if (q.isNotEmpty()) " QQ=$q" else ""}${if (kind.isNotEmpty()) " problem type=$kind" else ""} =====")
         flushQueue()
         val report = buildString {
             append("MicMask 日志导出\n")
@@ -450,18 +450,18 @@ object L {
         out.outputStream().use { writeZip(it, files, 20000, report = report, extra = md) }
         val saved = runCatching {
             // round5 lint NewApi: MediaStore.Downloads is API 29; Android 8 / 9 share only, no Downloads storage
-            if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 及以下不支持直接存到下载目录")
+            if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 and below do not support saving directly to the Downloads directory")
             val cv = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, "application/zip")
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MicMask")
             }
-            val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("无法在下载目录创建文件")
+            val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("Cannot create the file in the Downloads directory")
             ctx.contentResolver.openOutputStream(uri)!!.use { os -> out.inputStream().use { it.copyTo(os) } }
             "下载/MicMask/$name"
-        }.onFailure { w("日志导出：存到下载目录失败（${it.message}），只分享") }.getOrNull()
+        }.onFailure { w("Log export: failed to save to the Downloads directory (${it.message}), share only") }.getOrNull()
         exportPlainTextCopies(ctx, d)
-        i("日志已导出：$name（${files.size} 个文件，${out.length() / 1024}KB）")
+        i("Log exported: $name (${files.size} files, ${out.length() / 1024}KB)")
         return out to saved
     }
 
@@ -481,31 +481,31 @@ object L {
                     ctx.contentResolver.openOutputStream(uri)!!.use { os -> pf.inputStream().use { it.copyTo(os) } }
                 }
             }
-            i("日志已导出 plain-text：${plains.size} 个文件")
-        }.onFailure { w("plain-text 导出失败：${it.message}") }
+            i("Log exported plain-text: ${plains.size} files")
+        }.onFailure { w("plain-text export failed: ${it.message}") }
     }
 
     /** Zip all logs to "Downloads/MicMask/micmask-logs-<time>.zip"; returns the path shown to the user */
     fun exportToDownloads(ctx: Context): String {
-        val d = dir ?: throw IllegalStateException("日志未初始化")
+        val d = dir ?: throw IllegalStateException("Log not initialized")
         runCatching { LatencyProbe.exportText() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { i(it.replace('\n', ' ')) }
         // Wait for the write thread to finish draining the queue
         flushQueue()
         val name = "micmask-logs-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
         val files = d.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: emptyList()
         // round5 lint NewApi: MediaStore.Downloads is API 29
-        if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 及以下不支持直接存到下载目录，请用「分享日志」")
+        if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 and below do not support saving directly to the Downloads directory; use \"Share logs\" instead")
         val cv = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/zip")
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MicMask")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
-            ?: throw IllegalStateException("无法在下载目录创建文件")
+            ?: throw IllegalStateException("Cannot create the file in the Downloads directory")
         val md = moduleDiag(ctx, full = true)
         ctx.contentResolver.openOutputStream(uri)!!.use { os -> writeZip(os, files, 20000, extra = md) }
         exportPlainTextCopies(ctx, d)
-        i("日志已导出：$name（${files.size} 个文件）")
+        i("Log exported: $name (${files.size} files)")
         return "下载/MicMask/$name"
     }
 }

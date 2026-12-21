@@ -172,7 +172,7 @@ object ModelStore {
         val external = externalDir(ctx)
         if (File(internal, ".pth-ready").isDirectory) {
             try { PthInstall.recover(internal, external) }
-            catch (e: Exception) { L.w("待完成的音色安装：${e.message}") }
+            catch (e: Exception) { L.w("Pending voice installation: ${e.message}") }
         }
         return listOf(external, internal)
     }
@@ -277,9 +277,9 @@ object ModelStore {
                     FileOutputStream(dst).use { outs -> ins.copyTo(outs, 1 shl 20) }
                 }
                 copied++
-                L.i("导入模型 $n ($(%.1f MB))".format(dst.length() / 1048576.0))
+                L.i("Imported model $n ($(%.1f MB))".format(dst.length() / 1048576.0))
             } catch (t: Throwable) {
-                L.w("导入模型 $n 失败：${t.message}")
+                L.w("Failed to import model $n: ${t.message}")
                 // Partial files must be deleted, otherwise next time they are mistaken for "already exists" and permanently corrupted
                 runCatching { if (dst.exists()) dst.delete() }
             }

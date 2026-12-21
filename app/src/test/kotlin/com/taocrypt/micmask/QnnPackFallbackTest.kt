@@ -39,7 +39,7 @@ class QnnPackFallbackTest {
         val logs = mutableListOf<String>()
         assertEquals(fb, QnnPack.pickDir(primary, fb, recreate = {}, log = { logs += it }))
         assertTrue(fb.isDirectory)
-        assertTrue(logs.any { it.contains("备用目录") })
+        assertTrue(logs.any { it.contains("fallback directory") })
         try { QnnPack.pickDir(primary, null, recreate = {}); fail("没有备用目录应直接报错") } catch (e: QnnPack.DirUnavailable) { assertEquals(primary, e.dir) }
         val ok = File(root, "ext/qnn-2.42.0-V81")
         assertEquals(ok, QnnPack.pickDir(ok, fb, recreate = {}))   // 外部能建就用外部

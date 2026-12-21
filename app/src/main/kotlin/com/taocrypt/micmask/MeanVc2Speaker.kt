@@ -114,14 +114,14 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
 
     /** [wav]: 16 kHz mono float. Returns the 256-dim voiceprint (raw values, unnormalized) */
     fun embed(wav: FloatArray): FloatArray {
-        require(wav.size >= SR) { "参考音频太短" }
+        require(wav.size >= SR) { "Reference audio too short" }
         return OnnxTensor.createTensor(env, FloatBuffer.wrap(wav), longArrayOf(1, wav.size.toLong())).use { t ->
             s.run(mapOf("wav" to t)).use { r ->
                 val o = r.get("embedding").get() as OnnxTensor
                 val b = o.floatBuffer
                 val v = FloatArray(b.remaining()).also { b.get(it) }
-                require(v.size == DIM) { "编码器输出应为 $DIM 维，实际 ${v.size}" }
-                require(v.all { it.isFinite() }) { "编码器输出含非法数值" }
+                require(v.size == DIM) { "Encoder output should be $DIM-dim, actual ${v.size}" }
+                require(v.all { it.isFinite() }) { "Encoder output contains invalid values" }
                 v
             }
         }

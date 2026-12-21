@@ -45,7 +45,7 @@ object SoundBoard {
                 ctx.assets.open("sfx/$a").use { i -> tmp.outputStream().use { i.copyTo(it) } }
                 importFile(ctx, tmp, PACK_FX, n); tmp.delete()
                 done += n
-            }.onFailure { L.e("内置效果包 $a 解码失败", it) }
+            }.onFailure { L.e("built-in FX pack $a decode failed", it) }
         }
         sp.edit().putStringSet("sfx_builtin_done", done).putInt("sfx_builtin_ver", BUILTIN_VER).apply()
     }
@@ -104,19 +104,19 @@ object SoundBoard {
             if (list != null && list.length() > 0) {
                 for (i in 0 until list.length()) {
                     val o = list.optJSONObject(i) ?: continue
-                    val fn = o.optString("file"); val f = files[fn.substringAfterLast('/')] ?: run { L.w("mim3 缺文件 $fn"); null } ?: continue
+                    val fn = o.optString("file"); val f = files[fn.substringAfterLast('/')] ?: run { L.w("mim3 missing file $fn"); null } ?: continue
                     pairs += f to o.optString("name").ifBlank { fn.substringBeforeLast('.') }
                 }
             } else files.forEach { (k, f) -> pairs += f to k.substringBeforeLast('.') }
             require(pairs.isNotEmpty()) { tr("No audio in the sound pack") }
-            val out = pairs.mapNotNull { (f, n) -> runCatching { importFile(ctx, f, group, n) }.onFailure { L.e("mim3 解码 $n 失败", it) }.getOrNull() }
+            val out = pairs.mapNotNull { (f, n) -> runCatching { importFile(ctx, f, group, n) }.onFailure { L.e("mim3 decode of $n failed", it) }.getOrNull() }
             require(out.isNotEmpty()) { tr("None of the audio in the sound pack could be decoded") }
             runCatching {
                 val meta = org.json.JSONObject().put("group", group).put("author", m.optString("author")).put("description", m.optString("description"))
                     .put("created", m.optString("created")).put("version", m.optInt("version", 1))
                 File(File(dir(ctx), group), META).writeText(meta.toString())
             }
-            L.i("mim3 导入 分组=$group 作者=${m.optString("author")} 共 ${out.size}/${pairs.size} 个")
+            L.i("mim3 import group=$group author=${m.optString("author")} total ${out.size}/${pairs.size}")
             return out
         } finally { work.deleteRecursively() }
     }
@@ -154,7 +154,7 @@ object SoundBoard {
             .put("description", desc.trim()).put("created", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
             .put("app", "MicMask " + BuildConfig.VERSION_NAME).put("sounds", arr)
         val name = writeMim3(ctx, g, m, entries.map { (fn, u) -> fn to { z: java.io.OutputStream -> ctx.contentResolver.openInputStream(u)!!.use { it.copyTo(z) }; Unit } })
-        L.i("mim3 打包 分组=$g 作者=$author 共 ${entries.size} 个 → 下载/MicMask/$name")
+        L.i("mim3 pack group=$g author=$author total ${entries.size} items → Download/MicMask/$name")
         return tr("Download/MicMask/{0}", name)
     }
 
@@ -206,7 +206,7 @@ object SoundBoard {
             .put("created", java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()))
             .put("app", "MicMask " + BuildConfig.VERSION_NAME).put("sounds", arr)
         val name = writeMim3(ctx, safe(g), m, entries)
-        L.i("mim3 导出 分组=$group 共 ${entries.size} 个 → 下载/MicMask/$name")
+        L.i("mim3 export group=$group total ${entries.size} items → Download/MicMask/$name")
         return tr("Download/MicMask/{0}", name)
     }
 
@@ -284,7 +284,7 @@ object SoundBoard {
         val bb = java.nio.ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
         bb.asShortBuffer().put(pcm)
         f.writeBytes(bb.array())
-        L.i("语音包 导入 ${f.parentFile?.name}/${f.name} ${pcm.size * 1000L / SR}ms")
+        L.i("voice pack import ${f.parentFile?.name}/${f.name} ${pcm.size * 1000L / SR}ms")
         return Sound(d.name, f.name.removeSuffix(".pcm"), f)
     }
 
@@ -315,8 +315,8 @@ object SoundBoard {
                 if (!src.renameTo(dst)) return null to tr("Rename failed")
                 runCatching {
                     val m = File(dst, META); if (m.exists()) { val o = org.json.JSONObject(m.readText()); o.put("group", c.name); m.writeText(o.toString()) }
-                }.onFailure { L.w("分组改名：更新 $META 失败 ${it.message}") }
-                L.i("音效分组改名 $from → ${c.name}")
+                }.onFailure { L.w("group rename: failed to update $META ${it.message}") }
+                L.i("SFX group renamed $from → ${c.name}")
                 c.name to null
             }
         }

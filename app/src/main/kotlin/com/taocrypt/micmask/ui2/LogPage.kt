@@ -228,7 +228,7 @@ private fun doExportImpl(ctx: Context, scope: kotlinx.coroutines.CoroutineScope,
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 send.clipData = ClipData.newRawUri(f.name, uri)
                 ctx.startActivity(Intent.createChooser(send, tr("Share logs")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }.onFailure { L.w("日志导出：唤起分享失败 ${it.message}") }
+            }.onFailure { L.w("Log export: failed to launch share ${it.message}") }
         }.onFailure { Toast.makeText(ctx, tr("Export failed: {0}", it.message), Toast.LENGTH_LONG).show() }
     }
 }
@@ -256,7 +256,7 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
                             .clickable {
                                 kind = if (on) "" else k
-                                if (!on) L.i("导出日志：问题类型 → $k")
+                                if (!on) L.i("Export log: issue type → $k")
                                 if (!on && k == "下载慢或中断") com.taocrypt.micmask.repo.DownloadNetHint.open()
                             }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }

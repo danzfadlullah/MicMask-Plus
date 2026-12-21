@@ -54,29 +54,29 @@ object QnnVocoder {
     /** Preload QNN libraries and set the DSP search path; once per process */
     @Synchronized fun init(dir: File): Boolean {
         if (loadedDir == dir.absolutePath) return true
-        if (loadedDir != null) { L.w("QNN 已从 $loadedDir 加载，忽略 ${dir.path}"); return true }
+        if (loadedDir != null) { L.w("QNN already loaded from $loadedDir, ignoring ${dir.path}"); return true }
         runCatching { android.system.Os.setenv("ADSP_LIBRARY_PATH", "${dir.absolutePath};/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp", true) }
         // Stub depends on the vendor library libcdsprpc.so: the app process is allowed via manifest uses-native-library; when the shell (app_process) process's namespace cannot find it,
         // try loadLibrary, absolute path, then copy to the component directory and load (measured OnePlus SM8750 / Android 17 shell "not found")
         if (runCatching { System.loadLibrary("cdsprpc") }.isFailure) {
             val sys = listOf("/vendor/lib64/libcdsprpc.so", "/system/vendor/lib64/libcdsprpc.so", "/odm/lib64/libcdsprpc.so").map(::File).firstOrNull { it.isFile }
             val e1 = sys?.let { f -> runCatching { System.load(f.absolutePath) }.exceptionOrNull() }
-            if (sys == null) L.w("QNN：找不到 libcdsprpc.so")
+            if (sys == null) L.w("QNN: libcdsprpc.so not found")
             else if (e1 != null) {
                 val cp = File(dir, "libcdsprpc.so")
                 val e2 = runCatching { if (!cp.isFile || cp.length() != sys.length()) sys.copyTo(cp, true); System.load(cp.absolutePath) }.exceptionOrNull()
-                if (e2 != null) L.w("QNN：加载 libcdsprpc.so 失败（${e1.message}；复制后：${e2.message}）")
-                else L.i("QNN：libcdsprpc.so 已从组件目录加载（直接加载失败：${e1.message}）")
-            } else L.i("QNN：libcdsprpc.so 已从 ${sys.path} 加载")
+                if (e2 != null) L.w("QNN: failed to load libcdsprpc.so (${e1.message}; after copy: ${e2.message})")
+                else L.i("QNN: libcdsprpc.so loaded from the component directory (direct load failed: ${e1.message})")
+            } else L.i("QNN: libcdsprpc.so loaded from ${sys.path}")
         }
         val stubs = dir.listFiles()?.map { it.name }?.filter { Regex("libQnnHtpV\\d+Stub\\.so").matches(it) }.orEmpty()
         for (n in listOf("libQnnSystem.so") + stubs + listOf("libQnnHtp.so", "libQnnHtpPrepare.so")) {
             val f = File(dir, n)
             if (!f.isFile) continue
-            try { System.load(f.absolutePath) } catch (t: Throwable) { L.e("QNN 预加载 $n 失败", t); return false }
+            try { System.load(f.absolutePath) } catch (t: Throwable) { L.e("QNN preload of $n failed", t); return false }
         }
         loadedDir = dir.absolutePath
-        L.i("QNN 库已加载：${dir.path}")
+        L.i("QNN libraries loaded: ${dir.path}")
         return true
     }
 
@@ -101,8 +101,8 @@ object QnnVocoder {
     fun parse(blob: File, weights: Boolean = true): Spec {
         val b = VocoderSplit.map(blob).order(ByteOrder.LITTLE_ENDIAN)
         val magic = ByteArray(8).also { b.get(it) }
-        require(String(magic, Charsets.ISO_8859_1) == "MMVOC16\u0000") { "不是 MMVOC16" }
-        require(b.int == VocoderSplit.FORMAT) { "MMVOC16 版本不符" }
+        require(String(magic, Charsets.ISO_8859_1) == "MMVOC16\u0000") { "Not MMVOC16" }
+        require(b.int == VocoderSplit.FORMAT) { "MMVOC16 version mismatch" }
         fun i() = b.int
         fun f16(n: Int): FloatArray {
             if (!weights) { b.position(b.position() + 2 * n); return NO_W }
@@ -256,7 +256,7 @@ object QnnVocoder {
         val model = listOf(Varint(1, 8), s(2, "micmask"), Msg(8, listOf(s(1, ""), Varint(2, 17))), graph)
         val tmp = File(out.path + ".tmp")
         DataOutputStream(tmp.outputStream().buffered(1 shl 20)).use { o -> model.forEach { it.write(o) } }
-        out.delete(); require(tmp.renameTo(out)) { "写 ${out.name} 失败" }
+        out.delete(); require(tmp.renameTo(out)) { "Failed to write ${out.name}" }
     }
 
     /** 48k tail (ConvTranspose(stride=up) + Slice(off::dn)), same writing style as the native vocoder; shared by the MediaTek NPU vocoder (MtkVocoder) */
@@ -288,7 +288,7 @@ object QnnVocoder {
 
         /** Same interface as NeonVocoder.Dec.run: z[C*T] har[T*upp] cond[c0]? -> 48k waveform [T*480] */
         @Synchronized fun run(z: FloatArray, tt: Int, har: FloatArray, cond: FloatArray?): FloatArray {
-            require(tt == t) { "块长 $tt 与 NPU 图 $t 不符" }
+            require(tt == t) { "Block length $tt does not match NPU graph $t" }
             val ins = LinkedHashMap<String, OnnxTensor>()
             try {
                 ins["z"] = OnnxTensor.createTensor(env, FloatBuffer.wrap(z), longArrayOf(1, sp.cin.toLong(), t.toLong()))
@@ -348,10 +348,10 @@ object QnnVocoder {
         val recheck = mj != null && prevOk == false && mj.optInt("rule", 1) < RULE && prevSnr != null && prevSnr >= FAIL_SNR_DB
         val sessionNo = verdicts[base.path] == false
         if (sessionNo || (prevOk == false && !recheck)) {
-            L.w("NPU 声码器：之前判定不可用（${mj?.optString("why") ?: "本次运行已判定"}）")
+            L.w("NPU vocoder: previously judged unavailable (${mj?.optString("why") ?: "judged in this run"})")
             rejectSnr.set(prevSnr); return null
         }
-        if (recheck) L.i("NPU 声码器：旧结论 SNR ${"%.1f".format(prevSnr)} dB 在灰区（${FAIL_SNR_DB}–${CHECK_SNR_DB}），按新规则（固定样本 + 滞回）重判一次")
+        if (recheck) L.i("NPU vocoder: previous conclusion SNR ${"%.1f".format(prevSnr)} dB is in the grey zone (${FAIL_SNR_DB}–${CHECK_SNR_DB}), re-judging once under the new rules (fixed samples + hysteresis)")
         val hasCond = split.cond != null
         val t0 = System.nanoTime()
         var genMs = 0L
@@ -362,17 +362,17 @@ object QnnVocoder {
                 env.createSession(g.absolutePath, qnnOpts(dir, ctx)).close()
             } catch (e: Throwable) {
                 ctx.delete()
-                L.e("NPU 声码器：生成 QNN 上下文失败", e)
+                L.e("NPU vocoder: failed to generate QNN context", e)
                 meta.writeText(org.json.JSONObject().put("ok", false).put("why", "生成失败：${e.message?.take(160)}").toString())
                 return null
             } finally { g.delete() }
             genMs = (System.nanoTime() - t0) / 1_000_000
-            L.i("NPU 声码器：已生成 QNN 上下文 ${ctx.name}（${ctx.length() shr 10} KB，${genMs}ms）")
+            L.i("NPU vocoder: generated QNN context ${ctx.name} (${ctx.length() shr 10} KB, ${genMs}ms)")
         }
         val sp = parse(split.blob, weights = false)   // Running needs structure only, weights are already in the QNN context
         val t1 = System.nanoTime()
         val s = try { env.createSession(ctx.absolutePath, qnnOpts(dir, null)) } catch (e: Throwable) {
-            L.e("NPU 声码器：从缓存加载失败，删缓存下次重建", e); ctx.delete(); return null
+            L.e("NPU vocoder: failed to load from cache, deleting cache to rebuild next time", e); ctx.delete(); return null
         }
         val loadMs = (System.nanoTime() - t1) / 1_000_000
         val dec = Dec(env, s, sp, t, hasCond, "QNN HTP fp16 $arch · T=$t · 加载 ${loadMs}ms${if (genMs > 0) " · 首次编译 ${genMs}ms" else ""}")
@@ -388,12 +388,12 @@ object QnnVocoder {
                     sig += s1; err += e1
                 }
                 10 * kotlin.math.log10(sig / maxOf(err, 1e-30))
-            }.onFailure { L.e("NPU 声码器校验出错", it) }.getOrNull()
+            }.onFailure { L.e("NPU vocoder verification error", it) }.getOrNull()
             if (snr == null || snr.isNaN()) { dec.close(); return null }   // On error record no conclusion
             // When re-judging an old gray-zone conclusion, do not take the old "unavailable" as the hysteresis prior state (that conclusion came from random input), judge by new thresholds only
             val ok = verdict(snr, if (recheck) null else prevOk)
             val why = "与 fp32 原生声码器 SNR ${"%.1f".format(snr)} dB（${samples.size} 组固定样本 ${each.joinToString("/")}；启用 ≥$CHECK_SNR_DB，禁用 <$FAIL_SNR_DB）"
-            L.i("NPU 声码器校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("NPU vocoder verification: $why → ${if (ok) "pass" else "fail"}")
             meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("snr", snr).put("rule", RULE)
                 .put("arch", arch).put("qnn", QnnPack.VERSION).toString())
             verdicts[base.path] = ok

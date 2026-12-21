@@ -59,7 +59,7 @@ class MicYouClient(
         o.write(MicYou.HANDSHAKE_CLIENT.toByteArray(Charsets.US_ASCII)); o.flush()
         val hs = ByteArray(MicYou.HANDSHAKE_SERVER.length)
         inp.readFully(hs)
-        if (String(hs, Charsets.US_ASCII) != MicYou.HANDSHAKE_SERVER) { runCatching { s.close() }; throw IllegalStateException("握手失败：对方不是 MicYou 协议") }
+        if (String(hs, Charsets.US_ASCII) != MicYou.HANDSHAKE_SERVER) { runCatching { s.close() }; throw IllegalStateException("handshake failed: peer is not speaking the MicYou protocol") }
         writeFrame(MicYouCodec.connect(sessionId, "android", if (tcpOnly) "tcp" else "both"))
         if (!tcpOnly) {
             udp = DatagramSocket().also { runCatching { it.sendBufferSize = 256 * 1024 } }
@@ -67,14 +67,14 @@ class MicYouClient(
         }
         lastRxMs = now()
         Thread({ readLoop(inp) }, "link-tx-rd").apply { isDaemon = true }.start()
-        log("握手成功 ${s.inetAddress.hostAddress}:$port ${if (tcpOnly) "纯 TCP" else "TCP+UDP"} 会话=$sessionId")
+        log("handshake succeeded ${s.inetAddress.hostAddress}:$port ${if (tcpOnly) "TCP only" else "TCP+UDP"} session=$sessionId")
     }
 
     private fun readLoop(inp: DataInputStream) {
         val h = ByteArray(8)
         try {
             while (!closed) {
-                try { inp.readFully(h) } catch (e: SocketTimeoutException) { if (now() - lastRxMs > HEARTBEAT_MS) throw IllegalStateException("心跳超时"); continue }
+                try { inp.readFully(h) } catch (e: SocketTimeoutException) { if (now() - lastRxMs > HEARTBEAT_MS) throw IllegalStateException("heartbeat timeout"); continue }
                 val n = MicYouCodec.tcpHeaderLen(h)
                 val p = ByteArray(n); inp.readFully(p)
                 lastRxMs = now()
@@ -88,7 +88,7 @@ class MicYouClient(
 
     private fun writeFrame(payload: ByteArray) {
         val f = MicYouCodec.tcpFrame(payload)
-        synchronized(wLock) { val o = out ?: throw IllegalStateException("未连接"); o.write(f); o.flush() }
+        synchronized(wLock) { val o = out ?: throw IllegalStateException("not connected"); o.write(f); o.flush() }
     }
 
     /** Append PCM (any length); send one packet when 10 ms is filled; also sends ping roughly every second and checks the heartbeat */
@@ -122,7 +122,7 @@ class MicYouClient(
         if (closed) return
         closeReason = reason; closed = true
         runCatching { sock?.close() }; runCatching { udp?.close() }
-        log("关闭：$reason")
+        log("closed: $reason")
     }
 
     companion object { const val HEARTBEAT_MS = 5000L }
@@ -176,7 +176,7 @@ class MicYouServer(
     /** Bind the port and start listening; throws on failure such as the port already being in use */
     fun start() {
         val ss = ServerSocket(); ss.reuseAddress = true; ss.bind(InetSocketAddress(port)); server = ss
-        if (ss.localPort != port) { runCatching { ss.close() }; throw IllegalStateException("TCP 端口 $port 绑定异常") }
+        if (ss.localPort != port) { runCatching { ss.close() }; throw IllegalStateException("TCP port $port bind error") }
         // Note: do not write port directly inside DatagramSocket.apply {} (it resolves to DatagramSocket.getPort() = -1)
         val udpPort = port + MicYou.UDP_PORT_OFFSET
         val us = try { DatagramSocket(null as java.net.SocketAddress?).also { it.reuseAddress = true; it.bind(InetSocketAddress(udpPort)); runCatching { it.receiveBufferSize = 256 * 1024 } } }
@@ -185,7 +185,7 @@ class MicYouServer(
         running = true
         Thread({ acceptLoop(ss) }, "link-rx-accept").apply { isDaemon = true }.start()
         Thread({ udpLoop(us) }, "link-rx-udp").apply { isDaemon = true }.start()
-        log("监听 TCP $port / UDP ${port + MicYou.UDP_PORT_OFFSET}")
+        log("listening on TCP $port / UDP ${port + MicYou.UDP_PORT_OFFSET}")
     }
 
     fun stop() {
@@ -196,7 +196,7 @@ class MicYouServer(
 
     private fun acceptLoop(ss: ServerSocket) {
         while (running) {
-            val s = try { ss.accept() } catch (t: Throwable) { if (running) log("accept 失败：${t.message}"); break }
+            val s = try { ss.accept() } catch (t: Throwable) { if (running) log("accept failed: ${t.message}"); break }
             Thread({ handle(s) }, "link-rx-conn").apply { isDaemon = true }.start()
         }
     }
@@ -209,7 +209,7 @@ class MicYouServer(
             val inp = DataInputStream(s.getInputStream())
             val hs = ByteArray(MicYou.HANDSHAKE_CLIENT.length)
             inp.readFully(hs)
-            if (String(hs, Charsets.US_ASCII) != MicYou.HANDSHAKE_CLIENT) { log("拒绝 ${ip.hostAddress}：握手串不对"); s.close(); return }
+            if (String(hs, Charsets.US_ASCII) != MicYou.HANDSHAKE_CLIENT) { log("rejected ${ip.hostAddress}: bad handshake string"); s.close(); return }
             s.getOutputStream().apply { write(MicYou.HANDSHAKE_SERVER.toByteArray(Charsets.US_ASCII)); flush() }
             s.soTimeout = 10_000
             val h = ByteArray(8)
@@ -220,11 +220,11 @@ class MicYouServer(
             val conn = Conn(s, ip, c?.sessionId ?: 0L, c != null, c?.transport?.lowercase() ?: "")
             // New connection takes over from the old one
             synchronized(rxLock) {
-                cur?.let { log("新连接接管旧连接 ${it.peerIp.hostAddress}"); it.close() }
+                cur?.let { log("new connection took over the old one ${it.peerIp.hostAddress}"); it.close() }
                 cur = conn
                 reorder.reset(); jitter.reset()
             }
-            log("握手成功 ${ip.hostAddress} 平台=${c?.platform?.ifEmpty { "?" } ?: "旧版"} 传输=${conn.transport.ifEmpty { "both" }} 会话=${conn.sessionId}")
+            log("handshake succeeded ${ip.hostAddress} platform=${c?.platform?.ifEmpty { "?" } ?: "old version"} transport=${conn.transport.ifEmpty { "both" }} session=${conn.sessionId}")
             onPeer(ip.hostAddress, "")
             handleMsg(conn, w)
             val pinger = Thread({
@@ -248,7 +248,7 @@ class MicYouServer(
                 handleMsg(conn, MicYouCodec.decode(p))
             }
         } catch (t: Throwable) {
-            if (running && cur?.s === s) log("连接 ${ip.hostAddress} 结束：${t.message ?: t.javaClass.simpleName}")
+            if (running && cur?.s === s) log("connection ${ip.hostAddress} ended: ${t.message ?: t.javaClass.simpleName}")
         } finally {
             runCatching { s.close() }
             var was = false
@@ -275,7 +275,7 @@ class MicYouServer(
                 val a = w.audio ?: continue
                 val c = cur ?: continue
                 onAudio(c, dp.address, a, false)
-            } catch (t: Throwable) { if (running) log("UDP 接收出错：${t.message}") }
+            } catch (t: Throwable) { if (running) log("UDP receive error: ${t.message}") }
         }
     }
 

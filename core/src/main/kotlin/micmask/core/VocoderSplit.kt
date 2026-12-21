@@ -50,7 +50,7 @@ object VocoderSplit {
                 r = r or ((x and 0x7f).toLong() shl s)
                 if (x < 0x80) return r
                 s += 7
-                if (s > 63) throw Unsupported("坏的 varint")
+                if (s > 63) throw Unsupported("Bad varint")
             }
         }
         fun next(): Field {
@@ -60,8 +60,8 @@ object VocoderSplit {
                 0 -> { val v = varint(); Field(num, wire, st, pos, pos, pos, v) }
                 1 -> { pos += 8; Field(num, wire, st, pos, pos - 8, pos, 0) }
                 5 -> { pos += 4; Field(num, wire, st, pos, pos - 4, pos, 0) }
-                2 -> { val n = varint().toInt(); val vs = pos; pos += n; if (pos > end) throw Unsupported("protobuf 越界"); Field(num, wire, st, pos, vs, pos, 0) }
-                else -> throw Unsupported("不支持的 wire type $wire")
+                2 -> { val n = varint().toInt(); val vs = pos; pos += n; if (pos > end) throw Unsupported("protobuf out of bounds"); Field(num, wire, st, pos, vs, pos, 0) }
+                else -> throw Unsupported("Unsupported wire type $wire")
             }
         }
     }
@@ -91,7 +91,7 @@ object VocoderSplit {
         val count: Long get() = dims.fold(1L) { a, d -> a * d }
         /** Same semantics as [values], read directly as float (for weights; avoids DoubleArray, saving over half the temporary memory) */
         fun floats(): FloatArray {
-            if (external) throw Unsupported("外部数据初始化器 $name")
+            if (external) throw Unsupported("External data initializer $name")
             val r = raw
             if (r == null || type == 6 || type == 7 || type == 11) return values().let { v -> FloatArray(v.size) { v[it].toFloat() } }
             val n = count.toInt(); val out = FloatArray(n)
@@ -101,14 +101,14 @@ object VocoderSplit {
                 2 -> for (i in 0 until n) out[i] = (bb.get(p + i).toInt() and 0xff).toFloat()
                 3 -> for (i in 0 until n) out[i] = bb.get(p + i).toFloat()
                 10 -> for (i in 0 until n) out[i] = halfToFloat(bb.getShort(p + 2 * i).toInt() and 0xffff)
-                else -> throw Unsupported("不支持的张量类型 $type（$name）")
+                else -> throw Unsupported("Unsupported tensor type $type ($name)")
             }
             return out
         }
 
         /** Reads integers/floats uniformly as double (int8/uint8/int32/int64/float/float16) */
         fun values(): DoubleArray {
-            if (external) throw Unsupported("外部数据初始化器 $name")
+            if (external) throw Unsupported("External data initializer $name")
             val n = count.toInt(); val out = DoubleArray(n)
             val r = raw
             if (r != null) {
@@ -121,7 +121,7 @@ object VocoderSplit {
                     7 -> bb.getLong(p + 8 * i).toDouble()
                     10 -> halfToFloat(bb.getShort(p + 2 * i).toInt() and 0xffff).toDouble()
                     11 -> bb.getDouble(p + 8 * i)
-                    else -> throw Unsupported("不支持的张量类型 $type（$name）")
+                    else -> throw Unsupported("Unsupported tensor type $type ($name)")
                 }
                 return out
             }
@@ -135,11 +135,11 @@ object VocoderSplit {
                     if (type == 3) v = v.toByte().toLong() else if (type == 6) v = v.toInt().toLong()
                     out[i++] = v.toDouble()
                 }
-                if (i != n) throw Unsupported("张量 $name 数据长度不符")
+                if (i != n) throw Unsupported("Tensor $name data length mismatch")
                 return out
             }
             if (n == 0) return out
-            throw Unsupported("张量 $name 没有数据")
+            throw Unsupported("Tensor $name has no data")
         }
     }
 
@@ -194,7 +194,7 @@ object VocoderSplit {
         val m = Model(buf)
         val r = Reader(buf, 0, buf.limit())
         while (r.more()) { val f = r.next(); m.top += f; if (f.num == 7 && f.wire == 2) m.graphs += f }
-        if (m.graphs.isEmpty()) throw Unsupported("没有 graph")
+        if (m.graphs.isEmpty()) throw Unsupported("No graph")
         for (g in m.graphs) { val gr = Reader(buf, g.vStart, g.vEnd); while (gr.more()) {
             val f = gr.next(); m.graphFields += f
             when (f.num) {
@@ -253,14 +253,14 @@ object VocoderSplit {
     /** Weight/bias: an fp32 constant, or DequantizeLinear(int constant, scale, zp) dequantized (per-channel axis supported) */
     private fun Model.weight(name: String, shape: List<Long>? = null): Pair<FloatArray, List<Long>> {
         const(name)?.let { t ->
-            if (t.type != 1 && t.type != 10) throw Unsupported("权重 $name 类型 ${t.type}")
+            if (t.type != 1 && t.type != 10) throw Unsupported("Weight $name type ${t.type}")
             return t.floats() to t.dims
         }
-        val dq = producer[name] ?: throw Unsupported("找不到权重 $name")
-        if (dq.op != "DequantizeLinear") throw Unsupported("权重 $name 来自 ${dq.op}")
-        val q = const(dq.inputs[0]) ?: throw Unsupported("量化权重 ${dq.inputs[0]} 不是常量")
-        val sc = const(dq.inputs[1]) ?: throw Unsupported("scale 不是常量")
-        val zp = dq.inputs.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { const(it) ?: throw Unsupported("zero point 不是常量") }
+        val dq = producer[name] ?: throw Unsupported("Weight $name not found")
+        if (dq.op != "DequantizeLinear") throw Unsupported("Weight $name comes from ${dq.op}")
+        val q = const(dq.inputs[0]) ?: throw Unsupported("Quantized weight ${dq.inputs[0]} is not a constant")
+        val sc = const(dq.inputs[1]) ?: throw Unsupported("scale is not a constant")
+        val zp = dq.inputs.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { const(it) ?: throw Unsupported("zero point is not a constant") }
         // Dequantize quantized values in place: only one FloatArray (previously DoubleArray + FloatArray, which OOMed on 12-13 hot switches)
         val out = q.floats(); val sv = sc.values(); val zv = zp?.values()
         val dims = q.dims
@@ -269,24 +269,24 @@ object VocoderSplit {
             for (i in out.indices) out[i] = ((out[i] - z) * sv[0]).toFloat()
         } else {
             var axis = dq.int("axis", 1).toInt(); if (axis < 0) axis += dims.size
-            val n = dims[axis].toInt(); if (sv.size != n) throw Unsupported("逐通道 scale 长度不符 $name")
+            val n = dims[axis].toInt(); if (sv.size != n) throw Unsupported("Per-channel scale length mismatch $name")
             val inner = dims.drop(axis + 1).fold(1L) { a, d -> a * d }.toInt()
             for (i in out.indices) { val c = (i / inner) % n; out[i] = ((out[i] - (zv?.get(c) ?: 0.0)) * sv[c]).toFloat() }
         }
-        if (shape != null && shape != dims) throw Unsupported("权重 $name 形状 $dims ≠ $shape")
+        if (shape != null && shape != dims) throw Unsupported("Weight $name shape $dims ≠ $shape")
         return out to dims
     }
 
     private class ConvW(val w: FloatArray, val dims: List<Long>, val b: FloatArray?, val k: Int, val dil: Int, val pad: Int, val stride: Int)
 
     private fun Model.conv(n: Node): ConvW {
-        if (n.op != "Conv" && n.op != "ConvTranspose") throw Unsupported("${n.name} 不是卷积")
-        if (n.int("group", 1) != 1L) throw Unsupported("${n.name} 分组卷积")
+        if (n.op != "Conv" && n.op != "ConvTranspose") throw Unsupported("${n.name} is not a convolution")
+        if (n.int("group", 1) != 1L) throw Unsupported("${n.name} grouped convolution")
         val (w, dims) = weight(n.inputs[1])
-        if (dims.size != 3) throw Unsupported("${n.name} 不是 1-D 卷积")
+        if (dims.size != 3) throw Unsupported("${n.name} is not a 1-D convolution")
         val b = n.inputs.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { weight(it).first }
         val pads = n.ints("pads").ifEmpty { listOf(0, 0) }
-        if (pads.size != 2 || pads[0] != pads[1]) throw Unsupported("${n.name} 非对称 padding $pads")
+        if (pads.size != 2 || pads[0] != pads[1]) throw Unsupported("${n.name} asymmetric padding $pads")
         if (n.attrs["auto_pad"]?.s.let { it != null && it != "NOTSET" }) throw Unsupported("${n.name} auto_pad")
         if (n.op == "ConvTranspose" && n.ints("output_padding").any { it != 0 }) throw Unsupported("${n.name} output_padding")
         val k = n.ints("kernel_shape").firstOrNull() ?: dims[2].toInt()
@@ -321,14 +321,14 @@ object VocoderSplit {
 
     private fun plan0(buf: ByteBuffer, o: Out): Plan {
         val m = parse(buf)
-        val pre = m.node("/dec/conv_pre/Conv") ?: throw Unsupported("没找到 dec/conv_pre（不是 RVC 流式合成器？）")
-        val post = m.node("/dec/conv_post/Conv") ?: throw Unsupported("没找到 dec/conv_post")
+        val pre = m.node("/dec/conv_pre/Conv") ?: throw Unsupported("dec/conv_pre not found (not an RVC streaming synthesizer?)")
+        val post = m.node("/dec/conv_post/Conv") ?: throw Unsupported("dec/conv_post not found")
         val z = m.fp(pre.inputs[0])
         // After conv_pre: cond already fused -> straight to LeakyRelu; not fused -> Add(cond), then LeakyRelu
         var cond: String? = null
         run {
             val u = m.nextUse(pre.outputs[0])
-            need(u.size == 1) { "conv_pre 输出有 ${u.size} 个使用者" }
+            need(u.size == 1) { "conv_pre output has ${u.size} consumers" }
             when (u[0].op) {
                 "LeakyRelu" -> {}
                 "Add" -> {
@@ -336,20 +336,20 @@ object VocoderSplit {
                     val other = add.inputs.first { m.fp(it) != pre.outputs[0] && it != pre.outputs[0] }
                     val c = m.fp(other)
                     val cn = m.producer[c]
-                    need(cn != null && cn.name.endsWith("/dec/cond/Conv")) { "conv_pre 后的 Add 不是 cond" }
+                    need(cn != null && cn.name.endsWith("/dec/cond/Conv")) { "The Add after conv_pre is not cond" }
                     cond = c
-                    val u2 = m.nextUse(add.outputs[0]); need(u2.size == 1 && u2[0].op == "LeakyRelu") { "cond 之后不是 LeakyRelu" }
+                    val u2 = m.nextUse(add.outputs[0]); need(u2.size == 1 && u2[0].op == "LeakyRelu") { "Not LeakyRelu after cond" }
                 }
-                else -> throw Unsupported("conv_pre 之后是 ${u[0].op}")
+                else -> throw Unsupported("After conv_pre comes ${u[0].op}")
             }
         }
         val ups = generateSequence(0) { it + 1 }.map { m.node("/dec/ups.$it/ConvTranspose") }.takeWhile { it != null }.map { it!! }.toList()
-        need(ups.isNotEmpty()) { "没找到 dec/ups" }
+        need(ups.isNotEmpty()) { "dec/ups not found" }
         val rbIdx = m.nodes.mapNotNull { Regex("/dec/resblocks\\.(\\d+)/").find(it.name)?.groupValues?.get(1)?.toInt() }.toSet()
-        need(rbIdx.isNotEmpty() && rbIdx.size % ups.size == 0) { "resblock 数量 ${rbIdx.size} 与上采样层数 ${ups.size} 不符" }
+        need(rbIdx.isNotEmpty() && rbIdx.size % ups.size == 0) { "Resblock count ${rbIdx.size} does not match upsampling layer count ${ups.size}" }
         val nk = rbIdx.size / ups.size
         val rb1 = m.node("/dec/resblocks.0/convs1.0/Conv") != null
-        need(rb1 || m.node("/dec/resblocks.0/convs.0/Conv") != null) { "认不出 resblock 结构" }
+        need(rb1 || m.node("/dec/resblocks.0/convs.0/Conv") != null) { "Unrecognized resblock structure" }
 
         o.raw("MMVOC16\u0000"); o.i32(FORMAT)
         val cp = m.conv(pre)
@@ -359,31 +359,31 @@ object VocoderSplit {
         var upp = 1
         for (u in ups) upp *= u.ints("strides").firstOrNull() ?: 1   // attributes only; do not re-decode weights just to compute upp
         o.i32(cin); o.i32(c0); o.i32(ups.size); o.i32(nk); o.i32(if (rb1) 1 else 2); o.i32(upp)
-        need(cp.k == cp.dims[2].toInt() && cp.dil == 1 && cp.stride == 1 && 2 * cp.pad == cp.k - 1) { "conv_pre 几何不符" }
+        need(cp.k == cp.dims[2].toInt() && cp.dil == 1 && cp.stride == 1 && 2 * cp.pad == cp.k - 1) { "conv_pre geometry mismatch" }
         o.i32(cp.k); o.i32(cp.pad); o.f16(cp.w); o.f32(cp.b ?: FloatArray(c0))
         var ch = c0; var har: String? = null; var nconvTotal = 0
         for ((i, un) in ups.withIndex()) {
             val u = m.conv(un)
             val ci = u.dims[0].toInt(); val co = u.dims[1].toInt()
-            need(ci == ch) { "ups.$i 输入通道 $ci ≠ $ch" }
-            need(u.k == u.stride + 2 * u.pad && u.dil == 1) { "ups.$i 几何不符（K=${u.k} stride=${u.stride} pad=${u.pad}）" }
+            need(ci == ch) { "ups.$i input channels $ci ≠ $ch" }
+            need(u.k == u.stride + 2 * u.pad && u.dil == 1) { "ups.$i geometry mismatch (K=${u.k} stride=${u.stride} pad=${u.pad})" }
             rates += u.stride
             o.i32(u.stride); o.i32(u.k); o.i32(u.pad); o.i32(ci); o.i32(co); o.f16(u.w); o.f32(u.b ?: FloatArray(co))
-            val nn = m.node("/dec/noise_convs.$i/Conv") ?: throw Unsupported("没找到 noise_convs.$i")
-            val h = m.fp(nn.inputs[0]); if (har == null) har = h else need(har == h) { "noise_convs 输入不一致" }
+            val nn = m.node("/dec/noise_convs.$i/Conv") ?: throw Unsupported("noise_convs.$i not found")
+            val h = m.fp(nn.inputs[0]); if (har == null) har = h else need(har == h) { "noise_convs inputs inconsistent" }
             val nc = m.conv(nn)
-            need(nc.dims[0].toInt() == co && nc.dims[1] == 1L && nc.dil == 1 && nc.k == nc.stride + 2 * nc.pad) { "noise_convs.$i 几何不符" }
+            need(nc.dims[0].toInt() == co && nc.dims[1] == 1L && nc.dil == 1 && nc.k == nc.stride + 2 * nc.pad) { "noise_convs.$i geometry mismatch" }
             o.i32(nc.k); o.i32(nc.stride); o.i32(nc.pad); o.f16(nc.w); o.f32(nc.b ?: FloatArray(co))
             for (j in 0 until nk) {
                 val r = i * nk + j
                 val names = if (rb1) generateSequence(0) { it + 1 }.map { mm -> listOf("/dec/resblocks.$r/convs1.$mm/Conv", "/dec/resblocks.$r/convs2.$mm/Conv") }
                     .takeWhile { p -> m.node(p[0]) != null }.flatten().toList()
                 else generateSequence(0) { it + 1 }.map { mm -> "/dec/resblocks.$r/convs.$mm/Conv" }.takeWhile { p -> m.node(p) != null }.toList()
-                need(names.isNotEmpty()) { "resblocks.$r 为空" }
+                need(names.isNotEmpty()) { "resblocks.$r is empty" }
                 o.i32(names.size)
                 for (nm in names) {
-                    val c = m.conv(m.node(nm) ?: throw Unsupported("缺 $nm"))
-                    need(c.dims[0].toInt() == co && c.dims[1].toInt() == co && c.stride == 1 && 2 * c.pad == (c.k - 1) * c.dil) { "$nm 几何不符" }
+                    val c = m.conv(m.node(nm) ?: throw Unsupported("Missing $nm"))
+                    need(c.dims[0].toInt() == co && c.dims[1].toInt() == co && c.stride == 1 && 2 * c.pad == (c.k - 1) * c.dil) { "$nm geometry mismatch" }
                     o.i32(c.k); o.i32(c.dil); o.i32(c.pad); o.f16(c.w); o.f32(c.b ?: FloatArray(co))
                     nconvTotal++
                 }
@@ -391,39 +391,39 @@ object VocoderSplit {
             ch = co
         }
         val pc = m.conv(post)
-        need(pc.dims[0] == 1L && pc.dims[1].toInt() == ch && pc.stride == 1 && 2 * pc.pad == pc.k - 1) { "conv_post 几何不符" }
+        need(pc.dims[0] == 1L && pc.dims[1].toInt() == ch && pc.stride == 1 && 2 * pc.pad == pc.k - 1) { "conv_post geometry mismatch" }
         o.i32(pc.k); o.i32(pc.pad); o.i32(if (pc.b != null) 1 else 0); o.f16(pc.w); pc.b?.let { o.f32(it) }
         // conv_post → (Q/DQ) → Tanh → [Reshape → ConvTranspose(1→1) → Slice(off::dn) → Reshape] → Slice
-        val tanh = m.nextUse(post.outputs[0]).singleOrNull()?.takeIf { it.op == "Tanh" } ?: throw Unsupported("conv_post 之后不是 Tanh")
+        val tanh = m.nextUse(post.outputs[0]).singleOrNull()?.takeIf { it.op == "Tanh" } ?: throw Unsupported("Not Tanh after conv_post")
         var up = 1; var dn = 1; var off = 0; var h = FloatArray(0)
         run {
             var cur = tanh.outputs[0]; var guard = 0
             while (cur !in m.graphOutputs && guard++ < 12) {
-                val n = m.nextUse(cur).filter { it.op != "Shape" }.singleOrNull() ?: throw Unsupported("dec 输出后有分叉")
+                val n = m.nextUse(cur).filter { it.op != "Shape" }.singleOrNull() ?: throw Unsupported("Branch after dec output")
                 when (n.op) {
                     "Reshape", "Squeeze", "Unsqueeze", "Identity", "Flatten" -> {}
                     "ConvTranspose" -> {
                         val c = m.conv(n)
-                        need(c.dims[0] == 1L && c.dims[1] == 1L && c.pad == 0 && c.b == null && up == 1) { "重采样层结构不符" }
+                        need(c.dims[0] == 1L && c.dims[1] == 1L && c.pad == 0 && c.b == null && up == 1) { "Resampling layer structure mismatch" }
                         up = c.stride; h = c.w
                     }
                     "Slice" -> {
-                        val st = m.constVal(n.inputs[1]); val steps = n.inputs.getOrNull(4)?.takeIf { it.isNotEmpty() }?.let { m.constVal(it) ?: throw Unsupported("Slice 步长不是常量") }
-                        need(st != null && st.size == 1) { "Slice 起点不是常量" }
+                        val st = m.constVal(n.inputs[1]); val steps = n.inputs.getOrNull(4)?.takeIf { it.isNotEmpty() }?.let { m.constVal(it) ?: throw Unsupported("Slice step is not a constant") }
+                        need(st != null && st.size == 1) { "Slice start is not a constant" }
                         val step = steps?.get(0)?.toInt() ?: 1
                         if (up != 1 && dn == 1 && step != 1) { off = st!![0].toInt(); dn = step }
-                        else need(st!![0] == 0.0 && step == 1) { "未知的 Slice" }
+                        else need(st!![0] == 0.0 && step == 1) { "Unknown Slice" }
                     }
-                    else -> throw Unsupported("dec 输出后有 ${n.op}")
+                    else -> throw Unsupported("After dec output comes ${n.op}")
                 }
                 cur = n.outputs[0]
             }
-            need(cur in m.graphOutputs) { "没走到图输出" }
+            need(cur in m.graphOutputs) { "Did not reach a graph output" }
         }
-        need((upp.toLong() * up) % dn == 0L && upp * up / dn == 480) { "输出不是 48k（upp=$upp up=$up dn=$dn）" }
+        need((upp.toLong() * up) % dn == 0L && upp * up / dn == 480) { "Output is not 48k (upp=$upp up=$up dn=$dn)" }
         o.i32(up); o.i32(dn); o.i32(h.size); o.i32(off); o.i32(480); o.f32(h)
         o.raw("MMEN")
-        val harName = har ?: throw Unsupported("没找到谐波源")
+        val harName = har ?: throw Unsupported("Harmonic source not found")
         // Front-half graph: all ancestors of z / har / cond
         val keep = ancestors(m, listOfNotNull(z, harName, cond))
         val kept = keep.count { it }

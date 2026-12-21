@@ -26,9 +26,9 @@ class FileVcService : Service() {
         runCatching {
             ServiceCompat.startForeground(this, NID, note(applicationContext),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
-        }.onFailure { L.w("文件变声前台服务启动失败：${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
+        }.onFailure { L.w("File voice-change foreground service start failed: ${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
         // round5: conversion finished / failed before startForeground -> stop only after foreground is attached (stopService before foreground would crash the App)
-        if (gate.onForeground()) { L.i("文件变声前台服务：已提前结束，挂上前台后立即停止"); stopSelf() }
+        if (gate.onForeground()) { L.i("File voice-change foreground service: ended early, stopping immediately after foreground is attached"); stopSelf() }
         return START_NOT_STICKY
     }
 
@@ -80,7 +80,7 @@ class FileVcService : Service() {
             runCatching {
                 val i = Intent(ctx, FileVcService::class.java)
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
-            }.onFailure { L.w("文件变声前台服务启动失败：${it.message}"); gate.onDestroyed() }
+            }.onFailure { L.w("File voice-change foreground service start failed: ${it.message}"); gate.onDestroyed() }
         }
 
         fun update(ctx: Context, stage: String, p: Float) {

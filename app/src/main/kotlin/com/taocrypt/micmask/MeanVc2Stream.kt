@@ -53,7 +53,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
             val t0 = System.nanoTime()
             val out = LinkedHashMap<String, OrtSession>()
             try {
-                for (g in FILES.keys) out[g] = OrtLoad.create(env, file(g)?.takeIf { it.isFile } ?: throw IllegalStateException("缺 MeanVC2 模型 ${FILES[g]}")) {
+                for (g in FILES.keys) out[g] = OrtLoad.create(env, file(g)?.takeIf { it.isFile } ?: throw IllegalStateException("Missing MeanVC2 model ${FILES[g]}")) {
                     OrtSession.SessionOptions().apply {
                         setIntraOpNumThreads(threads); setInterOpNumThreads(1)
                         setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
@@ -103,7 +103,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
 
     /** Set the target voice/timbre (256-dim voiceprint, [SpeakerEmbedding] generated offline by the encoder) and clear streaming state */
     fun setTarget(emb: FloatArray) {
-        require(emb.size == 256) { "声纹应为 256 维，实际 ${emb.size}" }
+        require(emb.size == 256) { "Voiceprint should be 256-dim, actual ${emb.size}" }
         spk = emb.copyOf()
         run("gtm", -1, mapOf("spks" to ft(emb, 1, 256))) { r -> kMem = r.f("k_mem"); vMem = r.f("v_mem") }
         reset()
@@ -200,7 +200,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
                     newKv = Array(2 * LAYERS) { k ->
                         val name = if (k % 2 == 0) "new_k_cache${k / 2}" else "new_v_cache${k / 2}"
                         val sh = r.shape(name)
-                        check(sh.size == 4 && sh[0] == 1L && sh[1] == 2L && sh[3] == 64L) { "$name 形状 ${sh.contentToString()} 不是 [1,2,T,64]" }
+                        check(sh.size == 4 && sh[0] == 1L && sh[1] == 2L && sh[3] == 64L) { "$name shape ${sh.contentToString()} is not [1,2,T,64]" }
                         r.f(name)
                     }
                 }
@@ -251,7 +251,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
 
     /** Feed 16 kHz samples, return the converted samples produced this time (possibly empty) */
     fun process(samples: FloatArray): FloatArray {
-        check(spk != null) { "先 setTarget" }
+        check(spk != null) { "Call setTarget first" }
         val bnNew = encodeChunk(samples) ?: return FloatArray(0)
         bnBuffer = cat(bnBuffer, bnNew)
         val need = CHUNK_SIZE + BLOCK_SIZE

@@ -75,6 +75,22 @@ class BenchLocalizerTest {
     }
 
     @Test
+    fun englishLogInputMapsToIdAndZh() {
+        val en = "HuBERT NPU: unavailable on this device"
+        val id = BenchLocalizer.localize(en, english = false, indonesian = true)
+        check(id == "HuBERT NPU: tidak tersedia di HP ini") { "EN→ID: $id" }
+        val zh = BenchLocalizer.localize(en, english = false, indonesian = false)
+        check(zh == "HuBERT NPU：本机不可用") { "EN→ZH: $zh" }
+        val same = BenchLocalizer.localize(en, english = true, indonesian = false)
+        check(same == en) { "EN passthrough: $same" }
+        val npu = BenchLocalizer.localize("NPU vocoder · NEON vocoder", english = false, indonesian = true)
+        check(npu.contains("Vokoder NPU")) { "EN→ID vocoder: $npu" }
+        val zh2 = BenchLocalizer.localize("NPU vocoder", english = false, indonesian = false)
+        check(zh2.contains("声码器")) { "EN→ZH vocoder: $zh2" }
+        println("BenchLocalizer: english log input id/zh passed.")
+    }
+
+    @Test
     fun englishAndZhPassthrough() {
         val zh = "省电档：每步 500ms · 特征 234ms · 合成 232ms · 初筛估算负载 47%"
         val en = BenchLocalizer.localize(zh, english = true, indonesian = false)

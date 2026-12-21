@@ -158,7 +158,7 @@ class BOut {
 
 /** Simple big-endian reader; throws MmLinkException(E_PROTOCOL) on overflow */
 class BIn(private val b: ByteArray, var p: Int = 0, private val end: Int = b.size) {
-    private fun need(n: Int) { if (p + n > end) throw MmLinkException(MmLink.E_PROTOCOL, "消息截断") }
+    private fun need(n: Int) { if (p + n > end) throw MmLinkException(MmLink.E_PROTOCOL, "truncated message") }
     fun left() = end - p
     fun u8(): Int { need(1); return b[p++].toInt() and 0xff }
     fun u16(): Int { need(2); return ((b[p++].toInt() and 0xff) shl 8) or (b[p++].toInt() and 0xff) }
@@ -185,7 +185,7 @@ data class MmHello(
     companion object {
         fun decode(b: ByteArray): MmHello {
             val i = BIn(b)
-            if (!i.raw(4).contentEquals(MmLink.MAGIC)) throw MmLinkException(MmLink.E_PROTOCOL, "对方不是 MicMask Link 协议")
+            if (!i.raw(4).contentEquals(MmLink.MAGIC)) throw MmLinkException(MmLink.E_PROTOCOL, "peer is not speaking the MicMask Link protocol")
             val mn = i.u8(); val mx = i.u8()
             return MmHello(mn, mx, i.raw(16), i.str8(), i.str8(), i.raw(16), i.u32(), i.u8() != 0)
         }
@@ -378,14 +378,14 @@ object MmWire {
     /** TCP frame: u16 length (type + payload) | type | payload */
     fun frame(type: Int, body: ByteArray): ByteArray {
         val n = body.size + 1
-        if (n > MmLink.MAX_FRAME) throw MmLinkException(MmLink.E_PROTOCOL, "帧过长 $n")
+        if (n > MmLink.MAX_FRAME) throw MmLinkException(MmLink.E_PROTOCOL, "frame too long $n")
         return ByteArray(2 + n).also { it[0] = (n ushr 8).toByte(); it[1] = n.toByte(); it[2] = type.toByte(); System.arraycopy(body, 0, it, 3, body.size) }
     }
 
     /** Read one frame, returning (type, payload) */
     fun readFrame(inp: DataInputStream): Pair<Int, ByteArray> {
         val n = inp.readUnsignedShort()
-        if (n < 1) throw MmLinkException(MmLink.E_PROTOCOL, "空帧")
+        if (n < 1) throw MmLinkException(MmLink.E_PROTOCOL, "empty frame")
         val t = inp.readUnsignedByte()
         val b = ByteArray(n - 1); inp.readFully(b)
         return t to b
@@ -400,10 +400,10 @@ object MmWire {
     }
 
     fun open(box: GcmBox, body: ByteArray, replay: ReplayWindow): ByteArray {
-        if (body.size < 8 + MmLink.TAG) throw MmLinkException(MmLink.E_PROTOCOL, "SEALED 太短")
+        if (body.size < 8 + MmLink.TAG) throw MmLinkException(MmLink.E_PROTOCOL, "SEALED too short")
         val ctr = BIn(body).u64()
-        val pt = box.open(ctr, AAD_SEALED, 0, 1, body, 8, body.size - 8) ?: throw MmLinkException(MmLink.E_PROTOCOL, "控制消息认证失败")
-        if (!replay.accept(ctr)) throw MmLinkException(MmLink.E_PROTOCOL, "控制消息重放")
+        val pt = box.open(ctr, AAD_SEALED, 0, 1, body, 8, body.size - 8) ?: throw MmLinkException(MmLink.E_PROTOCOL, "control message authentication failed")
+        if (!replay.accept(ctr)) throw MmLinkException(MmLink.E_PROTOCOL, "control message replay")
         return pt
     }
     private val AAD_SEALED = byteArrayOf(MmLink.T_SEALED.toByte())

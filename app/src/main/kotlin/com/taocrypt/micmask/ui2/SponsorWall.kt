@@ -149,7 +149,7 @@ private suspend fun loadSponsors(ctx: Context): SponsorDoc? {
             Prefs.main(ctx).edit().putString(KEY, t).apply()
             return@withContext d
         }
-        L.w("赞赏墙：名单拉取失败，用缓存")
+        L.w("Sponsor wall: failed to fetch the list, using cache")
         null
     }
 }

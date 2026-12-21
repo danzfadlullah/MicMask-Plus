@@ -58,11 +58,11 @@ object ExtDirCheck {
         val why = unwritable(dir)
         val sp = ctx.getSharedPreferences("ext_dir", 0)
         if (why == null) {
-            if (sp.getBoolean(KEY, false)) { sp.edit().remove(KEY).apply(); L.i("外部数据目录已恢复可写：${dir?.path}") }
+            if (sp.getBoolean(KEY, false)) { sp.edit().remove(KEY).apply(); L.i("External data directory is writable again: ${dir?.path}") }
             return null
         }
         val first = !sp.getBoolean(KEY, false)
-        L.w("外部数据目录不可写：${dir?.path}（$why）；依赖它的功能（QQ 待发录音、TTS 文本、录音 / 输出、外部模型目录）可能失败；${if (first) "已提示用户" else "之前已提示过，本次不再提示"}")
+        L.w("External data directory is not writable: ${dir?.path} ($why); features depending on it (pending QQ recordings, TTS text, recordings / output, external model directory) may fail; ${if (first) "user has been notified" else "previously notified, not notifying again this time"}")
         if (!first) return null
         sp.edit().putBoolean(KEY, true).apply()
         return tr("The app's external data folder (Android/data/com.taocrypt.micmask) can't be written, so some features may fail. Delete that folder with a file manager or root, then restart the app")

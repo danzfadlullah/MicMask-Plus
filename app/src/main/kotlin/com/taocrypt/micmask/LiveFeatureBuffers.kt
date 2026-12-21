@@ -102,13 +102,13 @@ internal class LiveDecimator {
             val output = FloatArray(reference.size)
             nativeVerified = NeonVocoder.available() && invokeNative(probe, output, IntRange.EMPTY) &&
                 reference.indices.all { i -> reference[i].toRawBits() == output[i].toRawBits() }
-            if (nativeVerified == true) L.i("live 重采样：NEON 校验通过")
-            else L.w("live 重采样：NEON 校验失败，使用 Kotlin")
+            if (nativeVerified == true) L.i("live resample: NEON check passed")
+            else L.w("live resample: NEON check failed, using Kotlin")
         }
         if (nativeVerified != true) return false
         if (invokeNative(x, y, shared)) return true
         nativeVerified = false
-        L.w("live 重采样：NEON 调用失败，使用 Kotlin")
+        L.w("live resample: NEON call failed, using Kotlin")
         return false
     }
 

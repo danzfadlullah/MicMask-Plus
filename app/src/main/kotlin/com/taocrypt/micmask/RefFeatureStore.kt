@@ -73,7 +73,7 @@ object RefFeatureStore {
     fun load(ctx: android.content.Context, emo: String): Loaded? {
         val f = file(ctx, emo)
         if (!f.exists()) {
-            L.w("RefFeatureStore 缺少 $f")
+            L.w("RefFeatureStore missing $f")
             return null
         }
         val raf = RandomAccessFile(f, "r")
@@ -82,7 +82,7 @@ object RefFeatureStore {
             raf.readFully(magic)
             val magicStr = String(magic, Charsets.US_ASCII)
             require(magicStr == MAGIC || magicStr == MAGIC_V01) {
-                "refbin 魔数不符：$magicStr（期望 $MAGIC）"
+                "refbin magic mismatch: $magicStr (expected $MAGIC)"
             }
             val head = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
             raf.readFully(head.array())
@@ -101,8 +101,8 @@ object RefFeatureStore {
                 else IntArray(0)
 
             if (phones.isEmpty()) {
-                L.w("RefFeatureStore $emo 的 refbin 是 v01 或缺少 phones 段 —— " +
-                    "请重跑 tools/gsv_pack_refbin.py（参考音频是日文，端侧算不出 phone）")
+                L.w("RefFeatureStore $emo refbin is v01 or missing the phones section — " +
+                    "please rerun tools/gsv_pack_refbin.py (the reference audio is Japanese, phones cannot be computed on-device)")
             }
             L.i("RefFeatureStore $emo n_ssl=$nSsl n_prompt=$nPrompt n_refer=$nRefer n_phone=${phones.size}")
             return Loaded(emo, TtsEngine.RefFeatures(ssl, sv, prompt, refer, nSsl, phones))

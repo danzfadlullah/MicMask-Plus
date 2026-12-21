@@ -236,7 +236,7 @@ object Updater {
             last = if (e.code == 403 || e.code == 429) Exception(tr("Too many GitHub requests")) else e
         } catch (e: org.json.JSONException) { last = e
         } catch (e: java.io.IOException) { last = e }
-        L.i("更新：GitHub API 不通（${last.message}），改走通道清单（${if (beta) "测试版" else "稳定版"}）")
+        L.i("Update: GitHub API unreachable (${last.message}), falling back to channel manifest (${if (beta) "beta" else "stable"})")
         // Beta channel: read the channel manifest first; if an older release has no manifest, fall back to the latest update.json
         val urls = listOf(feedJson(beta)) + if (beta) listOf(UPDATE_JSON) else emptyList()
         fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("Empty manifest")) }
@@ -291,7 +291,7 @@ object Updater {
             n++
             offer(r)
         }
-        if (n < ms.size) L.i("拉取 $url：${waitMs / 1000}s 内 ${ms.size} 个镜像返回了 $n 个，取已拿到的最好结果")
+        if (n < ms.size) L.i("Fetch $url: within ${waitMs / 1000}s, $n of ${ms.size} mirrors responded; taking the best result obtained")
         best
     }
 
@@ -308,13 +308,13 @@ object Updater {
             _state.value = try {
                 val r = fetchRelease(ctx.applicationContext)
                 if (isNewer(r.tag, BuildConfig.VERSION_NAME)) {
-                    L.i("更新：发现 ${r.tag}${if (r.forces()) "（强制）" else ""}")
+                    L.i("Update: found ${r.tag}${if (r.forces()) " (forced)" else ""}")
                     if (r.forces()) forced.value = r
                     if (!silent || r.forces() || (autoCheck(ctx) && skipped(ctx) != r.tag)) dialog.value = true
                     State.Newer(r)
                 } else State.Latest(r.tag)
             } catch (e: Exception) {
-                L.w("更新：检查失败 ${e.message}")
+                L.w("Update: check failed ${e.message}")
                 State.Fail(e.message ?: tr("Check failed"))
             }
         }
@@ -362,7 +362,7 @@ object Updater {
         val direct = res.first()
         val good = res.drop(1).filter { it.ok }.sortedByDescending { it.bps }
         val bad = res.drop(1).filter { !it.ok }
-        L.i("更新：测速 " + res.joinToString { "${nameOf(it.base)}=${if (it.ok) "%.0fKB/s".format(it.bps / 1024) else "×"}" })
+        L.i("Update: speed test " + res.joinToString { "${nameOf(it.base)}=${if (it.ok) "%.0fKB/s".format(it.bps / 1024) else "×"}" })
         // Prefer direct when it is fast enough (>300KB/s)
         return if (direct.ok && (good.isEmpty() || direct.bps >= 300 * 1024 || direct.bps >= good.first().bps))
             listOf<String?>(null) + good.map { it.base } + bad.map { it.base }
@@ -391,10 +391,10 @@ object Updater {
                         _state.value = State.Downloading(r, got, total, name, bps)
                         progressNote(app, r.tag, got, total, name)
                     }
-                    L.i("更新：从 $name 下载完成 ${file.length()} 字节")
+                    L.i("Update: download from $name complete, ${file.length()} bytes")
                     done(app, r, file); return@launch
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                } catch (e: Exception) { err = "$name：${e.message}"; L.w("更新：$err，换下一个") }
+                } catch (e: Exception) { err = "$name：${e.message}"; L.w("Update: $err, trying the next one") }
             }
             UpdateService.stop(app); cancelNote(app)
             _state.value = State.Fail(err)
@@ -452,7 +452,7 @@ object Updater {
         runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { L.e("更新：拉起安装器失败", it) }
+        }.onFailure { L.e("Update: failed to launch installer", it) }
     }
 
     // ---------------------------------------------------------------- Notifications

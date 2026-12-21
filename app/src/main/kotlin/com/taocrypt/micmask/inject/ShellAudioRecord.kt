@@ -146,7 +146,7 @@ object ShellAudioRecord {
                     i == 1 -> attrs
                     t == IntArray::class.java -> if (intArrays++ == 0) srArr else session
                     t == Int::class.javaPrimitiveType -> if (intArrays < 2) (preInts.removeFirstOrNull()
-                        ?: throw IllegalStateException("native_setup 参数表对不上：${sig(pt)}")) else 0
+                        ?: throw IllegalStateException("native_setup parameter table does not match: ${sig(pt)}")) else 0
                     t == Long::class.javaPrimitiveType -> 0L
                     t == String::class.java -> pkgOverride ?: SHELL_PKG
                     t == Parcel::class.java -> {
@@ -156,12 +156,12 @@ object ShellAudioRecord {
                     }
                     t == cmType -> channelMasksObj
                     t == Boolean::class.javaPrimitiveType -> false
-                    else -> throw IllegalStateException("native_setup 有未知参数类型 ${t.name}：${sig(pt)}")
+                    else -> throw IllegalStateException("native_setup has unknown parameter type ${t.name}: ${sig(pt)}")
                 }
             }
-            if (preInts.isNotEmpty()) throw IllegalStateException("native_setup 参数表对不上：${sig(pt)}")
+            if (preInts.isNotEmpty()) throw IllegalStateException("native_setup parameter table does not match: ${sig(pt)}")
             val r = setup.invoke(rec, *args) as Int
-            if (r != AudioRecord.SUCCESS) throw IllegalStateException("native_setup 返回 $r（${sig(pt)}）")
+            if (r != AudioRecord.SUCCESS) throw IllegalStateException("native_setup returned $r (${sig(pt)})")
         } finally {
             runCatching { scoped?.close() }
         }

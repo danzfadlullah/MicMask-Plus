@@ -129,9 +129,9 @@ object TtsAssetStore {
                     out.outputStream().use { input.copyTo(it) }
                 }
                 n++
-            }.onFailure { L.w("解包 $name 失败：${it.message}") }
+            }.onFailure { L.w("unpack $name failed: ${it.message}") }
         }
-        if (n > 0) L.i("unpackTextAssets 解包 $n 个文件到 $dst")
+        if (n > 0) L.i("unpackTextAssets unpacked $n files to $dst")
         return n
     }
 
@@ -203,14 +203,14 @@ object TtsAssetStore {
                     out.outputStream().use { outs -> ins.copyTo(outs, 1 shl 20) }
                 }
                 copied++
-                L.i("导入 ${out.name} (%.1f MB)".format(out.length() / 1048576.0))
+                L.i("imported ${out.name} (%.1f MB)".format(out.length() / 1048576.0))
             } catch (t: Throwable) {
-                L.w("导入 ${out.name} 失败：${t.message}")
+                L.w("import of ${out.name} failed: ${t.message}")
                 runCatching { if (out.exists()) out.delete() }
             }
             onProgress?.invoke(done, jobs.size, out.name)
         }
-        if (absent > 0 && copied == 0) L.d("TTS：安装包未自带 $absent 个文件，需从模型仓库下载")
+        if (absent > 0 && copied == 0) L.d("TTS: installer bundle lacks $absent files; download from the model repository")
         return copied
     }
 

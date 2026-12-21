@@ -90,30 +90,30 @@ class PbIn(private val b: ByteArray, private var p: Int = 0, private val end: In
     fun varint(): Long {
         var r = 0L; var s = 0
         while (true) {
-            if (p >= end) throw PbFormatException("varint 截断")
+            if (p >= end) throw PbFormatException("truncated varint")
             val x = b[p++].toInt() and 0xff
             r = r or ((x and 0x7f).toLong() shl s)
             if (x and 0x80 == 0) return r
-            s += 7; if (s > 63) throw PbFormatException("varint 过长")
+            s += 7; if (s > 63) throw PbFormatException("varint too long")
         }
     }
-    fun fixed32(): Int { if (p + 4 > end) throw PbFormatException("fixed32 截断"); var x = 0; for (i in 0 until 4) x = x or ((b[p++].toInt() and 0xff) shl (8 * i)); return x }
-    fun lenDelim(): PbIn { val n = varint(); if (n < 0 || p + n > end) throw PbFormatException("长度越界"); val s = PbIn(b, p, (p + n).toInt()); p += n.toInt(); return s }
-    fun bytes(): ByteArray { val n = varint(); if (n < 0 || p + n > end) throw PbFormatException("长度越界"); val r = b.copyOfRange(p, (p + n).toInt()); p += n.toInt(); return r }
+    fun fixed32(): Int { if (p + 4 > end) throw PbFormatException("truncated fixed32"); var x = 0; for (i in 0 until 4) x = x or ((b[p++].toInt() and 0xff) shl (8 * i)); return x }
+    fun lenDelim(): PbIn { val n = varint(); if (n < 0 || p + n > end) throw PbFormatException("length out of bounds"); val s = PbIn(b, p, (p + n).toInt()); p += n.toInt(); return s }
+    fun bytes(): ByteArray { val n = varint(); if (n < 0 || p + n > end) throw PbFormatException("length out of bounds"); val r = b.copyOfRange(p, (p + n).toInt()); p += n.toInt(); return r }
     fun skip(wt: Int) {
         when (wt) {
             0 -> varint()
-            1 -> { if (p + 8 > end) throw PbFormatException("fixed64 截断"); p += 8 }
+            1 -> { if (p + 8 > end) throw PbFormatException("truncated fixed64"); p += 8 }
             2 -> lenDelim()
             5 -> fixed32()
-            else -> throw PbFormatException("不支持的线型 $wt")
+            else -> throw PbFormatException("unsupported wire type $wt")
         }
     }
     inline fun fields(on: (Int, Int) -> Boolean) {
         while (more()) {
             val t = varint().toInt()
             val f = t ushr 3; val wt = t and 7
-            if (f == 0) throw PbFormatException("字段号 0")
+            if (f == 0) throw PbFormatException("field number 0")
             if (!on(f, wt)) skip(wt)
         }
     }
@@ -156,9 +156,9 @@ object MicYouCodec {
 
     /** TCP frame header -> payload length; throws on bad magic/length (same as the desktop parse_frame_header: negative values and values over 1 MiB are rejected) */
     fun tcpHeaderLen(h: ByteArray): Int {
-        if (rdBe32(h, 0) != MicYou.PACKET_MAGIC) throw PbFormatException("TCP 帧魔数不对")
+        if (rdBe32(h, 0) != MicYou.PACKET_MAGIC) throw PbFormatException("bad TCP frame magic")
         val n = rdBe32(h, 4)
-        if (n < 0 || n > MicYou.MAX_CONTROL_PAYLOAD) throw PbFormatException("TCP 帧长度不合法：$n")
+        if (n < 0 || n > MicYou.MAX_CONTROL_PAYLOAD) throw PbFormatException("invalid TCP frame length: $n")
         return n
     }
 

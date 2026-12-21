@@ -124,7 +124,7 @@ class Recorder(private val ctx: Context) {
                 if (r != null && r.state == AudioRecord.STATE_INITIALIZED) {
                     created = r
                     chosenRate = rate
-                    L.i("录音就绪：source=$src rate=$rate buf=${bufBytes}B")
+                    L.i("Recording ready: source=$src rate=$rate buf=${bufBytes}B")
                     break@outer
                 }
                 try { r?.release() } catch (_: Exception) {}
@@ -137,7 +137,7 @@ class Recorder(private val ctx: Context) {
             rec.startRecording()
         } catch (t: Throwable) {
             try { rec.release() } catch (_: Exception) {}
-            L.e("startRecording 失败", t)
+            L.e("startRecording failed", t)
             return tr("Can't start recording: {0}", t.message)
         }
         if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -164,7 +164,7 @@ class Recorder(private val ctx: Context) {
             val n = rec.read(frame, 0, frame.size)
             if (n <= 0) {
                 if (n < 0) {
-                    L.e("AudioRecord.read 返回 $n，录音线程退出")
+                    L.e("AudioRecord.read returned $n, recording thread exiting")
                     break
                 }
                 continue
@@ -235,10 +235,10 @@ class Recorder(private val ctx: Context) {
         val clipped = peakAbs >= 0.985f
         val tooQuiet = peakAbs < QUIET_THRESHOLD
         L.i(
-            "录音结束：%.2f 秒 @%dHz -> %s，peak=%.5f%s%s".format(
+            "Recording finished: %.2f s @%dHz -> %s, peak=%.5f%s%s".format(
                 total.toFloat() / rate, rate, file.name, peakAbs,
-                if (clipped) "（可能削波）" else "",
-                if (tooQuiet) "（几乎没收到声音）" else "",
+                if (clipped) " (possibly clipped)" else "",
+                if (tooQuiet) " (almost no sound captured)" else "",
             )
         )
         return Result(at16k, file, total.toFloat() / rate, rate, clipped, tooQuiet)

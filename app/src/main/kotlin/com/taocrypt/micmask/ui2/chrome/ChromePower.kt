@@ -39,11 +39,11 @@ object PowerSave {
                     val v = read(app)
                     if (v != _on.value) {
                         _on.value = v
-                        runCatching { com.taocrypt.micmask.L.i(if (v) "系统省电模式：开（按外观设置关闭模糊）" else "系统省电模式：关") }
+                        runCatching { com.taocrypt.micmask.L.i(if (v) "System power-saving mode: on (blur off per appearance setting)" else "System power-saving mode: off") }
                     }
                 }
             }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
-        }.onFailure { runCatching { com.taocrypt.micmask.L.w("注册省电模式监听失败：${it.message ?: it.javaClass.simpleName}") } }
+        }.onFailure { runCatching { com.taocrypt.micmask.L.w("Failed to register power-saving mode listener: ${it.message ?: it.javaClass.simpleName}") } }
     }
 
     private fun read(ctx: Context): Boolean = runCatching {

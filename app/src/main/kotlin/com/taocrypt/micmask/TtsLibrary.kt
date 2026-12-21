@@ -89,13 +89,13 @@ object TtsLibrary {
         if (!src.exists()) return
         val dst = File(dir(ctx), src.name)
         runCatching { if (!dst.exists() || dst.length() != src.length()) src.copyTo(dst, overwrite = true) }
-            .onFailure { L.w("TtsLibrary 拷贝失败：${it.message}"); return }
+            .onFailure { L.w("TtsLibrary copy failed: ${it.message}"); return }
 
         val rows = list(ctx).filter { it.file.name != dst.name }.toMutableList()
         rows.add(Entry(dst, 0, System.currentTimeMillis(), emo, text))
         val kept = evict(rows)
         writeIndex(ctx, kept)
-        L.i("TtsLibrary 收录 ${dst.name}（${text.take(12)}…），当前 ${kept.size}/$MAX 条")
+        L.i("TtsLibrary stored ${dst.name} (${text.take(12)}…), now ${kept.size}/$MAX entries")
     }
 
     /** Record one use: count +1 and refresh last-used time. Called by the UI on preview / set-as-pending-send. */
@@ -106,13 +106,13 @@ object TtsLibrary {
             else it
         }
         writeIndex(ctx, rows)
-        L.i("TtsLibrary 使用计数 ${e.file.name} ${e.count} -> ${e.count + 1}")
+        L.i("TtsLibrary use count ${e.file.name} ${e.count} -> ${e.count + 1}")
     }
 
     fun remove(ctx: Context, e: Entry) {
         runCatching { e.file.delete() }
         writeIndex(ctx, list(ctx).filter { it.file.name != e.file.name })
-        L.i("TtsLibrary 删除 ${e.file.name}")
+        L.i("TtsLibrary deleted ${e.file.name}")
     }
 
     /** Over the cap, evict by LFU: lowest count first, ties to the longest-unused */
@@ -121,7 +121,7 @@ object TtsLibrary {
             val victim = rows.minWithOrNull(
                 compareBy<Entry> { it.count }.thenBy { it.lastUsed }
             ) ?: break
-            L.i("TtsLibrary LFU 淘汰 ${victim.file.name}（计数=${victim.count}）")
+            L.i("TtsLibrary LFU-evicted ${victim.file.name} (count=${victim.count})")
             runCatching { victim.file.delete() }
             rows.remove(victim)
         }
@@ -147,7 +147,7 @@ object TtsLibrary {
                     text = if (p.size >= 5) p.subList(4, p.size).joinToString("\t") else "",
                 )
             }
-        }.onFailure { L.w("TtsLibrary 索引读取失败：${it.message}") }.getOrDefault(emptyList())
+        }.onFailure { L.w("TtsLibrary index read failed: ${it.message}") }.getOrDefault(emptyList())
     }
 
     private fun writeIndex(ctx: Context, rows: List<Entry>) {
@@ -158,6 +158,6 @@ object TtsLibrary {
                     it.text.replace('\t', ' ').replace('\n', ' ')
             }
             indexFile(ctx).writeText(body)
-        }.onFailure { L.w("TtsLibrary 索引写入失败：${it.message}") }
+        }.onFailure { L.w("TtsLibrary index write failed: ${it.message}") }
     }
 }

@@ -55,8 +55,8 @@ object OrtLoad {
                     options.addConfigEntry("session.use_ort_model_bytes_for_initializers", "1")
                     env.createSession(buf, options)
                 }
-            }.onFailure { L.e("ort 缓存加载失败，删除并回退 onnx：${c.name}", it); c.delete() }.getOrNull()
-            if (s != null) { L.i("ort mmap 加载 ${f.name} 用时 ${(System.nanoTime() - t) / 1_000_000}ms"); return s }
+            }.onFailure { L.e("ort cache load failed, deleting and falling back to onnx: ${c.name}", it); c.delete() }.getOrNull()
+            if (s != null) { L.i("ort mmap loaded ${f.name} in ${(System.nanoTime() - t) / 1_000_000}ms"); return s }
         }
         // First time: load normally, and save .ort as a side effect
         val t = System.nanoTime()
@@ -75,9 +75,9 @@ object OrtLoad {
         }.getOrElse {
             tmp.delete()
             // round7 N14: the file itself is corrupt (truncated / not ONNX): no longer misleadingly reports "save failed" and retries, directly report the readable "model file corrupted"
-            if (corrupt(it)) { L.e("ort 模型文件损坏：${f.name}（${f.length() shr 20}MB）", it); throw IllegalStateException(corruptMsg(f.name), it) }
+            if (corrupt(it)) { L.e("ort model file corrupted: ${f.name} (${f.length() shr 20}MB)", it); throw IllegalStateException(corruptMsg(f.name), it) }
             // Save failure must not affect use: load again without saving
-            L.e("ort 另存失败，直接加载 ${f.name}", it)
+            L.e("ort save-aside failed, loading ${f.name} directly", it)
             return try {
                 create(env, f.absolutePath, mk)
             } catch (e: Throwable) {
@@ -85,8 +85,8 @@ object OrtLoad {
                 throw e
             }
         }
-        if (canSave) { if (tmp.isFile && tmp.length() > 0 && tmp.renameTo(c)) L.i("ort 已生成缓存 ${c.name}（${c.length() shr 20}MB）") else tmp.delete() }
-        L.i("ort 首次加载 ${f.name} 用时 ${(System.nanoTime() - t) / 1_000_000}ms")
+        if (canSave) { if (tmp.isFile && tmp.length() > 0 && tmp.renameTo(c)) L.i("ort cache generated ${c.name} (${c.length() shr 20}MB)") else tmp.delete() }
+        L.i("ort first load of ${f.name} took ${(System.nanoTime() - t) / 1_000_000}ms")
         return s
     }
 

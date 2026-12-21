@@ -7,10 +7,22 @@ package com.taocrypt.micmask
  */
 object BenchLocalizer {
     fun localize(s: String, english: Boolean, indonesian: Boolean): String {
-        if (!english && !indonesian) return s
         var out = s
-        val table = if (indonesian) ID_TABLE else EN_TABLE
-        for ((zh, loc) in table) out = out.replace(zh, loc)
+        when {
+            indonesian -> {
+                // Log shell sekarang berbahasa Inggris. Tabel lama (Mandarin→Indonesia) tetap
+                // dipakai untuk sisa string Mandarin (mis. engineState), lalu peta turunan
+                // Inggris→Indonesia untuk log baru.
+                for ((zh, loc) in ID_TABLE) out = out.replace(zh, loc)
+                for ((en, loc) in EN_TO_ID) out = out.replace(en, loc)
+            }
+            english -> for ((zh, loc) in EN_TABLE) out = out.replace(zh, loc)
+            else -> {
+                // Bahasa Mandarin: ubah log Inggris kembali ke Mandarin lewat peta turunan.
+                for ((zh, loc) in EN_TABLE) out = out.replace(zh, loc)
+                for ((en, loc) in EN_TO_ZH) out = out.replace(en, loc)
+            }
+        }
         return out
     }
 
@@ -217,4 +229,11 @@ object BenchLocalizer {
         "，" to ", ",
         "：" to ": ",
     )
+
+    // Peta turunan untuk log berbahasa Inggris: diambil dari tabel Mandarin→Inggris/Indonesia
+    // yang sama, jadi tidak ada string baru yang perlu dirawat ganda.
+    private val EN_TO_ZH: List<Pair<String, String>> = EN_TABLE.map { (zh, en) -> en to zh }
+    private val EN_TO_ID: List<Pair<String, String>> = EN_TABLE.mapNotNull { (zh, en) ->
+        ID_TABLE.firstOrNull { it.first == zh }?.let { en to it.second }
+    }
 }

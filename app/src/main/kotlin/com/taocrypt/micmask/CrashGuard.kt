@@ -76,7 +76,7 @@ object CrashGuard {
         write(f(c, "streak"), streak.toString())
         if (f(c, "safe_once").let { it.exists() && it.delete() }) safeMode = true
         if (streak >= 2) { safeMode = true; autoSafe = true }
-        if (safeMode) L.w("安全模式启动：${if (autoSafe) "连续 $streak 次启动崩溃，自动进入" else "用户选择"}；本次不自动启动插件、不恢复悬浮窗、传音不自动连接")
+        if (safeMode) L.w("Safe mode start: ${if (autoSafe) "auto-entered after $streak consecutive startup crashes" else "user selected"}; this time plugins will not auto-start, the floating window will not be restored, and audio link will not auto-connect")
         val prompt = crashed && !f(c, "prompted_${prev.hashCode()}").exists()
         if (prompt) {
             write(f(c, "prompted_${prev.hashCode()}"), "1")

@@ -37,9 +37,9 @@ class PerfHint(private val ctx: () -> Context?) {
         closeGroup()
         reports = 0
         disabled = Build.VERSION.SDK_INT < 31
-        if (disabled) L.i("ADPF：系统 API ${Build.VERSION.SDK_INT} < 31，跳过 PerformanceHint")
+        if (disabled) L.i("ADPF: system API ${Build.VERSION.SDK_INT} < 31, skipping PerformanceHint")
         else {
-            L.i("ADPF：本次目标 ${target / 1_000_000}ms（$mode）")
+            L.i("ADPF: target for this run ${target / 1_000_000}ms ($mode)")
             update(stages, helpers, target)
         }
     }
@@ -51,13 +51,13 @@ class PerfHint(private val ctx: () -> Context?) {
             val session = current as? PerformanceHintManager.Session ?: return
             if (target != targetNs) {
                 session.updateTargetWorkDuration(target)
-                if (targetNs != 0L) L.i("ADPF：目标 ${targetNs / 1_000_000}ms → ${target / 1_000_000}ms")
+                if (targetNs != 0L) L.i("ADPF: target ${targetNs / 1_000_000}ms → ${target / 1_000_000}ms")
                 targetNs = target
             }
             session.reportActualWorkDuration(actualNs)
-            if (++reports == 1L) L.i("ADPF：首次上报 实际 ${actualNs / 1_000_000}ms / 目标 ${target / 1_000_000}ms")
+            if (++reports == 1L) L.i("ADPF: first report, actual ${actualNs / 1_000_000}ms / target ${target / 1_000_000}ms")
         } catch (t: Throwable) {
-            L.w("ADPF：上报失败，本次运行停用：${t.javaClass.simpleName}: ${t.message}")
+            L.w("ADPF: report failed, disabled for this run: ${t.javaClass.simpleName}: ${t.message}")
             close()
         }
     }
@@ -68,18 +68,18 @@ class PerfHint(private val ctx: () -> Context?) {
             val pm = ctx()?.getSystemService(PerformanceHintManager::class.java)
             if (pm == null) {
                 disabled = true
-                L.i("ADPF：无法取得 PerformanceHintManager，本次运行跳过")
+                L.i("ADPF: cannot obtain PerformanceHintManager, skipping for this run")
                 return null
             }
             val session = pm.createHintSession(tids.toIntArray(), target)
-            if (session == null) L.i("ADPF：系统未接受线程组 tids=$tids")
+            if (session == null) L.i("ADPF: system did not accept the thread group tids=$tids")
             else {
                 targetNs = target
-                L.i("ADPF：已建 PerformanceHint 会话，目标 ${target / 1_000_000}ms，线程 ${tids.size} 个 tids=$tids")
+                L.i("ADPF: PerformanceHint session created, target ${target / 1_000_000}ms, ${tids.size} threads tids=$tids")
             }
             return session
         } catch (t: Throwable) {
-            L.i("ADPF：线程组不可用 tids=$tids（${t.javaClass.simpleName}: ${t.message}）")
+            L.i("ADPF: thread group unavailable tids=$tids (${t.javaClass.simpleName}: ${t.message})")
             return null
         }
     }

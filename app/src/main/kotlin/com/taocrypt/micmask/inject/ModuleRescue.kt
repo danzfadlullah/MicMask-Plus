@@ -29,7 +29,7 @@ object ModuleRescue {
         val r = rescue(ctx)
         val m = mode(ctx)
         val seen = prefs(ctx).getLong("seen_epoch", 0L)
-        if (r == null || !ModuleRescueInfo.shouldPrompt(r, seen, m)) null else r.also { L.w("MicMask 模块自救：${r.time} 上次开机没完成，模块已降为 ${r.mode}（原因猜测 ${r.reason}，管理器 ${r.manager}，快照 ${r.incident.ifEmpty { "-" }}）；当前状态 $m") }
+        if (r == null || !ModuleRescueInfo.shouldPrompt(r, seen, m)) null else r.also { L.w("MicMask module rescue: ${r.time} last boot did not finish, module downgraded to ${r.mode} (suspected cause ${r.reason}, manager ${r.manager}, snapshot ${r.incident.ifEmpty { "-" }}); current state $m") }
     }.getOrNull()
 
     fun markSeen(ctx: Context, r: ModuleRescueInfo.Rescue?) {
@@ -49,7 +49,7 @@ object ModuleRescue {
     fun restore(kind: ModuleRescueInfo.Kind): Pair<String?, String> {
         val out = su(ModuleRescueInfo.restoreScript(kind))
         val m = ModuleRescueInfo.parseRestore(out)
-        L.i("MicMask 模块自救：恢复 $kind → ${m ?: "失败"}（${out.replace('\n', ' ').take(200)}）")
+        L.i("MicMask module rescue: restore $kind → ${m ?: "failed"} (${out.replace('\n', ' ').take(200)})")
         return m to out
     }
 

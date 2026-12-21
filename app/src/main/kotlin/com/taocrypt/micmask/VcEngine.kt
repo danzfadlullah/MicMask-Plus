@@ -63,12 +63,12 @@ class VcEngine(private val modelDirs: List<File>) {
                     "xnnpack" -> try {
                         addXnnpack(HashMap())
                     } catch (t: Throwable) {
-                        L.e("addXnnpack 失败，退回 CPU", t)
+                        L.e("addXnnpack failed, falling back to CPU", t)
                     }
                     "nnapi" -> try {
                         addNnapi()
                     } catch (t: Throwable) {
-                        L.e("addNnapi 失败，退回 CPU", t)
+                        L.e("addNnapi failed, falling back to CPU", t)
                     }
                 }
                 if (profile) profileDir?.let {
@@ -76,7 +76,7 @@ class VcEngine(private val modelDirs: List<File>) {
                     try {
                         enableProfiling(it.absolutePath)
                     } catch (t: Throwable) {
-                        L.e("enableProfiling 失败", t)
+                        L.e("enableProfiling failed", t)
                     }
                 }
             }
@@ -112,12 +112,12 @@ class VcEngine(private val modelDirs: List<File>) {
                 try {
                     index = FaissIvfIndex.load(idxFile)
                 } catch (t: Throwable) {
-                    L.e("index 加载失败，退化为不使用检索", t)
+                    L.e("index load failed, degrading to no retrieval", t)
                     onLog(tr("Index failed to load, skipped"))
                     index = null
                 }
             } else {
-                L.i("index 缺失，跳过检索")
+                L.i("index missing, skipping retrieval")
             }
         }
 
@@ -131,7 +131,7 @@ class VcEngine(private val modelDirs: List<File>) {
      */
     fun setBlockParallelism(n: Int) {
         pipeline?.blockParallelism = n
-        L.i("net_g 块并行度 -> $n")
+        L.i("net_g block parallelism -> $n")
     }
 
     /**
@@ -173,7 +173,7 @@ class VcEngine(private val modelDirs: List<File>) {
         val all = Wav.readF32(file, n)
         val per = 192 * p.blockFrames
         val blocks = if (per > 0) n / per else 0
-        L.i("装载基准噪声 ${file.name}: $n 值 -> $blocks 块 x $per")
+        L.i("loaded reference noise ${file.name}: $n values -> $blocks blocks x $per")
         p.rndProvider = { blk ->
             if (blk in 0 until blocks) all.copyOfRange(blk * per, (blk + 1) * per) else null
         }
@@ -200,7 +200,7 @@ class VcEngine(private val modelDirs: List<File>) {
                 else -> names += "$k=${v}"
             }
         }
-        L.i("debug 转储：" + names.joinToString(", "))
+        L.i("debug dump: " + names.joinToString(", "))
         Wav.writeF32(File(outDir, "out_40000_dump.f32"), out)
         return out
     }

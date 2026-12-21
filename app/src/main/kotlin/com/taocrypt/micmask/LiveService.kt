@@ -35,7 +35,7 @@ class LiveService : Service() {
 
         fun stop(ctx: Context) {
             // startForeground not yet called: cannot stopService directly; remember it and stopSelf after startForeground in onStartCommand
-            if (starting) { pendingStop = true; pending = null; L.i("LiveService：启动中收到停止，等前台通知挂上后再停"); return }
+            if (starting) { pendingStop = true; pending = null; L.i("LiveService: stop received while starting, will stop after the foreground notification is attached"); return }
             ctx.stopService(Intent(ctx, LiveService::class.java))
         }
 
@@ -104,11 +104,11 @@ class LiveService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, tr("Live Voice Changing"), NotificationManager.IMPORTANCE_LOW))
         // round7 N12: attach the foreground notification first thing (must startForeground promptly after startForegroundService, otherwise crash)
-        runCatching { goForeground() }.onFailure { L.w("LiveService：挂前台通知失败：${it.message}") }
+        runCatching { goForeground() }.onFailure { L.w("LiveService: failed to attach the foreground notification: ${it.message}") }
         starting = false
         if (pendingStop) {
             pendingStop = false; pending = null
-            L.i("LiveService：启动前已收到停止，挂上前台通知后立即停止")
+            L.i("LiveService: stop received before start, stopping immediately after the foreground notification is attached")
             stopSelf(); return START_NOT_STICKY
         }
         when (intent?.action) {
@@ -148,7 +148,7 @@ class LiveService : Service() {
         // Other modes still use only mediaPlayback (recording is in the shell process) and do not enter here
         if (Build.VERSION.SDK_INT >= 30 && MicInjector.privMode && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
-                .onFailure { L.w("系统权限模式：麦克风前台服务启动失败（${it.message}），退回媒体播放类型，切后台后录音可能被静音"); startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
+                .onFailure { L.w("System-permission mode: microphone foreground service start failed (${it.message}), falling back to media playback type; recording may be muted after switching to background"); startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
         } else if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(NID, n)
     }

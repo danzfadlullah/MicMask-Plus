@@ -146,11 +146,11 @@ object HeadsetLoopTest {
                 tr("Can't create AudioRecord (microphone in use?)"), false
             )
 
-        L.i("HeadsetLoopTest 录音就绪 source=$usedSource rate=$usedRate")
+        L.i("HeadsetLoopTest recording ready source=$usedSource rate=$usedRate")
 
         // ---------- 2. Stage A: silence baseline ----------
         val silent = measure(recorder, playFile = null, seconds = 2.0, loop = false)
-        L.i("HeadsetLoopTest 静音基线：${"%.1f".format(silent)} dBFS")
+        L.i("HeadsetLoopTest silence baseline: ${"%.1f".format(silent)} dBFS")
 
         // ---------- 3. Stage B: playback + recording ----------
         val (loopDb, outDev) = measureWithPlayback(ctx, recorder, wav)
@@ -181,7 +181,7 @@ object HeadsetLoopTest {
             am.startBluetoothSco()
             scoStarted = am.isBluetoothScoOn
             Thread.sleep(1200)   // Wait for the SCO link to come up
-            L.i("HeadsetLoopTest SCO 启动=$scoStarted isScoOn=${am.isBluetoothScoOn}")
+            L.i("HeadsetLoopTest SCO started=$scoStarted isScoOn=${am.isBluetoothScoOn}")
 
             // On API 31+ the communication device can also be pinned to the headset
             if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -199,8 +199,8 @@ object HeadsetLoopTest {
             val (loop2, out2) = measureWithPlayback(ctx, recorder, wav)
             scoGain = loop2 - silent2
             scoOutDev = out2
-            L.i("HeadsetLoopTest SCO 对照：静音=${"%.1f".format(silent2)} 回环=${"%.1f".format(loop2)} gain=${"%.1f".format(loop2 - silent2)}dB")
-        }.onFailure { L.w("HeadsetLoopTest SCO 实验失败：${it.message}") }
+            L.i("HeadsetLoopTest SCO comparison: silence=${"%.1f".format(silent2)} loopback=${"%.1f".format(loop2)} gain=${"%.1f".format(loop2 - silent2)}dB")
+        }.onFailure { L.w("HeadsetLoopTest SCO experiment failed: ${it.message}") }
 
         runCatching {
             @Suppress("DEPRECATION")
@@ -222,8 +222,8 @@ object HeadsetLoopTest {
                 spGain >= 5.0 -> tr("⚠️ Speaker is audible but weak (+{0} dB), turn up the volume", "%.1f".format(spGain))
                 else -> tr("❌ Speaker not audible either ({0} dB)", "%.1f".format(spGain))
             }
-            L.i("SpeakerLoop 结论=$spVerdict 输出=$spOut")
-        }.onFailure { L.w("SpeakerLoop 实验失败：${it.message}") }
+            L.i("SpeakerLoop verdict=$spVerdict output=$spOut")
+        }.onFailure { L.w("SpeakerLoop experiment failed: ${it.message}") }
 
         // Prefer the SCO control group: that is the real criterion for "whether the approach works"
         val bestGain = maxOf(gain, scoGain ?: -999.0)
@@ -248,7 +248,7 @@ object HeadsetLoopTest {
         }
 
         L.i(
-            "HeadsetLoopTest 结论=$verdict 输出=$outDev 输入=$inDev " +
+            "HeadsetLoopTest verdict=$verdict output=$outDev input=$inDev " +
                 "gain=${"%.1f".format(gain)}dB"
         )
 
@@ -351,13 +351,13 @@ object HeadsetLoopTest {
                 ?: tr("Unknown")
 
             val loop = readEnergy(recorder, 3.0)
-            L.i("SpeakerLoop 静音=${"%.1f".format(silent)} 播放=${"%.1f".format(loop)} " +
-                "输出=$outName 音量=$maxVol/$maxVol")
+            L.i("SpeakerLoop silence=${"%.1f".format(silent)} playback=${"%.1f".format(loop)} " +
+                "output=$outName volume=$maxVol/$maxVol")
 
             am.setStreamVolume(AudioManager.STREAM_MUSIC, oldVol, 0)
             return Triple(silent, loop, outName)
         } catch (t: Throwable) {
-            L.e("SpeakerLoop 失败", t)
+            L.e("SpeakerLoop failed", t)
             return Triple(-140.0, -140.0, tr("Failed: {0}", t.message))
         } finally {
             try { recorder.stop() } catch (_: Exception) {}
@@ -410,7 +410,7 @@ object HeadsetLoopTest {
             val e = readEnergy(rec, 3.0)
             return e to outName
         } catch (t: Throwable) {
-            L.e("HeadsetLoopTest 播放失败", t)
+            L.e("HeadsetLoopTest playback failed", t)
             return -140.0 to tr("Playback failed: {0}", t.message)
         } finally {
             try { mp?.stop() } catch (_: Exception) {}
@@ -438,7 +438,7 @@ object HeadsetLoopTest {
             got += n
         }
         if (got == 0) return -140.0
-        L.i("HeadsetLoopTest 读到 $got 采样，peak=${"%.3f".format(sqrt(sum2 / got) * 3.3)}")
+        L.i("HeadsetLoopTest read $got samples, peak=${"%.3f".format(sqrt(sum2 / got) * 3.3)}")
         return dbOf(sqrt(sum2 / got))
     }
 }

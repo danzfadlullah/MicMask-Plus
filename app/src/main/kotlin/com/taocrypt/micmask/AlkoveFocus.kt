@@ -119,13 +119,13 @@ class AlkoveFocus(private val dir: File) {
                 runCatching {
                     if (j == null) f.delete()
                     else { f.parentFile?.mkdirs(); val tmp = File(f.path + ".part"); tmp.writeText(j); f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException("rename ${f.name}") }
-                }.onSuccess { L.i("聚焦：声纹已${if (j == null) "删除（按就近人声）" else "保存 ${j.length} 字节"} → ${f.path}") }
-                    .onFailure { L.e("聚焦：声纹写入 ${f.path} 失败", it) }
+                }.onSuccess { L.i("Focus: voiceprint ${if (j == null) "deleted (using nearest voice)" else "saved (${j.length} bytes)"} → ${f.path}") }
+                    .onFailure { L.e("Focus: failed to write voiceprint to ${f.path}", it) }
                 // While running: at the enrolled tier swap the voiceprint in place (Alkove applies it at the next silence segment, no rebuild); on a tier mismatch the worker rebuilds at the new tier
-                synchronized(lock) { live?.let { l -> if (liveLevel == LV_FULL) runCatching { l.setVoiceprint(readPrint()) }.onFailure { L.w("聚焦：运行中更新声纹失败：${it.message}") } else liveLevel = -1 } }
+                synchronized(lock) { live?.let { l -> if (liveLevel == LV_FULL) runCatching { l.setVoiceprint(readPrint()) }.onFailure { L.w("Focus: failed to update voiceprint while running: ${it.message}") } else liveLevel = -1 } }
             }
         }
-        if (on != enabled) L.i("声纹聚焦（Alkove）→ ${if (on) "开" else "关"}")
+        if (on != enabled) L.i("Voiceprint focus (Alkove) → ${if (on) "on" else "off"}")
         enabled = on
         if (on) { preload(); ensureWorker() } else { synchronized(lock) { live?.let { runCatching { it.close() } }; live = null; liveLevel = -1 }; note = "" }
     }
@@ -146,16 +146,16 @@ class AlkoveFocus(private val dir: File) {
         loading = true
         Thread({
             try {
-                if (!Alkove.supported) throw IllegalStateException("本机 ABI 没有 Alkove 原生库（只有 arm64-v8a / x86_64）")
+                if (!Alkove.supported) throw IllegalStateException("This device's ABI has no Alkove native library (only arm64-v8a / x86_64)")
                 val miss = AlkoveStore.FILES.filter { !File(dir, it).isFile }
-                if (miss.isNotEmpty()) throw IllegalStateException("模型未送达：${miss.joinToString()}")
+                if (miss.isNotEmpty()) throw IllegalStateException("Models not delivered: ${miss.joinToString()}")
                 val t0 = System.nanoTime()
                 Alkove.configure(dir = dir)
                 models = Models.load(NAMES, dir = dir)
-                L.i("聚焦：模型已加载（Alkove ${Alkove.version}，${NAMES.joinToString("+")}，用时 ${(System.nanoTime() - t0) / 1_000_000}ms）")
+                L.i("Focus: model loaded (Alkove ${Alkove.version}, ${NAMES.joinToString("+")}, took ${(System.nanoTime() - t0) / 1_000_000}ms)")
             } catch (t: Throwable) {
                 loadErr = t.message ?: t.javaClass.simpleName
-                L.e("聚焦：模型加载失败，本次变声旁路原始声音", t)
+                L.e("Focus: model load failed, bypassing to raw audio this time", t)
             } finally { loading = false }
         }, "alkove-load").start()
     }
@@ -164,8 +164,8 @@ class AlkoveFocus(private val dir: File) {
     private fun readPrint(): Voiceprint? {
         val f = printFile
         if (!f.isFile) { hasPrint = false; return null }
-        val vp = runCatching { Voiceprint.fromJson(f.readText()) }.onFailure { L.w("聚焦：声纹读取失败：${it.message}") }.getOrNull()
-        if (vp == null) L.w("聚焦：已存声纹与当前 Timbre 版本不符或已损坏，按就近人声运行；请重新注册")
+        val vp = runCatching { Voiceprint.fromJson(f.readText()) }.onFailure { L.w("Focus: failed to read voiceprint: ${it.message}") }.getOrNull()
+        if (vp == null) L.w("Focus: stored voiceprint does not match the current Timbre version or is corrupted; running with nearest voice, please re-enroll")
         hasPrint = vp != null
         return vp
     }
@@ -196,7 +196,7 @@ class AlkoveFocus(private val dir: File) {
                         if (lv != LV_BYPASS) {
                             val vp = if (lv == LV_FULL) readPrint() else { hasPrint = printFile.isFile; null }
                             live = Live(m, SR, gate = false, normalize = false, voiceprint = vp, sleep = true)
-                            L.i("聚焦：开始（独立线程；48k→16k Focus→48k，算法延迟约 17–33ms；声纹=${if (vp != null) "已注册" else if (lv == LV_NEAR && hasPrint) "已注册但按就近人声（降级）" else "未注册，按就近人声"}；gate=关 normalize=关 sleep=开）")
+                            L.i("Focus: started (dedicated thread; 48k→16k Focus→48k, algorithm latency approx. 17–33ms; voiceprint=${if (vp != null) "enrolled" else if (lv == LV_NEAR && hasPrint) "enrolled but using nearest voice (degraded)" else "not enrolled, using nearest voice"}; gate=off normalize=off sleep=on)")
                         }
                         liveLevel = lv
                     }
@@ -216,7 +216,7 @@ class AlkoveFocus(private val dir: File) {
                 }
             } catch (t: Throwable) {
                 fail = "处理出错：${t.message ?: t.javaClass.simpleName}"
-                L.e("聚焦：处理出错，本次变声改为旁路原始声音", t)
+                L.e("Focus: processing error, bypassing to raw audio this time", t)
                 synchronized(lock) { live?.let { runCatching { it.close() } }; live = null; liveLevel = -1 }
             }
             synchronized(q) {
@@ -281,7 +281,7 @@ class AlkoveFocus(private val dir: File) {
             }
         }
         val r = fail ?: why?.takeIf { enabled }
-        if (r != lastReason) { if (r != null) L.w("聚焦：旁路（$r）") else if (lastReason != null) L.i("聚焦：恢复处理"); lastReason = r }
+        if (r != lastReason) { if (r != null) L.w("Focus: bypass ($r)") else if (lastReason != null) L.i("Focus: processing resumed"); lastReason = r }
         if (enabled && now - statT >= STAT_NS) { report(now); statT = now }
         return when (parts.size) {
             0 -> ShortArray(0)
@@ -314,11 +314,11 @@ class AlkoveFocus(private val dir: File) {
                 if (lastUpT != 0L && now - lastUpT < 30_000_000_000L) coolS = minOf(coolS * 2, COOL_MAX_S)
                 level = to; lvChangeT = now; perfDrops++
                 note = "声纹聚焦：本机性能不足，已降级"
-                L.w("聚焦：跟不上实时（处理占音频时长 ${(load * 100).toInt()}%，超时旁路 ${(tFrac * 100).toInt()}%）→ ${lvName(to)}；${coolS}s 后再试（本机性能不足）")
+                L.w("Focus: cannot keep up in real time (processing takes ${(load * 100).toInt()}% of audio duration, timeout bypass ${(tFrac * 100).toInt()}%) → ${lvName(to)}; retry in ${coolS}s (insufficient device performance)")
             } else if (!over && level < maxLv && lvChangeT != 0L && now - lvChangeT >= coolS * 1_000_000_000L &&
                 (level == LV_BYPASS || load < UP_LIMIT)) {
                 val to = level + 1
-                L.i("聚焦：负载回落（${if (level == LV_BYPASS) "旁路 ${coolS}s" else "占用 ${(load * 100).toInt()}%"}）→ 试着恢复为 ${lvName(to)}")
+                L.i("Focus: load dropped (${if (level == LV_BYPASS) "bypass ${coolS}s" else "usage ${(load * 100).toInt()}%"}) → trying to restore to ${lvName(to)}")
                 level = to; lvChangeT = now; lastUpT = now
             } else if (!over && lastUpT != 0L && now - lastUpT > 60_000_000_000L) {
                 coolS = COOL0_S; lastUpT = 0L
@@ -331,7 +331,7 @@ class AlkoveFocus(private val dir: File) {
         } else "处理耗时 —（本 10 s 未处理）"
         val g = gainDb
         val bpS = if (bp > 0) "旁路 ${bp * 1000 / SR}ms 音频，原因：${fail ?: lastReason ?: "?"}" else "旁路原因：无"
-        L.i("聚焦：$head · 输入增益 ${if (g.isNaN()) "?" else "%.1f".format(g)}dB · 等级 ${lvName(level)}${if (level != lv0) "（本窗 ${lvName(lv0)}）" else ""} · " +
+        L.i("Focus: $head · input gain ${if (g.isNaN()) "?" else "%.1f".format(g)}dB · level ${lvName(level)}${if (level != lv0) " (this window ${lvName(lv0)})" else ""} · " +
             "超时旁路 $tos 次 ${tSamp * 1000 / SR}ms · 声纹=${if (printFile.isFile) "已注册" else "未注册（就近人声）"} · $bpS · 已用 ${"%.1f".format(audioS)}s 音频")
     }
 

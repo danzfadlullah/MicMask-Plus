@@ -30,7 +30,7 @@ object FaissImport {
     private class Rd(i: InputStream) {
         val s = BufferedInputStream(i, 1 shl 20)
         private val b8 = ByteArray(8)
-        fun bytes(n: Int): ByteArray { val a = ByteArray(n); var o = 0; while (o < n) { val r = s.read(a, o, n - o); if (r < 0) throw IllegalArgumentException("index 文件不完整"); o += r }; return a }
+        fun bytes(n: Int): ByteArray { val a = ByteArray(n); var o = 0; while (o < n) { val r = s.read(a, o, n - o); if (r < 0) throw IllegalArgumentException("Incomplete index file"); o += r }; return a }
         fun skip(n0: Long) { var n = n0; while (n > 0) { val r = s.skip(n); if (r <= 0) { bytes(1); n-- } else n -= r } }
         fun u8() = bytes(1)[0].toInt() and 0xff
         fun i32() = ByteBuffer.wrap(bytes(4)).order(ByteOrder.LITTLE_ENDIAN).int
@@ -56,19 +56,19 @@ object FaissImport {
     fun convert(input: InputStream, out: File, cap: Int = 10000, maxLists: Int = 128, maxBytes: Long = Long.MAX_VALUE): Info {
         val r = Rd(input)
         val h = r.fourcc()
-        if (h == "IvSQ") throw IllegalArgumentException("这个索引是旧版 IVF-SQ 格式（IvSQ），暂不支持，可以不导入索引")
-        if (h != "IwFl" && h != "IvFl" && h != "IwSq") throw IllegalArgumentException("不支持的 index 类型 $h（只支持 RVC 的 IVF-Flat / IVF-SQ），可以不导入索引")
+        if (h == "IvSQ") throw IllegalArgumentException("This index is in the old IVF-SQ format (IvSQ), not supported yet; you can skip importing the index")
+        if (h != "IwFl" && h != "IvFl" && h != "IwSq") throw IllegalArgumentException("Unsupported index type $h (only RVC's IVF-Flat / IVF-SQ are supported); you can skip importing the index")
         val hd = header(r)
-        if (hd.metric != 1) throw IllegalArgumentException("只支持 L2 距离的 index")
+        if (hd.metric != 1) throw IllegalArgumentException("Only L2-distance indexes are supported")
         val d = hd.d
         val nlist = r.i64().toInt(); r.i64()   // nlist, nprobe
         // Quantizer: IndexFlatL2
         val qh = r.fourcc()
-        if (qh != "IxF2" && qh != "IxFl") throw IllegalArgumentException("不支持的量化器 $qh")
+        if (qh != "IxF2" && qh != "IxFl") throw IllegalArgumentException("Unsupported quantizer $qh")
         val qhd = header(r)
         val qn = r.i64()   // number of vector elements (float)
-        if (qn != nlist.toLong() * d || qhd.d != d) throw IllegalArgumentException("聚类中心大小不符")
-        if (nlist <= 0 || d <= 0 || qn * 4 > Int.MAX_VALUE - 64L) throw IllegalArgumentException("聚类中心太大（nlist=$nlist, d=$d），可以不导入索引")
+        if (qn != nlist.toLong() * d || qhd.d != d) throw IllegalArgumentException("Centroid size mismatch")
+        if (nlist <= 0 || d <= 0 || qn * 4 > Int.MAX_VALUE - 64L) throw IllegalArgumentException("Centroids too large (nlist=$nlist, d=$d); you can skip importing the index")
         val cent = r.bytes((qn * 4).toInt())
         // direct map
         if (h == "IwFl" || h == "IwSq") { val dm = r.u8(); r.skip(r.i64() * 8); if (dm == 2) r.skip(r.i64() * 16) }
@@ -76,22 +76,22 @@ object FaissImport {
         // round7 N10: IVF-SQ (IwSq) = scalar-quantizer codebook + by_residual; dequantize to float while reading, then follow the same slimming pipeline
         val sq = if (h == "IwSq") Sq.read(r, d) else null
         // IwSq: after ScalarQuantizer comes code_size (size_t), then by_residual (faiss write_index order)
-        if (sq != null && r.i64().toInt() != sq.codeSize) throw IllegalArgumentException("IVF-SQ 编码长度不符，可以不导入索引")
+        if (sq != null && r.i64().toInt() != sq.codeSize) throw IllegalArgumentException("IVF-SQ encoding length mismatch; you can skip importing the index")
         val byResidual = sq != null && r.u8() != 0
         // Inverted lists
         val il = r.fourcc()
-        if (il != "ilar") throw IllegalArgumentException("不支持的倒排表 $il")
-        if (r.i64().toInt() != nlist) throw IllegalArgumentException("倒排表数量不符")
+        if (il != "ilar") throw IllegalArgumentException("Unsupported inverted list $il")
+        if (r.i64().toInt() != nlist) throw IllegalArgumentException("Inverted list count mismatch")
         val codeSize = r.i64().toInt()
-        if (sq == null && codeSize != d * 4) throw IllegalArgumentException("不是 Flat 编码（code_size=$codeSize）")
-        if (sq != null && codeSize != sq.codeSize) throw IllegalArgumentException("IVF-SQ 编码长度不符（code_size=$codeSize，应为 ${sq.codeSize}），可以不导入索引")
+        if (sq == null && codeSize != d * 4) throw IllegalArgumentException("Not Flat encoding (code_size=$codeSize)")
+        if (sq != null && codeSize != sq.codeSize) throw IllegalArgumentException("IVF-SQ encoding length mismatch (code_size=$codeSize, expected ${sq.codeSize}); you can skip importing the index")
         val sizes = LongArray(nlist)
         when (val kind = r.fourcc()) {
             "full" -> { val n = r.i64().toInt(); for (i in 0 until n) sizes[i] = r.i64() }
             "sprs" -> { val n = r.i64().toInt(); var i = 0; while (i < n) { sizes[r.i64().toInt()] = r.i64(); i += 2 } }
-            else -> throw IllegalArgumentException("不支持的倒排表格式 $kind")
+            else -> throw IllegalArgumentException("Unsupported inverted list format $kind")
         }
-        if (sizes.any { it < 0 || it > Int.MAX_VALUE }) throw IllegalArgumentException("倒排表大小异常，可以不导入索引")
+        if (sizes.any { it < 0 || it > Int.MAX_VALUE }) throw IllegalArgumentException("Abnormal inverted list size; you can skip importing the index")
         val ntotal = sizes.sum()
         // Effective cap = min(requested cap, count allowed by memory / array length)
         val room = maxKeep(d, maxBytes)
@@ -103,7 +103,7 @@ object FaissImport {
         // Each non-empty list keeps at least 1 entry + rounding, so the total may slightly exceed the cap (consistent with the old cap-sampling behavior, slight overshoot allowed);
         // only shrink proportionally further (a few rounds at most) when exceeding the memory/array room, guaranteeing the hard cap is never breached
         repeat(8) { val tot = keep.sumOf { it.toLong() }; if (tot <= room) return@repeat; ratio *= room.toDouble() / tot * 0.999; keep = keepOf(ratio) }
-        if (keep.sumOf { it.toLong() } > room) throw IllegalArgumentException("索引倒排表太多，按本机内存放不下，可以不导入索引")
+        if (keep.sumOf { it.toLong() } > room) throw IllegalArgumentException("Too many inverted lists in the index to fit in this device's memory; you can skip importing the index")
         // Read the kept vectors (kept x d; ~30 MB per 10k entries for v2)
         val lists = Array(nlist) { li ->
             val n = sizes[li].toInt(); val k = keep[li]
@@ -176,14 +176,14 @@ object FaissImport {
                 val qtype = r.i32(); r.i32(); r.f32()   // qtype, rangestat, rangestat_arg
                 val sd = r.i64().toInt(); val cs = r.i64().toInt()
                 val n = r.i64()
-                if (n < 0 || n > 1_000_000) throw IllegalArgumentException("IVF-SQ 码本大小异常（$n），可以不导入索引")
+                if (n < 0 || n > 1_000_000) throw IllegalArgumentException("Abnormal IVF-SQ codebook size ($n); you can skip importing the index")
                 val tr = FloatArray(n.toInt()) { r.f32() }
-                if (sd != d) throw IllegalArgumentException("IVF-SQ 维度不符（$sd ≠ $d）")
+                if (sd != d) throw IllegalArgumentException("IVF-SQ dimension mismatch ($sd ≠ $d)")
                 val need = when (qtype) { 0, 1 -> 2 * d; 2, 3 -> 2; 4, 5, 7 -> 0; else -> -1 }
-                if (need < 0) throw IllegalArgumentException("这个索引是 IVF-SQ（${NAMES[qtype] ?: "qtype=$qtype"}）格式，暂不支持，可以不导入索引")
-                if (tr.size < need) throw IllegalArgumentException("IVF-SQ 码本不完整（${tr.size} < $need）")
+                if (need < 0) throw IllegalArgumentException("This index is in IVF-SQ (${NAMES[qtype] ?: "qtype=$qtype"}) format, not supported yet; you can skip importing the index")
+                if (tr.size < need) throw IllegalArgumentException("Incomplete IVF-SQ codebook (${tr.size} < $need)")
                 val expect = when (qtype) { 1, 3 -> (d + 1) / 2; 4, 7 -> 2 * d; else -> d }
-                if (cs != expect) throw IllegalArgumentException("IVF-SQ 编码长度不符（$cs ≠ $expect）")
+                if (cs != expect) throw IllegalArgumentException("IVF-SQ encoding length mismatch ($cs ≠ $expect)")
                 return Sq(qtype, d, cs, tr)
             }
         }

@@ -95,7 +95,7 @@ object BeaconHub {
         Prefs.main(ctx).edit().putInt(K_CONSENT, CONSENT_VERSION).apply()
         Beacon.setEssentialEnabled(enabled)
         setAnalytics(stats)
-        L.i("同意弹窗 v$CONSENT_VERSION：已同意，匿名统计=${stats && enabled}")
+        L.i("Consent dialog v$CONSENT_VERSION: agreed, anonymous analytics=${stats && enabled}")
     }
 
     fun setAnalytics(on: Boolean) {

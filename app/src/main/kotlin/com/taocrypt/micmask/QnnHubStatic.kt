@@ -51,7 +51,7 @@ object QnnHubStatic {
             for (i in 0 until 7) {
                 val wn = "hubert.feature_extractor.conv_layers.$i.0.weight"
                 val t = o.init(wn); val co = t.dims[0]; val ci = t.dims[1]; val k = t.dims[2]
-                if (i == 0) require(ci == 1 && k == 10) { "conv0 形状 ${t.dims.toList()} 不是 [512,1,10]" }
+                if (i == 0) require(ci == 1 && k == 10) { "conv0 shape ${t.dims.toList()} is not [512,1,10]" }
                 val wf = o.f32(wn)
                 // [co][ci][k] -> [co][ci][1][k], same order
                 x = nd("Conv", listOf(x, w.init("cw", intArrayOf(co, ci, 1, k), wf.size) { wf[it] }), "cv") {
@@ -72,7 +72,7 @@ object QnnHubStatic {
             x = ln(x, "hubert.layer_norm.weight", "hubert.layer_norm.bias")
             x = fc(x, MtkHubert.lin(o, "/post_extract_proj"))                    // [50,768]
             // pos_conv: groups 16, k=128; left pad 64, right pad 63 = 64 on both sides, then drop the last frame
-            val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv 形状 ${pt.dims.toList()}" }
+            val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv shape ${pt.dims.toList()}" }
             val pw = o.f32("hubert.encoder.pos_conv.0.weight"); val pb = o.f32("hubert.encoder.pos_conv.0.bias")
             val pc = nd("Conv", listOf(rs(tr(x, 1, 0), 1, d.toLong(), 1, T.toLong()), w.init("pw", intArrayOf(768, 48, 1, 128), pw.size) { pw[it] }, vec("pb", pb)), "pos") {
                 ints("kernel_shape", intArrayOf(1, 128)); i1("group", 16); ints("pads", intArrayOf(0, 64, 0, 63))
@@ -93,7 +93,7 @@ object QnnHubStatic {
                 x = ln(nd("Add", listOf(x, f), "res"), pre + "final_layer_norm.weight", pre + "final_layer_norm.bias")
             }
             if (v1) {
-                val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj 形状 ${wt.dims.toList()}" }
+                val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj shape ${wt.dims.toList()}" }
                 val wf = o.f32("final_proj_wT")   // Already [in=768][out=256]
                 x = nd("Add", listOf(nd("MatMul", listOf(x, w.init("fw", intArrayOf(768, 256), wf.size) { wf[it] }), "mm"), vec("fb", o.f32("final_proj_b"))), "fa")
             }
@@ -172,13 +172,13 @@ object QnnHubStatic {
     private fun openBody(env: OrtEnvironment, dir: File, src: File, dim: Int, tag: String, base: File, meta: File,
                          samples: List<FloatArray>, ref: (FloatArray) -> FloatArray): Opened? {
         val mj = if (meta.isFile) runCatching { org.json.JSONObject(meta.readText()) }.getOrNull() else null
-        if (mj?.optBoolean("ok", true) == false) { L.w("骁龙 NPU HuBERT：之前判定不可用（${mj.optString("why")}）；删除 ${meta.name} 可重试"); return null }
+        if (mj?.optBoolean("ok", true) == false) { L.w("Snapdragon NPU HuBERT: previously judged unavailable (${mj.optString("why")}); delete ${meta.name} to retry"); return null }
         val soc = QnnPack.deviceSoc() ?: "?"
         val ctx = File(base.path + ".ctx.onnx")
         val headF = File(base.path + ".head.onnx"); val dataF = File(base.path + ".head.onnx.data")
         val outName = if (dim == 256) "feat9" else "feat"
         fun bad(why: String, e: Throwable? = null): Opened? {
-            if (e != null) L.e("骁龙 NPU HuBERT：$why", e) else L.w("骁龙 NPU HuBERT：$why")
+            if (e != null) L.e("Snapdragon NPU HuBERT: $why", e) else L.w("Snapdragon NPU HuBERT: $why")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", false).put("why", why + (e?.message?.take(160)?.let { "：$it" } ?: "")).put("soc", soc).toString()) }
             return null
         }
@@ -186,7 +186,7 @@ object QnnHubStatic {
         if (!ctx.isFile || ctx.length() == 0L) {
             val t0 = System.nanoTime()
             val nNodes = try { write(src, dim == 256, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("写图失败", e) }
-            L.i("骁龙 NPU HuBERT：已写出 ${headF.name}（$nNodes 个节点，权重 ${dataF.length() shr 20} MB，${(System.nanoTime() - t0) / 1_000_000}ms）")
+            L.i("Snapdragon NPU HuBERT: wrote out ${headF.name} ($nNodes nodes, weights ${dataF.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
             val tmp = File(ctx.path + ".tmp"); tmp.delete()
             try { env.createSession(headF.absolutePath, opts(dir, tmp)).close() } catch (e: Throwable) {
                 tmp.delete(); headF.delete(); dataF.delete(); return bad("生成 QNN 上下文失败（$soc）", e)
@@ -194,13 +194,13 @@ object QnnHubStatic {
             if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("没生成 QNN 上下文文件") }
             genMs = (System.nanoTime() - t0) / 1_000_000
             val sum = QnnHubert.ctxSummaryOf(ctx)
-            L.i("骁龙 NPU HuBERT：已生成 QNN 上下文 ${ctx.name}（${ctx.length() shr 20} MB，${genMs}ms）；$sum")
+            L.i("Snapdragon NPU HuBERT: generated QNN context ${ctx.name} (${ctx.length() shr 20} MB, ${genMs}ms); $sum")
             headF.delete()
             if (Regex("CPU 节点 0 个").containsMatchIn(sum)) dataF.delete()
         }
         val t1 = System.nanoTime()
         val s = try { env.createSession(ctx.absolutePath, opts(dir, null)) } catch (e: Throwable) {
-            L.e("骁龙 NPU HuBERT：从缓存加载失败，删缓存下次重建", e); ctx.delete(); dataF.delete(); return null
+            L.e("Snapdragon NPU HuBERT: failed to load from cache, deleting cache to rebuild next time", e); ctx.delete(); dataF.delete(); return null
         }
         val loadMs = (System.nanoTime() - t1) / 1_000_000
         val runMs = try {
@@ -209,14 +209,14 @@ object QnnHubStatic {
         } catch (e: Throwable) { runCatching { s.close() }; return bad("试跑失败（$soc）${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
         val desc = "骁龙 NPU 静态图（QNN ${QnnPack.VERSION} HTP）fp16 · $soc · $tag · " + (if (genMs > 0) "首次生成 ${genMs}ms" else "从缓存加载 ${loadMs}ms") +
             " · 单次 %.1fms".format(runMs)
-        L.i("骁龙 NPU HuBERT：$desc")
+        L.i("Snapdragon NPU HuBERT: $desc")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try { samples.map { x -> cosine(ref(x), QnnHubert.run(env, s, x, outName), dim).also { each += "%.4f".format(it) } }.average() }
                 catch (e: Throwable) { runCatching { s.close() }; return bad("校验出错 ${QnnHubert.qnnErrName(e.message)}", e) }
             val ok = cos >= CHECK_COS
             val why = "与 CPU 版平均余弦 ${"%.4f".format(cos)}（${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
-            L.i("骁龙 NPU HuBERT 校验：$why → ${if (ok) "通过" else "不通过"}")
+            L.i("Snapdragon NPU HuBERT verification: $why → ${if (ok) "pass" else "fail"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { runCatching { s.close() }; ctx.delete(); dataF.delete(); return null }
         }

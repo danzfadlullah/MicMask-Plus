@@ -43,7 +43,7 @@ class LiveTileService : TileService() {
         runCatching { I18n.init(applicationContext) }
         val vm = MainViewModel.current
         if (liveNow()) {
-            L.i("快捷设置磁贴：停止实时变声")
+            L.i("Quick settings tile: stop live voice changing")
             if (vm != null) vm.toggleLive()
             else {
                 com.taocrypt.micmask.inject.MicInjector.stopLive(applicationContext)
@@ -52,7 +52,7 @@ class LiveTileService : TileService() {
             render()
             return
         }
-        L.i("快捷设置磁贴：开始实时变声（经 App 前台启动）")
+        L.i("Quick settings tile: start live voice changing (via App foreground start)")
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_TOGGLE, true)
@@ -62,7 +62,7 @@ class LiveTileService : TileService() {
             } else {
                 @Suppress("DEPRECATION") startActivityAndCollapse(i)
             }
-        }.onFailure { L.w("快捷设置磁贴：打开 App 失败：${it.message}") }
+        }.onFailure { L.w("Quick settings tile: failed to open the App: ${it.message}") }
     }
 
     private fun render() {

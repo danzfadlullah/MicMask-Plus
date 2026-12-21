@@ -87,7 +87,7 @@ object Mel {
     /** Reflect padding (matching torch.stft's pad_mode="reflect") */
     private fun reflectPad(x: FloatArray, pad: Int): FloatArray {
         val n = x.size
-        require(n > 1) { "音频太短" }
+        require(n > 1) { "Audio too short" }
         val out = FloatArray(n + 2 * pad)
         x.copyInto(out, pad)
         // Left

@@ -62,7 +62,7 @@ object ShellMain {
         val holder = when (get.parameterTypes.size) {
             4 -> get.invoke(am, authority, 0, token, "micmask")
             else -> get.invoke(am, authority, 0, token)
-        } ?: throw IllegalStateException("拿不到 provider $authority")
+        } ?: throw IllegalStateException("Unable to obtain provider $authority")
         val provider = holder.javaClass.getField("provider").get(holder)!!
         val extras = Bundle().apply { putBinder("binder", b) }
         try {

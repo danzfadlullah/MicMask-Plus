@@ -36,8 +36,8 @@ data class VoiceTune(
         gain = fin(gain, 0f).coerceIn(-24f, 24f), f0 = if (f0 == "fcpe") "fcpe" else "rmvpe")
 
     /** One-line log representation */
-    fun logLine(): String = "音高=${semis} 共振峰=${formant} 共振峰算法=${if (formantAlgo == 1) "包络" else "PSOLA"} 检索=$index " +
-        "保护=${if (protect >= 0.5f) "关" else protect.toString()} 响度跟随=$rms 增益=${gain}dB 音高算法=${if (f0 == "fcpe") "FCPE" else "RMVPE"} 相位锁定=$phaseLock"
+    fun logLine(): String = "pitch=${semis} formant=${formant} formant algo=${if (formantAlgo == 1) "envelope" else "PSOLA"} retrieval=$index " +
+        "protection=${if (protect >= 0.5f) "off" else protect.toString()} loudness follow=$rms gain=${gain}dB pitch algo=${if (f0 == "fcpe") "FCPE" else "RMVPE"} phase lock=$phaseLock"
 
     private fun fin(v: Float, d: Float) = if (v.isNaN() || v.isInfinite()) d else v
 }

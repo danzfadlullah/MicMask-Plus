@@ -50,14 +50,14 @@ class LinkService : Service() {
             main.removeCallbacks(timer)
             when (a) {
                 LinkFgGate.Action.START_FG -> runCatching { c.startForegroundService(Intent(c, LinkService::class.java)) }
-                    .onFailure { gate.onForegroundFailed(SystemClock.uptimeMillis()); L.w("传音：前台服务启动失败 ${it.message}") }
+                    .onFailure { gate.onForegroundFailed(SystemClock.uptimeMillis()); L.w("Link audio: foreground service failed to start ${it.message}") }
                 // Already in the foreground: a normal intent only refreshes the notification (with a foreground service the app is not background, so startService is allowed)
                 LinkFgGate.Action.REFRESH -> runCatching { c.startService(Intent(c, LinkService::class.java).setAction(ACTION_REFRESH)) }
-                    .onFailure { L.w("传音：刷新前台通知失败 ${it.message}") }
+                    .onFailure { L.w("Link audio: refreshing the foreground notification failed ${it.message}") }
                 LinkFgGate.Action.STOP -> runCatching { c.stopService(Intent(c, LinkService::class.java)) }
                 LinkFgGate.Action.SCHEDULE -> {
                     val wait = (gate.timerAt - SystemClock.uptimeMillis()).coerceAtLeast(0)
-                    if (gate.want && gate.backoffMs() > 0) L.i("传音：前台服务连续 ${gate.shortLived} 次很快停止，${wait}ms 后再启动（退避）")
+                    if (gate.want && gate.backoffMs() > 0) L.i("Link audio: foreground service stopped quickly ${gate.shortLived} times in a row; restarting in ${wait}ms (backoff)")
                     main.postDelayed(timer, wait)
                 }
                 LinkFgGate.Action.NONE, LinkFgGate.Action.STOP_SELF -> {}
@@ -76,7 +76,7 @@ class LinkService : Service() {
     }
 
     override fun onDestroy() {
-        L.i("传音：前台服务已停止")
+        L.i("Link audio: foreground service stopped")
         val a = gate.onDestroyed(SystemClock.uptimeMillis())
         app?.let { act(it, a) }
         super.onDestroy()
@@ -87,9 +87,9 @@ class LinkService : Service() {
         if (!ensureForeground("onStartCommand")) return START_NOT_STICKY
         runCatching {
             if (intent?.action == "stop") { LinkHub.stopSend(); LinkHub.stopReceive(); stopSelf(); return START_NOT_STICKY }
-        }.onFailure { L.w("传音：停止收发失败 ${it.message}"); stopSelf(); return START_NOT_STICKY }
+        }.onFailure { L.w("Link audio: stopping send/receive failed ${it.message}"); stopSelf(); return START_NOT_STICKY }
         // The gate says it is no longer needed (the connection already failed / closed after the start request was issued): stop after entering the foreground, so the system will not declare a timeout
-        if (!gate.want) { L.i("传音：前台服务启动时收发已结束，立即停止"); stopSelf() }
+        if (!gate.want) { L.i("Link audio: send/receive had already ended when the foreground service started; stopping immediately"); stopSelf() }
         return START_NOT_STICKY
     }
 
@@ -97,21 +97,21 @@ class LinkService : Service() {
     private fun ensureForeground(from: String): Boolean {
         runCatching { L.init(applicationContext); I18n.init(applicationContext) }
         val n = runCatching { buildNotification() }.getOrElse { e ->
-            L.w("传音：通知构建失败（${e.message}），用简化通知")
+            L.w("Link audio: notification build failed (${e.message}); using a simplified notification")
             runCatching { minimalNotification() }.getOrNull()
         }
         val type = if (n == null) null else startWithFallback(n)
         val now = SystemClock.uptimeMillis()
         if (type == null) {
-            L.w("传音：前台服务所有类型都启动失败（$from），停止服务")
+            L.w("Link audio: foreground service failed to start with every type ($from); stopping the service")
             gate.onForegroundFailed(now)
             runCatching { stopSelf() }
             return false
         }
-        if (type != lastType) { lastType = type; L.i("传音：前台服务 $type（$from）") }
+        if (type != lastType) { lastType = type; L.i("Link audio: foreground service $type ($from)") }
         if (gate.onForegroundUp(now) == LinkFgGate.Action.STOP_SELF && from == "onCreate") {
             // onStartCommand immediately re-checks and stopSelfs; here we only log a note
-            L.i("传音：前台服务到前台时收发已结束，将立即停止")
+            L.i("Link audio: send/receive had already ended when the service came to the foreground; stopping soon")
         }
         return true
     }
@@ -119,18 +119,18 @@ class LinkService : Service() {
     /** Try mediaPlayback|microphone (with recording permission) -> mediaPlayback -> dataSync in order; no type before Android 10. Returns the actual type, null if all fail */
     private fun startWithFallback(n: Notification): String? {
         if (Build.VERSION.SDK_INT < 29) return runCatching { startForeground(NID, n); "legacy" }
-            .getOrElse { L.w("传音：前台服务启动失败：${it.message}"); null }
+            .getOrElse { L.w("Link audio: foreground service failed to start: ${it.message}"); null }
         val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val tries = buildList {
             if (Build.VERSION.SDK_INT >= 30 && mic) add("mediaPlayback|microphone" to (ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE))
             add("mediaPlayback" to ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             add("dataSync" to ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         }
-        if (!mic) L.i("传音：没有录音权限，前台服务不带 microphone 类型")
+        if (!mic) L.i("Link audio: no recording permission; foreground service without the microphone type")
         for ((name, t) in tries) {
             val r = runCatching { startForeground(NID, n, t) }
             if (r.isSuccess) return name
-            L.w("传音：前台服务（$name）被拒：${r.exceptionOrNull()?.javaClass?.simpleName} ${r.exceptionOrNull()?.message}，降级")
+            L.w("Link audio: foreground service ($name) rejected: ${r.exceptionOrNull()?.javaClass?.simpleName} ${r.exceptionOrNull()?.message}; degrading")
         }
         return null
     }

@@ -189,11 +189,11 @@ class RemoteTsNode private constructor(private val ctx: Context, private val con
     }
 
     private fun call(code: Int, w: (Parcel) -> Unit = {}): String? {
-        if (dead) throw TsException("插件进程已退出")
+        if (dead) throw TsException("plugin process exited")
         val d = Parcel.obtain(); val r = Parcel.obtain()
         try {
             d.writeInterfaceToken(TsService.DESC); w(d)
-            try { b.transact(code, d, r, 0) } catch (e: android.os.RemoteException) { died(); throw TsException("插件进程已退出（可能崩溃）") }
+            try { b.transact(code, d, r, 0) } catch (e: android.os.RemoteException) { died(); throw TsException("plugin process exited (possible crash)") }
             val st = r.readInt(); val s = r.readString()
             if (st != 0) throw TsException(s ?: "error")
             return s

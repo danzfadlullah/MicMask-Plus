@@ -74,7 +74,7 @@ object LinkTailscale {
     @Volatile private var adapter: TsLinkAdapter? = null
     @Volatile private var gen = 0
     private var netCb: ConnectivityManager.NetworkCallback? = null
-    private fun log(m: String) = L.i("传音：Tailscale：$m")
+    private fun log(m: String) = L.i("Link audio: Tailscale: $m")
     private fun prefs() = app?.let { com.taocrypt.micmask.Prefs.main(it) }
 
     val consented: Boolean get() = prefs()?.getBoolean("ts_consent", false) ?: false
@@ -99,7 +99,7 @@ object LinkTailscale {
         app = ctx.applicationContext
         var on = prefs()?.getBoolean("ts_on", false) ?: false
         CrashGuard.diedIn(ctx, CrashGuard.COMP_TAILSCALE)?.let { m ->
-            L.w("传音：Tailscale：上次插件在加载 / 启动中崩溃（$m），已自动关闭远程连接")
+            L.w("Link audio: Tailscale: the plugin crashed while loading/starting last time ($m); remote connection auto-disabled")
             if (on) { prefs()?.edit()?.putBoolean("ts_on", false)?.putString("ts_ok", "")?.apply(); on = false }
             val why = TsProc.lastPanic(ctx.filesDir)?.let { reasonText(it) }
             upd { it.copy(notice = if (why != null) tr("The Tailscale plugin crashed last time, so remote connection was turned off. Reason: {0}", why) else tr("The Tailscale plugin crashed while loading last time, so remote connection was turned off. Export logs in Settings › Logs and send them to the developer; turn it back on after a plugin update.")) }
@@ -112,7 +112,7 @@ object LinkTailscale {
         when {
             CrashGuard.safeMode -> upd { it.copy(phase = PAUSED, message = tr("Safe mode: the plugin was not started automatically")) }
             prefs()?.getString("ts_ok", "") != okKey -> {
-                log("本版本还没确认插件能正常运行，不自动启动（点「启动」）")
+                log("this version has not confirmed the plugin runs correctly; not auto-starting (tap Start)")
                 upd { it.copy(phase = PAUSED, message = tr("App updated: the plugin was not started automatically to be safe. Tap \"Start\"")) }
             }
             else -> { val g = ++gen; Thread({ runCatching { Thread.sleep(3000); if (g == gen) bringUp(g, false) }.onFailure { fail(g, it) } }, "mm-ts").apply { isDaemon = true; start() } }
@@ -136,7 +136,7 @@ object LinkTailscale {
         remote = null
         val ctx = app ?: return
         val inLoad = CrashGuard.diedIn(ctx, CrashGuard.COMP_TAILSCALE)
-        L.w("传音：Tailscale：插件进程退出${if (inLoad != null) "（在加载 / 启动中：$inLoad）" else ""}")
+        L.w("Link audio: Tailscale: plugin process exited${if (inLoad != null) "(while loading/starting: $inLoad)" else ""}")
         val wasOn = _state.value.enabled
         gen++
         node = null
@@ -144,7 +144,7 @@ object LinkTailscale {
         LinkHub.refreshIps()
         // Round 6: read the last panic line of :ts's stderr and give the concrete cause (alpha.17 measured: logpolicy "no safe place found to store log state")
         val why = TsProc.lastPanic(ctx.filesDir)
-        if (why != null) L.w("传音：Tailscale：插件崩溃原因：$why")
+        if (why != null) L.w("Link audio: Tailscale: plugin crash reason: $why")
         val whyUi = why?.let { reasonText(it) }
         if (inLoad != null) {
             prefs()?.edit()?.putBoolean("ts_on", false)?.putString("ts_ok", "")?.apply()
@@ -160,7 +160,7 @@ object LinkTailscale {
     private fun host(inst: TsPlugin.Installed): TsNode {
         val ctx = app ?: throw IllegalStateException("not initialized")
         val r = remote?.takeIf { !it.dead } ?: RemoteTsNode.connect(ctx) { remote?.let { onHostDied(it) } }.also { remote = it }
-        log("在独立进程 :ts 里加载插件 ${inst.file.name}（${inst.version}）")
+        log("loading plugin ${inst.file.name} (${inst.version}) in a separate :ts process")
         r.load(inst)
         return r
     }
@@ -184,7 +184,7 @@ object LinkTailscale {
         dropAdapter(); unwatchNet()
         upd { TsUi(enabled = false, pluginVersion = it.pluginVersion) }
         LinkHub.refreshIps()
-        if (b != null) Thread({ runCatching { b.stop() }.onFailure { log("停止出错：${it.message}") }; log("已停止（登录状态保留）") }, "mm-ts-stop").apply { isDaemon = true; start() }
+        if (b != null) Thread({ runCatching { b.stop() }.onFailure { log("stop failed: ${it.message}") }; log("stopped (login state kept)") }, "mm-ts-stop").apply { isDaemon = true; start() }
     }
 
     /** Log out of the tailnet and delete the plugin and state files (a loaded .so is removed from disk only after an app restart) */
@@ -193,19 +193,19 @@ object LinkTailscale {
         disable()
         setConsented(false)
         Thread({
-            runCatching { b?.logout(true) }.onFailure { log("登出出错：${it.message}") }
+            runCatching { b?.logout(true) }.onFailure { log("logout failed: ${it.message}") }
             // End the :ts process: the loaded .so is unloaded with it, so after deleting the files re-enabling the switch re-downloads without an app restart
             remote?.let { r -> remote = null; r.kill() }
             node = null
             runCatching { TsPlugin.uninstall(dir, keepState = false) }
-            log("已登出并删除插件文件")
+            log("logged out and deleted the plugin file")
         }, "mm-ts-logout").apply { isDaemon = true; start() }
     }
 
     private fun fail(g: Int, t: Throwable) {
         if (g != gen) return
         upd { it.copy(phase = ERROR, progress = -1f, message = t.message ?: t.javaClass.simpleName) }
-        L.w("传音：Tailscale：出错：${t.javaClass.simpleName}: ${t.message}")
+        L.w("Link audio: Tailscale: error: ${t.javaClass.simpleName}: ${t.message}")
     }
 
     private fun dropAdapter() {
@@ -226,7 +226,7 @@ object LinkTailscale {
                 val m = try { fetchManifest() } catch (e: NotPublished) {
                     if (have != null) null else {
                         if (g == gen) upd { it.copy(phase = NOT_PUBLISHED, message = tr("The plugin hasn't been released yet ({0}). Turn this switch on again after it's released to download it.", PLUGIN_TAG)) }
-                        log("清单 404：插件尚未发布"); return
+                        log("manifest 404: plugin not published yet"); return
                     }
                 }
                 if (g != gen) return
@@ -236,10 +236,10 @@ object LinkTailscale {
                         upd { it.copy(phase = DOWNLOADING, progress = 0f, message = tr("Testing speed…")) }
                         val order = runCatching { kotlinx.coroutines.runBlocking { com.taocrypt.micmask.update.Updater.plan(ctx, a.urls.first()) } }.getOrDefault(listOf(null))
                         val urls = (order.map { com.taocrypt.micmask.update.Updater.mirrorUrl(it, a.urls.first()) } + a.urls).distinct()
-                        log("下载插件 ${a.file}（${a.size} 字节，sha256 ${a.sha256.take(12)}…），来源 ${urls.size} 个")
+                        log("downloading plugin ${a.file} (${a.size} bytes, sha256 ${a.sha256.take(12)}…), ${urls.size} source(s)")
                         upd { it.copy(message = tr("Downloading the plugin (about {0} MB)…", "%.1f".format(a.size / 1048576.0))) }
                         val inst = TsPlugin.install(dir, m, a.copy(urls = urls), { done, total -> upd { it.copy(progress = if (total > 0) done.toFloat() / total else -1f) } }, { g == gen })
-                        log("插件已下载并校验 SHA-256：${inst.file.name}（${inst.version}）")
+                        log("plugin downloaded and SHA-256 verified: ${inst.file.name} (${inst.version})")
                         host(inst)
                     }
                 }
@@ -256,7 +256,7 @@ object LinkTailscale {
         val url = b.start(stateDir.path, host, null, controlUrl.ifBlank { null }, ephemeral = false, waitMs = 15_000)
         runCatching { b.setInterfaces(TsInterfaces.currentJson()) }
         watchNet(b)
-        log("节点启动（插件 $ver，主机名 $host${if (controlUrl.isNotBlank()) "，控制服务器 $controlUrl" else ""}，遥测上传 关）" + (if (url != null) "，需要登录" else ""))
+        log("node starting (plugin $ver, hostname $host${if (controlUrl.isNotBlank()) ", control server $controlUrl" else ""}, telemetry upload off)" + (if (url != null) ", login required" else ""))
         poll(g, b)
     }
 
@@ -270,7 +270,7 @@ object LinkTailscale {
             override fun onLost(network: Network) = push()
             override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) = push()
         }
-        runCatching { cm.registerDefaultNetworkCallback(cb); netCb = cb }.onFailure { log("网络监听注册失败：${it.message}") }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCb = cb }.onFailure { log("network callback registration failed: ${it.message}") }
     }
 
     private fun unwatchNet() {
@@ -300,7 +300,7 @@ object LinkTailscale {
                 st.loginUrl != null -> upd { it.copy(phase = NEEDS_LOGIN, loginUrl = st.loginUrl, message = tr("Tailscale sign-in needed: tap \"Log in in browser\"")) }
                 else -> upd { it.copy(phase = STARTING, message = st.error ?: tr("Connecting to the control server ({0})…", st.state)) }
             }
-            if (wasRunning && !st.running) { wasRunning = false; dropAdapter(); LinkHub.refreshIps(); log("掉线（${st.state}）") }
+            if (wasRunning && !st.running) { wasRunning = false; dropAdapter(); LinkHub.refreshIps(); log("disconnected (${st.state})") }
             try { Thread.sleep(if (!st.running) 2000 else 5000) } catch (_: InterruptedException) { return }
         }
     }
@@ -311,11 +311,11 @@ object LinkTailscale {
         adapter = a
         TsBridge.current = a
         val s = _state.value
-        log("在线：tailnet ${s.tailnet.ifEmpty { "?" }}，本机 ${s.ips.joinToString()}（${s.selfName}），peers ${s.peers.size}")
+        log("online: tailnet ${s.tailnet.ifEmpty { "?" }}, this device ${s.ips.joinToString()} (${s.selfName}), peers ${s.peers.size}")
         LinkHub.refreshIps()
         // Receive already open (the port listened before the plugin): expose once more; later receive starts call expose via the shared protocol's MmLinkServer.start
         if (LinkHub.state.value.rxOn && LinkHub.proto == LinkHub.PROTO_MM)
-            runCatching { if (a.expose(MmLink.DEFAULT_PORT)) log("端口 ${MmLink.DEFAULT_PORT} 已暴露到 tailnet（TCP + UDP）") }.onFailure { log("暴露端口失败：${it.message}") }
+            runCatching { if (a.expose(MmLink.DEFAULT_PORT)) log("port ${MmLink.DEFAULT_PORT} exposed to the tailnet (TCP + UDP)") }.onFailure { log("port expose failed: ${it.message}") }
     }
 
     // ------------------------------------------------------------ Manifest
@@ -340,7 +340,7 @@ object LinkTailscale {
             if (code == 200) return TsPlugin.parseManifest(body)
             if (code == 404) throw NotPublished()
         }
-        log("直连取清单失败（${direct.exceptionOrNull()?.message ?: "HTTP " + direct.getOrNull()?.first}），改用镜像（需两个镜像一致）")
+        log("fetching manifest directly failed (${direct.exceptionOrNull()?.message ?: "HTTP " + direct.getOrNull()?.first}); falling back to mirrors (both mirrors must agree)")
         val got = ConcurrentHashMap<String, String>()
         val mirrors = (com.taocrypt.micmask.update.Updater.userMirrors(ctx) +
             runCatching { kotlinx.coroutines.runBlocking { com.taocrypt.micmask.update.Updater.mirrorCandidates(ctx) } }.getOrDefault(com.taocrypt.micmask.update.Updater.BUILTIN_MIRRORS)).distinct()

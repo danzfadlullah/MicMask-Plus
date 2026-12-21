@@ -26,7 +26,7 @@ object PthConvert {
             ctx.contentResolver.openInputStream(uri)!!.use { i -> pthFile.outputStream().use { i.copyTo(it, 1 shl 20) } }
             PthImport.openPth(pthFile).use { p ->
                 val inf = PthImport.info(p)
-                L.i("pth 导入 $displayName：version=${inf.version} sr=${inf.sr} f0=${inf.f0} ups=${inf.upsample}")
+                L.i("pth import $displayName: version=${inf.version} sr=${inf.sr} f0=${inf.f0} ups=${inf.upsample}")
                 if (inf.f0 != 1) throw IllegalArgumentException(tr("Models without pitch (f0=0) are not supported"))
                 if (inf.version != "v1" && inf.version != "v2") throw IllegalArgumentException(tr("Unsupported version {0}", inf.version))
                 if (inf.sr !in listOf(32000, 40000, 48000)) throw IllegalArgumentException(tr("Unsupported sample rate {0}", inf.sr))
@@ -53,7 +53,7 @@ object PthConvert {
                         val t0 = System.currentTimeMillis()
                         PthImport.build(env, plan, w, File(work, "${base}_${l}_f32.onnx"), File(work, "${base}_${l}_qdq.onnx"), cal, emb,
                             File(work, "tmp_f32.onnx"), dst, threads) { s, _ -> progress("$tier · ${trStep(s)}") }
-                        L.i("pth 导入 → ${dst.name} ${dst.length() shr 20}MB，用时 ${System.currentTimeMillis() - t0}ms")
+                        L.i("pth import → ${dst.name} ${dst.length() shr 20}MB, took ${System.currentTimeMillis() - t0}ms")
                     }
                     PthInstall.publish(dir, ModelStore.externalDir(ctx), staged, vid)
                     return vid
@@ -91,9 +91,9 @@ object IndexConvert {
         writeAtomic(dst) { tmp ->
             inf = ctx.contentResolver.openInputStream(uri)!!.use { micmask.core.FaissImport.convert(it, tmp, cap = cap, maxBytes = budget) }
         }
-        L.i("index 导入 → ${dst.name}：原 ${inf.ntotal} 条，上限 ${if (cap == Int.MAX_VALUE) "全部" else cap}，保留 ${inf.kept} 条 × ${inf.d} 维，" +
-            "${inf.nlist} 簇→${inf.lists} 组，${dst.length() shr 20}MB；堆上限 ${Runtime.getRuntime().maxMemory() shr 20}MB，预算 ${budget shr 20}MB" +
-            if (inf.memCapped) "（按内存降到 ${inf.limit} 条）" else "")
+        L.i("index import → ${dst.name}: originally ${inf.ntotal} entries, cap ${if (cap == Int.MAX_VALUE) "all" else cap}, kept ${inf.kept} entries × ${inf.d} dims, " +
+            "${inf.nlist} clusters → ${inf.lists} groups, ${dst.length() shr 20}MB; heap cap ${Runtime.getRuntime().maxMemory() shr 20}MB, budget ${budget shr 20}MB" +
+            if (inf.memCapped) " (reduced to ${inf.limit} entries due to memory)" else "")
         return inf
     }
 

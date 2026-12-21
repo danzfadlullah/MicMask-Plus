@@ -184,7 +184,7 @@ object VoiceSender {
     fun arm(file: File?) {
         pendingFile = file
         persist()
-        L.i("VoiceSender 装载待发送语音：${file?.absolutePath}")
+        L.i("VoiceSender loaded pending voice: ${file?.absolutePath}")
     }
 
     @Synchronized
@@ -203,7 +203,7 @@ object VoiceSender {
     fun applyRoute(r: Route) {
         route = r
         persist()
-        L.i("VoiceSender 路由方式 = $r")
+        L.i("VoiceSender routing = $r")
     }
 
     /**
@@ -279,7 +279,7 @@ object VoiceSender {
                 (if (armed) "1" else "0") + "\n" + (pendingFile?.absolutePath ?: "") +
                     "\n" + route.name
             )
-        }.onFailure { L.w("VoiceSender 写状态失败：${it.message}") }
+        }.onFailure { L.w("VoiceSender failed to write state: ${it.message}") }
     }
 
     private fun restore() {
@@ -319,12 +319,12 @@ object VoiceSender {
         appCtx = ctx.applicationContext
         val f = pendingFile
         if (f == null) {
-            L.w("VoiceSender 没有待发送语音")
+            L.w("VoiceSender no pending voice to send")
             onState?.invoke(State.ERROR)
             return false
         }
         if (!f.exists()) {
-            L.w("VoiceSender 待发送语音已不存在：${f.absolutePath}")
+            L.w("VoiceSender pending voice no longer exists: ${f.absolutePath}")
             onState?.invoke(State.ERROR)
             return false
         }
@@ -350,9 +350,9 @@ object VoiceSender {
             if (before < target) {
                 savedVolume = before
                 runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
-                L.i("VoiceSender[外放] 音量 $before -> $target / $maxVol（${(TARGET_VOLUME_RATIO * 100).toInt()}%，播完恢复）")
+                L.i("VoiceSender[loudspeaker] volume $before -> $target / $maxVol (${(TARGET_VOLUME_RATIO * 100).toInt()}%, restored after playback)")
             } else {
-                L.i("VoiceSender[外放] 音量 $before / $maxVol 已不低于目标 $target，保持不动")
+                L.i("VoiceSender[loudspeaker] volume $before / $maxVol already >= target $target, keeping as is")
             }
         }
         restoreVolumeTo = savedVolume
@@ -363,11 +363,11 @@ object VoiceSender {
             AudioAttributes.USAGE_MEDIA
         }
         L.i(
-            "VoiceSender 开始：route=$route usage=$usage 耳机=${if (hasHs) "有(" + headsetName(ctx) + ")" else "无！"} " +
-                "输入=${inputName(ctx)}"
+            "VoiceSender started: route=$route usage=$usage headset=${if (hasHs) "present(" + headsetName(ctx) + ")" else "none!"} " +
+                "input=${inputName(ctx)}"
         )
         if (useHeadset && !hasHs) {
-            L.w("VoiceSender ⚠️ 选了耳机方案但当前没有耳机 → 声音会从扬声器出，且会被 QQ 的 AEC 压制")
+            L.w("VoiceSender ⚠️ headset route selected but no headset present → sound will play from the loudspeaker and be suppressed by QQ's AEC")
         }
         // Most common "it does nothing" cause in speaker mode: a Bluetooth headset is still connected.
         // STREAM_MUSIC then routes to bt_a2dp: sound goes into the headset, not the air -> the phone mic hears nothing.
@@ -377,9 +377,9 @@ object VoiceSender {
             // Only "the headset stole the MUSIC stream" counts as blocking; wired/USB steal it too
             btBlocking = true
             L.w(
-                "VoiceSender ⚠️⚠️ 当前连着耳机（" + headsetName(ctx) + "），" +
-                    "外放的声音会被路由到耳机而不是扬声器 —— 手机麦收不到，QQ 会录成静音。" +
-                    "请先断开蓝牙/拔掉耳机再试。"
+                "VoiceSender ⚠️⚠️ headset currently connected (" + headsetName(ctx) + "), " +
+                    "loudspeaker playback will be routed to the headset instead of the speaker — the phone mic hears nothing and QQ records silence. " +
+                    "Disconnect Bluetooth or unplug the headset and retry."
             )
         }
 
@@ -397,7 +397,7 @@ object VoiceSender {
                 setDataSource(f.absolutePath)
                 isLooping = loop
                 setOnCompletionListener {
-                    L.i("VoiceSender 播放结束")
+                    L.i("VoiceSender playback finished")
                     if (!loop) {
                         loopEndsAt = 0L
                         restoreVolume()
@@ -406,7 +406,7 @@ object VoiceSender {
                     }
                 }
                 setOnErrorListener { _, what, extra ->
-                    L.e("VoiceSender 播放失败 what=$what extra=$extra")
+                    L.e("VoiceSender playback failed what=$what extra=$extra")
                     loopEndsAt = 0L
                     restoreVolume()
                     onState?.invoke(State.ERROR)
@@ -432,11 +432,11 @@ object VoiceSender {
                     val n = if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { p.getRoutedDevice()?.productName?.toString() }.getOrNull() else null
                     if (!n.isNullOrEmpty()) {
                         lastOutputName = n
-                        L.i("VoiceSender 实际输出设备已解析：$n")
+                        L.i("VoiceSender resolved actual output device: $n")
                         return
                     }
                     if (tries++ < 12) mainHandler.postDelayed(this, 150)
-                    else L.w("VoiceSender getRoutedDevice() 始终为空，无法确认输出设备")
+                    else L.w("VoiceSender getRoutedDevice() always empty, cannot confirm output device")
                 }
             })
 
@@ -444,21 +444,21 @@ object VoiceSender {
             // otherwise the system may cut our own played sound a second time, making the headset route pointless
             val fxInfo = if (useHeadset) disableEffects(p.audioSessionId) else tr("Not handled in speaker mode")
 
-            L.i("VoiceSender 实际输出=${lastOutputName} 输入=${lastInputName} 音效=$fxInfo")
+            L.i("VoiceSender actual output=${lastOutputName} input=${lastInputName} effects=$fxInfo")
 
             if (loop && seconds > 0) {
                 loopEndsAt = System.currentTimeMillis() + seconds * 1000L
                 mainHandler.removeCallbacks(stopTask)
                 mainHandler.postDelayed(stopTask, seconds * 1000L)
-                L.i("VoiceSender 开始循环外放：${f.name}，${seconds} 秒后自动停")
+                L.i("VoiceSender started looping loudspeaker playback: ${f.name}, auto-stops after ${seconds} seconds")
             } else {
                 loopEndsAt = 0L
-                L.i("VoiceSender 开始外放：${f.name}")
+                L.i("VoiceSender started loudspeaker playback: ${f.name}")
             }
             onState?.invoke(State.PLAYING)
             true
         } catch (t: Throwable) {
-            L.e("VoiceSender 播放异常", t)
+            L.e("VoiceSender playback exception", t)
             loopEndsAt = 0L
             restoreVolume()
             onState?.invoke(State.ERROR)
@@ -520,7 +520,7 @@ object VoiceSender {
         off("AGC", runCatching { AutomaticGainControl.create(sessionId) }.getOrNull())
 
         val s = parts.joinToString(" ")
-        L.i("VoiceSender 音效处理：$s（session=$sessionId）")
+        L.i("VoiceSender effects processing: $s (session=$sessionId)")
         return s
     }
 
@@ -559,7 +559,7 @@ object VoiceSender {
     fun stop() {
         if (route == Route.INJECT) com.taocrypt.micmask.inject.MicInjector.stop()
         stopInternal()
-        L.i("VoiceSender 已停止")
+        L.i("VoiceSender stopped")
     }
 
     private fun stopInternal() {
@@ -605,7 +605,7 @@ object VoiceSender {
         if (v < 0) return
         val am = appCtx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) }
-        L.i("VoiceSender[外放] 音量已恢复为 $v")
+        L.i("VoiceSender[loudspeaker] volume restored to $v")
     }
 
     val isPlaying: Boolean

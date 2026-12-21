@@ -107,9 +107,9 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
 
         fun open(name: String): OrtSession? {
             val f = File(modelDir, name)
-            if (!f.exists()) { L.w("$TAG 缺少 $name"); return null }
+            if (!f.exists()) { L.w("$TAG missing $name"); return null }
             val sess = e.createSession(f.absolutePath, o)
-            L.i("$TAG 已加载 $name (${f.length() / 1048576} MB)")
+            L.i("$TAG loaded $name (${f.length() / 1048576} MB)")
             return sess
         }
         bertSess = open("bert.onnx")
@@ -359,7 +359,7 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
         // Reference-side phones -- **taken directly from refbin's offline precomputation** (Japanese; on-device G2P cannot produce them).
         // refText is only for logging/display, never used in on-device computation.
         val refPhones: IntArray = ref.phones
-        L.i("$TAG 输入> text=\"$text\" ref_text=\"$refText\" refPhones=${refPhones.size}")
+        L.i("$TAG input> text=\"$text\" ref_text=\"$refText\" refPhones=${refPhones.size}")
 
         // ---------- 2. BERT ----------
         // Upstream convention: bert.onnx internally repeat_interleaves by word2ph,
@@ -379,9 +379,9 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
         val refSeqLen = refPhones.size
         val textSeqLen = phones.size
         if (refSeqLen == 0) {
-            L.w("$TAG 参考 phone 为空 —— refbin 缺 phones 段（重跑 gsv_pack_refbin.py）")
+            L.w("$TAG reference phones empty — refbin lacks the phones segment (rerun gsv_pack_refbin.py)")
         }
-        L.i("$TAG 长度> ref=$refSeqLen text=$textSeqLen prompt=${ref.prompt.size} " +
+        L.i("$TAG length> ref=$refSeqLen text=$textSeqLen prompt=${ref.prompt.size} " +
             "cat=${refSeqLen + textSeqLen + ref.prompt.size}")
         val refSeqLenSafe = refSeqLen.coerceAtLeast(1)
         val promptLen = ref.prompt.size
@@ -490,13 +490,13 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
         if (!stopped) {
             val cap = 400
             if (steps > cap) {
-                L.w("$TAG AR 未在 1500 步内 EOS（$steps 帧），已截断到 $cap 帧")
+                L.w("$TAG AR did not EOS within 1500 steps ($steps frames), truncated to $cap frames")
                 while (semList.size > cap) semList.removeAt(semList.size - 1)
                 steps = semList.size
             }
         }
         t.arSteps = steps
-        L.i("$TAG AR 步数=$steps EOS停止=$stopped ${t.msPerStep()} ms/帧")
+        L.i("$TAG AR steps=$steps EOS stopped=$stopped ${t.msPerStep()} ms/frame")
 
         // pred_semantic = the last `steps` of y[...] (equivalent to PC's y[:, -n_step:])
         val sem = IntArray(steps)
@@ -504,7 +504,7 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
             // Belt and braces: no token >= EOS may enter vits (the Gather vocab has only 1024 rows)
             val s = semList[i]
             if (s >= EOS || s < 0) {
-                L.w("$TAG AR 产出非法 token=$s（越界），已替换为 0")
+                L.w("$TAG AR produced invalid token=$s (out of range), replaced with 0")
                 sem[i] = 0
             } else {
                 sem[i] = s
@@ -554,7 +554,7 @@ class TtsEngine(private val assetsDir: File, private val modelDir: File) {
         } catch (e: Exception) {
             // No more silent degradation: an all-zero BERT noticeably worsens quality and mismatches the PC baseline,
             // with no error clue at all. Throw directly so the caller sees the real cause.
-            L.e("$TAG BERT 推理失败", e)
+            L.e("$TAG BERT inference failed", e)
             throw IllegalStateException(tr("BERT inference failed: {0}", e.message), e)
         }
     }

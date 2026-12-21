@@ -90,7 +90,7 @@ class FloatingPlayService : Service() {
                 .setAction(if (on) ACTION_SHOW else ACTION_HIDE)
             runCatching {
                 if (on) ctx.startForegroundService(i) else ctx.startService(i)
-            }.onFailure { L.w("FloatingPlayService 启动失败：${it.message}") }
+            }.onFailure { L.w("FloatingPlayService start failed: ${it.message}") }
         }
 
         /** Whether the floating-window permission has been granted (startForegroundService is silently rejected by the system if not) */
@@ -114,7 +114,7 @@ class FloatingPlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // round5: on system rebuild (intent == null) do not pop up the mini-window ourselves, log one line and exit; do not open a new session log
         if (intent == null) {
-            L.note(applicationContext, "悬浮小窗服务被系统重建，已忽略（flags=$flags startId=$startId）")
+            L.note(applicationContext, "Floating mini-window service rebuilt by the system, ignored (flags=$flags startId=$startId)")
             stopSelf(); return START_NOT_STICKY
         }
         L.init(applicationContext)
@@ -128,7 +128,7 @@ class FloatingPlayService : Service() {
                 startAsForeground()
                 if (ball == null) {
                     if (!canDraw(this)) {
-                        L.w("FloatingPlayService 没有悬浮窗权限，无法显示")
+                        L.w("FloatingPlayService has no overlay permission, cannot show")
                         Toast.makeText(this, tr("Please grant the \"Display over other apps\" permission first"), Toast.LENGTH_LONG).show()
                         stopSelf()
                         return START_NOT_STICKY
@@ -270,14 +270,14 @@ class FloatingPlayService : Service() {
 
         runCatching { w.addView(container, params) }
             .onFailure {
-                L.e("FloatingPlayService 添加悬浮球失败", it)
+                L.e("FloatingPlayService failed to add the floating ball", it)
                 Toast.makeText(this, tr("Failed to add floating window: {0}", it.message), Toast.LENGTH_LONG).show()
                 stopSelf()
                 return
             }
         ball = container
         lp = params
-        L.i("FloatingPlayService 悬浮球已显示 at (${params.x}, ${params.y})")
+        L.i("FloatingPlayService floating ball shown at (${params.x}, ${params.y})")
     }
 
     /**
@@ -406,7 +406,7 @@ class FloatingPlayService : Service() {
         ball?.let { b -> runCatching { wm?.removeView(b) } }
         ball = null
         label = null
-        L.i("FloatingPlayService 悬浮球已移除")
+        L.i("FloatingPlayService floating ball removed")
     }
 
     override fun onDestroy() {

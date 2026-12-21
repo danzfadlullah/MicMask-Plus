@@ -58,7 +58,7 @@ object Voiceprint {
                 if (n != SpeakerEmbedder.DIM) null
                 else Data(FloatArray(n) { i.readFloat() }, i.readLong(), i.readFloat(), i.readInt(), if (ver >= 2) i.readInt() else SRC_APP)
             }
-        }.onFailure { L.w("声纹读取失败：${it.message}") }.getOrNull()
+        }.onFailure { L.w("voiceprint read failed: ${it.message}") }.getOrNull()
     }
 
     private fun save(ctx: Context, d: Data) {
@@ -108,10 +108,10 @@ object Voiceprint {
         val mf = modelFile(ctx) ?: throw IllegalStateException(tr("The voiceprint model hasn't been downloaded"))
         val t0 = System.nanoTime()
         val embs = SpeakerEmbedder(mf, 2).use { e -> SpeakerGate.enrollEmbeddings(e, x48, ENROLL_FLOOR_DB) }
-        L.i("声纹录入：有效窗 ${embs.size} 个，用时 ${(System.nanoTime() - t0) / 1_000_000}ms")
+        L.i("voiceprint enrollment: ${embs.size} valid windows, ${(System.nanoTime() - t0) / 1_000_000}ms elapsed")
         if (embs.size < MIN_WINDOWS) throw IllegalStateException(tr("Too little usable speech: move closer to the mic, speak continuously at normal volume and record again"))
         val (ref, cons) = SpeakerGate.meanRef(embs)
-        L.i("声纹录入：自洽度 ${"%.2f".format(cons)}（各窗与均值的平均相似度）")
+        L.i("voiceprint enrollment: consistency ${"%.2f".format(cons)} (mean similarity of each window to the mean)")
         val d = Data(ref, System.currentTimeMillis(), cons, embs.size)
         save(ctx, d)
         return d
@@ -122,7 +122,7 @@ object Voiceprint {
         if (emb.size != SpeakerEmbedder.DIM) throw IllegalStateException(tr("Voiceprint has the wrong size; please enroll again"))
         val d = Data(SpeakerFbank.normalize(emb), System.currentTimeMillis(), consistency, windows, SRC_LIVE)
         save(ctx, d)
-        L.i("声纹录入（变声中，实时链路）：有效窗 $windows 个 自洽度 ${"%.2f".format(consistency)}")
+        L.i("voiceprint enrollment (during voice changing, live path): $windows valid windows, consistency ${"%.2f".format(consistency)}")
         return d
     }
 }
