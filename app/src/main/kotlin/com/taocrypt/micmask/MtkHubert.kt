@@ -350,7 +350,7 @@ object MtkHubert {
      * 打开天玑 NPU 版 HuBERT。dim = 256（v1）或 768（v2）；samples = 校验用的 16320 采样输入；ref = CPU 版输出（同布局）。
      * 文件放在 hubert 文件旁：<stem>.mtkhub2_v1|v2_（mtkhub2：修 int32_data 零点后改名，旧失败记录自动作废）<VERSION>.tflite / .cache/ / .json
      */
-    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub5_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
+    private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub6_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
 
     /** 这个维度已编译（缓存完整）且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场编译） */
     fun ready(src: File, dim: Int): Boolean {
@@ -413,13 +413,18 @@ object MtkHubert {
         L.i("天玑 NPU HuBERT：${hub.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
-            val cos = try {
-                samples.map { x -> cosine(ref(x), hub.run(x), dim).also { each += "%.4f".format(it) } }.average()
+            val vals = try {
+                samples.map { x -> cosine(ref(x), hub.run(x), dim).also { each += "%.4f".format(it) } }
             } catch (e: Throwable) { hub.close(); return bad("校验出错", e) }
-            val ok = cos >= CHECK_COS
-            val why = "与 CPU 版平均余弦 ${"%.4f".format(cos)}（${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
+            // mtknpu10：satu sampel bisa jatuh di bagian kalimat berenergi rendah (embedding tidak stabil
+            // antar kuantisasi), jadi pakai median + batas bawah supaya keluaran rusak tetap tertolak.
+            val sorted = vals.sorted()
+            val median = sorted[sorted.size / 2]
+            val min = sorted.first()
+            val ok = median >= CHECK_COS && min >= 0.75
+            val why = "与 CPU 版余弦中位数 ${"%.4f".format(median)}（min ${"%.4f".format(min)}，${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
             L.i("天玑 NPU HuBERT 校验：$why → ${if (ok) "通过" else "不通过"}")
-            runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
+            runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", median).put("min", min).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { hub.close(); cache.deleteRecursively(); tfl.delete(); return null }
         }
         MtkVocoder.cacheOk(cache)
