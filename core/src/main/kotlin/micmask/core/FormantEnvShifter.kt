@@ -10,33 +10,33 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * 流式共振峰移相器（真包络 warp，实验）：只挪共振峰，不动音高与时长。
+ * Streaming formant shifter (true-envelope warp, experimental): moves formants only, leaving pitch and duration unchanged.
  *
- * 思路（参考 RVC 增强功能包「共振峰独立调节」的算法说明与参数，Kotlin 独立实现）：
- *  - STFT：Hann 窗，帧移 hop、窗长 nFft，分析和合成各乘一次窗；重叠相加的分母按窗平方逐相位精确折叠累加，
- *    对任意 (nFft, hop) 都是完备重建，不靠 COLA 常数（常数分母在比值非整数时会留下 1/hop 的周期起伏 =「电音」）。
- *  - 真包络：log|X| 做倒谱低通（保留倒谱 0..lifter 阶）；迭代 [iters] 轮，每轮先把谱谷抬到上一轮包络
- *    （max(log|X|, env)）再低通，曲线逐轮爬到谐波峰的包络线上。单次倒谱会落在谐波谷上、随音高抖动。
- *  - 搬动：env'(f) = env(f/α)，α = 2^(半音/12)；每个 bin 乘 exp(env' − env)，相位与激励（谐波结构）原样保留 → 基频不变。
- *    再减去 (env' − env) 的平均值，让整体响度不变（声源倾斜被一起搬走会造成十几 dB 的整体增益变化）；
- *    若这一帧能量仍然变大（能量集中的频段被抬高），整帧压回原能量（只压不抬），避免削波。
- *  - 往下搬（α<1）时 f/α 会越过 Nyquist：只在会越界的那段（0.7·α·Nyquist ~ α·Nyquist）用升余弦把偏移收到 0，
- *    以上原样不动，高频（齿音、清辅音）不会被冻成一条平线。往上搬不越界，与纯 f/α 一致。
- *  - 帧间包络平滑 [smooth]（一阶递归），压单帧估计抖动。
+ * Approach (following the algorithm description and parameters of the RVC enhancement pack's "independent formant adjustment", implemented independently in Kotlin):
+ *  - STFT: Hann window, hop, window length nFft; window applied once each in analysis and synthesis; the overlap-add denominator accumulates the window square exactly per phase,
+ *    giving perfect reconstruction for any (nFft, hop) without relying on a COLA constant (a constant denominator leaves a 1/hop-periodic ripple -- "electric tone" -- when the ratio is not an integer).
+ *  - True envelope: cepstral lowpass of log|X| (keep cepstral orders 0..lifter); iterate [iters] rounds, each round first raising spectral valleys to the previous envelope
+ *    (max(log|X|, env)) then lowpassing, so the curve climbs onto the harmonic peaks' envelope line round by round. A single cepstral pass lands in harmonic valleys and wobbles with pitch.
+ *  - Warp: env'(f) = env(f/alpha), alpha = 2^(semitones/12); multiply each bin by exp(env' - env), keeping phase and excitation (harmonic structure) intact -> fundamental unchanged.
+ *    Then subtract the mean of (env' - env) so overall loudness is unchanged (moving the source tilt along would cause a ten-plus-dB overall gain shift);
+ *    if the frame's energy still grew (an energy-concentrated band was raised), scale the whole frame back to the original energy (attenuation only, never boost), avoiding clipping.
+ *  - Shifting down (alpha<1) pushes f/alpha past Nyquist: only in the overrunning segment (0.7*alpha*Nyquist ~ alpha*Nyquist) taper the shift to 0 with a raised cosine,
+ *    leaving everything above untouched so high frequencies (sibilants, unvoiced consonants) are not frozen into a flat line. Shifting up never overruns, matching plain f/alpha.
+ *  - Inter-frame envelope smoothing [smooth] (first-order recursion) to suppress per-frame estimation jitter.
  *
- * 48 kHz 默认参数：hop = 480（10 ms，等于 RVC 的 UPP，LiveRvc 的块长都是它的整数倍 → 不多一个帧移的缓冲延迟），
- * nFft = 1920（4×hop，40 ms 窗，与参考包 1600/400 @40k 同为 40 ms、重叠比 4），lifter = 48（倒谱 1 ms，
- * 与参考包 40 @40k 同一个倒谱时间），迭代 20 轮，平滑 0.6。算法延迟 = nFft − hop = 1440 样本 = 30 ms。
- * 1920 不是 2 的幂，用 [MixedFft]（基数 4/2/3/5）。若取 2048/512：可用纯 radix-2，但帧移 10.67 ms 与块长
- * （480 的倍数）不对齐，要多垫一个帧移才能保证每块都有足够输出，延迟变成 2048 = 42.7 ms，且帧率不变时每帧更贵；
- * 取 2048/480 则重叠比 4.27 非整数（靠精确分母仍可完备重建），延迟 32.7 ms、FFT 每次约贵 7%，收益不明显。
+ * 48 kHz defaults: hop = 480 (10 ms, equal to RVC's UPP; LiveRvc block lengths are all multiples of it -> no extra hop of buffering delay),
+ * nFft = 1920 (4x hop, 40 ms window; same 40 ms and overlap ratio 4 as the reference pack's 1600/400 @40k), lifter = 48 (1 ms cepstral time,
+ * same cepstral time as the reference pack's 40 @40k), 20 iterations, smooth 0.6. Algorithmic delay = nFft - hop = 1440 samples = 30 ms.
+ * 1920 is not a power of 2, so use [MixedFft] (radices 4/2/3/5). With 2048/512: pure radix-2 would work, but the 10.67 ms hop misaligns with block lengths
+ * (multiples of 480), requiring one extra hop of padding to guarantee enough output per block; delay becomes 2048 = 42.7 ms, and each frame costs more at the same frame rate;
+ * with 2048/480 the overlap ratio 4.27 is non-integer (exact denominator still reconstructs perfectly), delay 32.7 ms, FFT ~7% more expensive each time -- no clear win.
  *
- * 状态机：
- *  - 旁路（初始 / [reset] 后）：半音 ≈ 0 时输出逐样本等于输入，不做任何变换（只把输入记进一个环形历史，为切入做准备）。
- *  - 切入：半音离开 0 时，用历史补算重叠的前几帧，输出在一个帧移内从直通交叉淡化到「延迟 30 ms 的处理信号」。
- *  - 运行中半音回到 0：先按纯延迟直通（不做 FFT），等到这一块和待输出的延迟段都安静（< −60 dBFS）时直接切回旁路；
- *    一直不安静的话 1 s 后交叉淡化切回。
- * 不是线程安全的：在同一个线程里调 [process] / [reset]；[setSemitones] 可在任意线程调（下一块生效）。
+ * State machine:
+ *  - Bypass (initial / after [reset]): when semitones ~= 0 the output equals the input sample-for-sample, with no transform (input is only recorded into a ring history, in preparation for engaging).
+ *  - Engaging: when semitones leave 0, back-compute the overlapping past frames from history; output crossfades within one hop from passthrough to the "30 ms-delayed processed signal".
+ *  - Semitones return to 0 while active: first pass through with pure delay (no FFT); once both this block and the pending delayed segment are quiet (< -60 dBFS), switch straight back to bypass;
+ *    if it never gets quiet, crossfade back after 1 s.
+ * Not thread-safe: call [process] / [reset] from a single thread; [setSemitones] may be called from any thread (takes effect next block).
  */
 class FormantEnvShifter(
     val sampleRate: Int = 48000,
@@ -52,17 +52,17 @@ class FormantEnvShifter(
     }
 
     companion object {
-        /** |半音| 小于它视为 0（旁路） */
+        /** |semitones| below this counts as 0 (bypass) */
         const val BYPASS_EPS = 0.05f
         const val MAX_SEMIS = 12f
-        /** 单 bin 增益上限 ±24 dB（防止包络估计异常时炸音） */
+        /** Per-bin gain cap +/-24 dB (guards against bursts when envelope estimation goes abnormal) */
         private const val GAIN_LIM = 24.0 / 20.0 * 2.302585092994046
         private const val QUIET = 1e-3f
     }
 
     private val m = nFft / 2
     private val nb = m + 1
-    /** 运行中的固定延迟（样本）；块长是 hop 的整数倍时就是它 */
+    /** Fixed delay while active (samples); equals this when the block length is a hop multiple */
     val latencySamples: Int get() = nFft - hop + extraDelay
     val latencyMs: Float get() = latencySamples * 1000f / sampleRate
 
@@ -73,19 +73,19 @@ class FormantEnvShifter(
         while (i < nFft) { for (k in 0 until minOf(hop, nFft - i)) d[k] += win2[i + k]; i += hop }
         for (k in d.indices) if (d[k] < 1e-8) d[k] = 1e-8
     }
-    /** 切入时要补算的历史帧数：与「尚未提交的输出段」重叠的过去帧 */
+    /** Number of past frames to back-compute on engaging: frames overlapping the "not-yet-committed output segment" */
     private val primeFrames = (nFft - hop + hop - 1) / hop
 
     private val rfft = RealFft(nFft)
     private val dct = Dct1(m)
 
-    // 输入环形历史（旁路时也写，切入时补算用）
+    // Input ring history (written even in bypass, for back-computation on engaging)
     private val ringSize = Integer.highestOneBit(nFft + primeFrames * hop + hop) shl 1
     private val ring = FloatArray(ringSize)
     private val mask = ringSize - 1
     private var total = 0L
 
-    // 运行状态
+    // Runtime state
     private enum class Mode { BYPASS, ACTIVE }
     private var mode = Mode.BYPASS
     private var nextEnd = 0L
@@ -96,7 +96,7 @@ class FormantEnvShifter(
     private var extraDelay = 0
     private var identityHeld = 0L
 
-    // 每帧工作区（不在帧里分配）
+    // Per-frame workspace (not allocated per frame)
     private val fr = DoubleArray(nFft)
     private val sRe = DoubleArray(nb)
     private val sIm = DoubleArray(nb)
@@ -113,24 +113,24 @@ class FormantEnvShifter(
     private val xf = FloatArray(hop) { (0.5 - 0.5 * cos(PI * (it + 0.5) / hop)).toFloat() }
 
     @Volatile private var target = 0f
-    /** 运行中实际使用的半音（块开始时取 [target]） */
+    /** Semitones actually in use while active (taken from [target] at block start) */
     var semitones = 0f; private set
-    /** 是否不在旁路（输出带 [latencySamples] 的延迟） */
+    /** Whether not in bypass (output carries [latencySamples] of delay) */
     val active: Boolean get() = mode == Mode.ACTIVE
-    /** 累计算过的帧数（含纯延迟帧） / 输出欠账次数（块长不是 hop 整数倍时可能发生，延迟随之增加） */
+    /** Cumulative frames computed (including pure-delay frames) / output underflow count (can happen when block length is not a hop multiple; delay grows accordingly) */
     var frames = 0L; private set
     var underflows = 0L; private set
 
     fun setSemitones(st: Float) { target = if (st.isNaN()) 0f else st.coerceIn(-MAX_SEMIS, MAX_SEMIS) }
 
-    /** 回到旁路、清空所有状态（停止 / 重新开始变声时调用） */
+    /** Return to bypass and clear all state (call when stopping / restarting voice conversion) */
     fun reset() {
         mode = Mode.BYPASS; total = 0L; nextEnd = 0L
         ring.fill(0f); acc.fill(0.0); qHead = 0; qLen = 0; extraDelay = 0; identityHeld = 0L
         envPrevOk = false; semitones = 0f
     }
 
-    /** 原地处理 buf[off, off+len)；输出与输入等长 */
+    /** Processes buf[off, off+len) in place; output length equals input length */
     fun process(buf: FloatArray, off: Int = 0, len: Int = buf.size - off) {
         if (len <= 0) return
         val st = target
@@ -140,7 +140,7 @@ class FormantEnvShifter(
             semitones = st; prepareWarp(st)
             activate()
             val y = runActive(buf, off, len, false)
-            // 一个帧移内从直通淡到处理信号
+            // Crossfade from passthrough to the processed signal within one hop
             val n = minOf(hop, len)
             for (i in 0 until len) buf[off + i] = if (i < n) fin(buf[off + i]) * (1f - xf[i * hop / n]) + y[i] * xf[i * hop / n] else y[i]
             return
@@ -148,7 +148,7 @@ class FormantEnvShifter(
         // ACTIVE
         semitones = if (identity) 0f else st
         if (!identity) { identityHeld = 0L; prepareWarp(st); val y = runActive(buf, off, len, false); System.arraycopy(y, 0, buf, off, len); return }
-        // 半音回到 0：找安静点切回旁路
+        // Semitones back to 0: find a quiet point to switch back to bypass
         if (quiet(buf, off, len)) { record(buf, off, len); toBypass(); return }
         val y = runActive(buf, off, len, true)
         identityHeld += len
@@ -159,7 +159,7 @@ class FormantEnvShifter(
         } else System.arraycopy(y, 0, buf, off, len)
     }
 
-    // ---------------------------------------------------------------- 内部
+    // ---------------------------------------------------------------- internals
 
     private fun fin(v: Float) = if (v.isNaN() || v.isInfinite()) 0f else v
 
@@ -173,7 +173,7 @@ class FormantEnvShifter(
         mode = Mode.BYPASS; acc.fill(0.0); qHead = 0; qLen = 0; extraDelay = 0; identityHeld = 0L; envPrevOk = false
     }
 
-    /** 切入：用历史补算与未提交输出段重叠的过去帧（它们自己的提交丢弃——那段已经直通播过了） */
+    /** Engage: back-compute past frames overlapping the uncommitted output segment from history (their own commits are discarded -- that segment already played through) */
     private fun activate() {
         mode = Mode.ACTIVE; acc.fill(0.0); qHead = 0; qLen = 0; extraDelay = 0; identityHeld = 0L; envPrevOk = false
         for (j in primeFrames - 1 downTo 0) {
@@ -184,7 +184,7 @@ class FormantEnvShifter(
         nextEnd = total + hop
     }
 
-    /** 只在旁路 → 处理切换后的那一块里，输出段要比现在早 latency 开始 */
+    /** Only in the first block after the bypass -> active switch: the output segment must start one latency earlier than now */
     private var yBuf = FloatArray(0)
 
     private fun runActive(buf: FloatArray, off: Int, len: Int, identity: Boolean): FloatArray {
@@ -202,7 +202,7 @@ class FormantEnvShifter(
         }
         if (yBuf.size < len) yBuf = FloatArray(len)
         if (qLen < len) {
-            // 欠账：块长不是帧移整数倍。前面补零，延迟永久增加这么多（之后不再欠）
+            // Underflow: block length is not a hop multiple. Zero-pad at the front; delay permanently grows by this much (no further underflow after)
             val miss = len - qLen
             underflows++; extraDelay += miss
             for (k in 0 until miss) yBuf[k] = 0f
@@ -217,7 +217,7 @@ class FormantEnvShifter(
         qLen -= n
     }
 
-    /** 提交 acc 最前面的一个帧移并左移；sink 为 null 时丢弃（补算历史帧） */
+    /** Commit the first hop of acc and shift left; discard when sink is null (back-computing history frames) */
     private fun shiftAcc(sink: FormantEnvShifter?) {
         if (sink != null) {
             if (qLen + hop > outQ.size) growQ(qLen + hop)
@@ -243,7 +243,7 @@ class FormantEnvShifter(
 
     private fun quiet(buf: FloatArray, off: Int, len: Int): Boolean {
         for (i in 0 until len) if (abs(buf[off + i]) > QUIET) return false
-        // 待输出的延迟段（输入历史里最近 latency 个样本）与 OLA 累积也要安静
+        // The pending delayed segment (most recent latency samples in input history) and the OLA accumulation must also be quiet
         val d = minOf(latencySamples.toLong(), total).toInt()
         var p = ((total - d) and mask.toLong()).toInt()
         for (k in 0 until d) { if (abs(ring[p]) > QUIET) return false; p = (p + 1) and mask }
@@ -251,14 +251,14 @@ class FormantEnvShifter(
         return true
     }
 
-    /** 半音 → 每个 bin 的包络取样位置（α 变了才重算） */
+    /** Semitones -> per-bin envelope sampling positions (recomputed only when alpha changes) */
     private fun prepareWarp(st: Float) {
         val alpha = 2.0.pow(st / 12.0)
         if (alpha == warpAlpha) return
         warpAlpha = alpha
         val lnA = ln(alpha)
         for (k in 0 until nb) {
-            // 以 bin 为单位：fmax = α·Nyquist = α·m
+            // In bin units: fmax = alpha*Nyquist = alpha*m
             var shift = lnA
             if (alpha < 1.0) {
                 val fmax = alpha * m; val lo = 0.7 * fmax
@@ -271,7 +271,7 @@ class FormantEnvShifter(
         }
     }
 
-    /** 倒谱低通：保留 0..lifter 阶（src → dst，可同一数组） */
+    /** Cepstral lowpass: keep orders 0..lifter (src -> dst, may be the same array) */
     private fun lowpass(src: DoubleArray, dst: DoubleArray) {
         dct.transform(src, cep)
         java.util.Arrays.fill(cep, lifter + 1, nb, 0.0)
@@ -280,7 +280,7 @@ class FormantEnvShifter(
         for (k in 0 until nb) dst[k] *= g
     }
 
-    /** 以输入位置 end 结尾的一帧，累加进 acc（acc[0] 对齐 end − nFft） */
+    /** The frame ending at input position end, accumulated into acc (acc[0] aligns with end - nFft) */
     private fun computeFrame(end: Long, identity: Boolean) {
         frames++
         var p = ((end - nFft) and mask.toLong()).toInt()
@@ -292,7 +292,7 @@ class FormantEnvShifter(
         for (i in 0 until nFft) { fr[i] = ring[p] * win[i]; p = (p + 1) and mask }
         rfft.forward(fr, sRe, sIm)
         for (k in 0 until nb) lm[k] = ln(sqrt(sRe[k] * sRe[k] + sIm[k] * sIm[k]) + 1e-8)
-        // 真包络
+        // True envelope
         lowpass(lm, env)
         repeat(iters) {
             for (k in 0 until nb) tmp[k] = if (lm[k] > env[k]) lm[k] else env[k]
@@ -317,11 +317,11 @@ class FormantEnvShifter(
             ex += p2; ey += p2 * g * g
             tmp[k] = g
         }
-        // 对数均值归零只保证「平均增益」为 0 dB；能量集中的频段被抬高时整体会变响（实测 −6 半音峰值 +3.8 dB → 削波）。
-        // 这一帧能量变大就整体压回原能量（只压不抬），能量变小则保持原样
+        // Zeroing the log-mean only guarantees "average gain" of 0 dB; raising an energy-concentrated band makes the whole frame louder (measured: -6 semitones peak +3.8 dB -> clipping).
+        // If this frame's energy grew, scale it back to the original energy (attenuation only); if it shrank, leave as is
         val cap = if (ey > ex && ey > 0.0) sqrt(ex / ey) else 1.0
         for (k in 0 until nb) { val g = tmp[k] * cap; sRe[k] *= g; sIm[k] *= g }
-        // 直流与 Nyquist 的虚部必须为 0
+        // Imaginary parts at DC and Nyquist must be 0
         sIm[0] = 0.0; sIm[m] = 0.0
         rfft.inverse(sRe, sIm, fr)
         for (i in 0 until nFft) acc[i] += fr[i] * win[i]

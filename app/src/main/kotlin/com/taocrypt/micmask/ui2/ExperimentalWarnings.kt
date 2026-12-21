@@ -27,11 +27,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
- * fork: 实验功能启用前的警告弹窗（说明会发生什么 + 优缺点）。
+ * fork: warning dialog shown before enabling an experimental feature (explains what will happen + pros/cons).
  *
- * [guard] 返回 true 表示可直接执行 apply；返回 false 表示已弹窗，
- * 用户点「开启这个功能」时才执行 apply。勾选「不再提醒」后该功能直通
- * （SharedPreferences "exp_warn" 里 seen_<key>）。
+ * [guard] returning true means apply can run directly; returning false means a dialog has been shown,
+ * and apply runs only when the user taps "Enable this feature". Checking "No longer remind" lets this feature pass through directly
+ * (seen_<key> in SharedPreferences "exp_warn").
  */
 class ExperimentalGuard {
     var pending by mutableStateOf<ExpWarnSpec?>(null)

@@ -17,7 +17,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 关于 → 免责声明：版权归属、模型素材权利、使用者行为准则、隐私与责任限制。 */
+/** About → Disclaimer: copyright ownership, model/material rights, user code of conduct, privacy and liability limits. */
 @Composable
 fun DisclaimerPage() {
     val sections = listOf(

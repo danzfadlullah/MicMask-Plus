@@ -5,14 +5,14 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 流式 3 倍整数重采样（48 kHz ↔ 16 kHz，MeanVC2 实时用）。Hann 窗 sinc 低通，截止 7.2 kHz（16 kHz 的 0.9 × Nyquist），
- * [TAPS] 个抽头（48 kHz 侧），群延迟 (TAPS-1)/2 个 48 kHz 样本 ≈ 0.7 ms。跨调用保留历史，任意长度输入。
+ * Streaming integer 3x resampling (48 kHz <-> 16 kHz, for MeanVC2 realtime). Hann-windowed sinc lowpass, cutoff 7.2 kHz (0.9 x Nyquist of 16 kHz),
+ * [TAPS] taps (48 kHz side), group delay (TAPS-1)/2 48 kHz samples ~= 0.7 ms. Keeps history across calls; arbitrary-length input.
  */
 class Resample3 {
     companion object {
         const val TAPS = 72
         private val H: FloatArray = FloatArray(TAPS).also { h ->
-            val fc = 7200.0 / 48000.0           // 归一化截止（相对采样率）
+            val fc = 7200.0 / 48000.0           // Normalized cutoff (relative to sample rate)
             val m = (TAPS - 1) / 2.0
             var sum = 0.0
             for (i in 0 until TAPS) {
@@ -21,14 +21,14 @@ class Resample3 {
                 val w = 0.5 - 0.5 * cos(2 * PI * i / (TAPS - 1))
                 h[i] = (sinc * w).toFloat(); sum += h[i]
             }
-            for (i in 0 until TAPS) h[i] = (h[i] / sum).toFloat()    // 直流增益 1
+            for (i in 0 until TAPS) h[i] = (h[i] / sum).toFloat()    // DC gain 1
         }
     }
 
-    /** 48 kHz → 16 kHz 抽取器 */
+    /** 48 kHz -> 16 kHz decimator */
     class Down {
         private val hist = FloatArray(TAPS - 1)
-        private var phase = 0     // 下一个输出对应的输入偏移（0..2）
+        private var phase = 0     // Input offset for the next output (0..2)
         fun process(x: FloatArray): FloatArray {
             val buf = FloatArray(hist.size + x.size)
             System.arraycopy(hist, 0, buf, 0, hist.size); System.arraycopy(x, 0, buf, hist.size, x.size)
@@ -37,7 +37,7 @@ class Resample3 {
             var o = 0
             var i = phase
             while (i < x.size) {
-                // 输出对齐到新输入第 i 个样本：卷积窗 buf[i .. i+TAPS-1]
+                // Output aligned to sample i of the new input: convolution window buf[i .. i+TAPS-1]
                 var acc = 0f
                 for (k in 0 until TAPS) acc += H[k] * buf[i + k]
                 out[o++] = acc
@@ -50,16 +50,16 @@ class Resample3 {
         fun reset() { hist.fill(0f); phase = 0 }
     }
 
-    /** 16 kHz → 48 kHz 内插器（补零 ×3 再低通，增益 ×3） */
+    /** 16 kHz -> 48 kHz interpolator (zero-stuff x3 then lowpass, gain x3) */
     class Up {
-        private val hist = FloatArray(TAPS / 3)          // 16 kHz 侧历史（每相 TAPS/3 个抽头）
+        private val hist = FloatArray(TAPS / 3)          // 16 kHz-side history (TAPS/3 taps per phase)
         fun process(x: FloatArray): FloatArray {
             val p = TAPS / 3
             val buf = FloatArray(hist.size + x.size)
             System.arraycopy(hist, 0, buf, 0, hist.size); System.arraycopy(x, 0, buf, hist.size, x.size)
             val out = FloatArray(x.size * 3)
             for (j in x.indices) for (ph in 0 until 3) {
-                // y[3j+ph] = 3 · Σ_k H[3k + (2-ph)] · x[j-p+1+k]（补零序列与 H 卷积的多相形式）
+                // y[3j+ph] = 3 * Sum_k H[3k + (2-ph)] * x[j-p+1+k] (polyphase form of convolving the zero-stuffed sequence with H)
                 var acc = 0f
                 for (k in 0 until p) acc += H[3 * k + (2 - ph)] * buf[j + 1 + k]
                 out[3 * j + ph] = 3f * acc

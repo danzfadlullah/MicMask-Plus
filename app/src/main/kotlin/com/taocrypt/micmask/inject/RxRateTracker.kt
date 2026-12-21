@@ -3,22 +3,22 @@ package com.taocrypt.micmask.inject
 import kotlin.math.floor
 
 /**
- * round7 N6：传音接收注入的连续追速（自适应重采样）。
+ * round7 N6: continuous rate tracking (adaptive resampling) for Transsion receive injection.
  *
- * 打 QQ 电话日志（小米 25102RKBEC，仅接收）：电脑按实时发包，手机注入通道的实际消费比墙钟慢约 6.5%，
- * 接收缓冲每秒多出 60–70 ms，只能靠「每秒裁一刀」+ 断流补静音维持，QQ 的 AGC 跟着抽动（忽大忽小）。
- * 这里按输出缓冲近 1 s 谷底相对目标的偏差，用 PI 控制连续改读取速率（±[MAX]，默认 ±8%），线性插值重采样：
- * 正常设备时钟差 < 0.1%，速率几乎恒为 1（插值位置为整数时输出与输入逐样本相同）；持续偏慢时速率平滑升到 1.0x，不再硬裁。
- * 只在 InjectorService 的 liveLoop 线程里用（单线程）。
+ * QQ call log (Xiaomi 25102RKBEC, receive-only): the PC sends packets in real time, but the phone's injection channel consumes about 6.5% slower than wall-clock time,
+ * so the receive buffer gains 60–70 ms per second and could only be kept in balance by "trimming once a second" + padding underruns with silence, while QQ's AGC pumped up and down.
+ * Here, based on how far the output buffer's near-1 s valley sits from the target, PI control continuously adjusts the read rate (±[MAX], default ±8%) with linear-interpolation resampling:
+ * on a normal device the clock skew is < 0.1% and the rate is almost constantly 1 (when the interpolation position is integral, output is sample-identical to input); when persistently slow, the rate rises smoothly to 1.0x instead of hard trimming.
+ * Only used on InjectorService's liveLoop thread (single-threaded).
  */
 class RxRateTracker(private val src: ShortRing, private val sr: Int = 48000) {
     companion object {
         const val MAX = 0.08
-        /** 比例项：谷底高出目标 100 ms → 速率 +3% */
+        /** Proportional term: valley 100 ms above target → rate +3% */
         const val KP = 0.3
-        /** 积分项：谷底持续高出 100 ms，每秒速率再 +1.5%（吸收恒定的速率差） */
+        /** Integral term: valley persistently 100 ms high adds +1.5% rate per second (absorbs a constant rate skew) */
         const val KI = 0.15
-        /** 每帧（10 ms）速率最多变 0.1%，避免音高抖动 */
+        /** Rate changes by at most 0.1% per frame (10 ms), avoiding pitch jitter */
         const val SLEW = 0.001
     }
 
@@ -29,29 +29,29 @@ class RxRateTracker(private val src: ShortRing, private val sr: Int = 48000) {
     @Volatile var ratio = 1.0; private set
     private var target = 1.0
     private var integ = 0.0
-    // 统计（日志用，取走后清零）
+    // Statistics (for logs; cleared when taken)
     private var sumR = 0.0; private var nR = 0; private var minR = 9.0; private var maxR = 0.0
     var consumedIn = 0L; private set
     var produced = 0L; private set
 
-    /** 还没吐出去的输入样本（算进缓冲水位） */
+    /** Input samples not yet emitted (counted in the buffer level) */
     fun buffered(): Int = (have - floor(pos).toInt()).coerceAtLeast(0)
 
-    /** 断流 / 重新预缓冲 / 换会话时调；[keepDrift] = 保留已学到的速率差（积分项） */
+    /** Call on underrun / re-priming / session change; [keepDrift] = keep the learned rate skew (integral term) */
     fun reset(keepDrift: Boolean) {
         have = 0; pos = 0.0
         if (!keepDrift) integ = 0.0
         target = (1.0 + integ).coerceIn(1 - MAX, 1 + MAX); ratio = target
     }
 
-    /** 每秒一次：[valley] 近 1 s 输出缓冲谷底（样本），[want] 目标水位（样本） */
+    /** Once per second: [valley] = near-1 s output-buffer valley (samples), [want] = target level (samples) */
     fun update(valley: Int, want: Int) {
         val e = (valley - want).toDouble() / sr
         integ = (integ + e * KI).coerceIn(-MAX, MAX)
         target = (1.0 + integ + e * KP).coerceIn(1 - MAX, 1 + MAX)
     }
 
-    /** 读 [n] 个输出样本到 [out]，返回实际个数（< n = 输入不够，断流） */
+    /** Read [n] output samples into [out], returning the actual count (< n = insufficient input, underrun) */
     fun read(out: ShortArray, n: Int): Int {
         ratio += (target - ratio).coerceIn(-SLEW, SLEW)
         val r = ratio
@@ -79,7 +79,7 @@ class RxRateTracker(private val src: ShortRing, private val sr: Int = 48000) {
         return o
     }
 
-    /** 取走统计：平均 / 最小 / 最大速率；没有数据返回 null */
+    /** Take the statistics: mean / minimum / maximum rate; returns null when there is no data */
     fun takeStats(): Triple<Double, Double, Double>? {
         if (nR == 0) return null
         val t = Triple(sumR / nR, minR, maxR)

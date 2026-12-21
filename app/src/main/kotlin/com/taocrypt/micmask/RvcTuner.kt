@@ -12,20 +12,20 @@ object RvcTuner {
     data class Result(val winner: RvcProfile?, val report: String)
 
     /**
-     * 测速 / 推理代码的口径版本：只有改了会让旧测速结果不再适用的代码（调度、声码器、块处理、测速方法）时才加 1。
-     * 以前键里带 versionName / versionCode，每次升级 App 都要整套重测（sidefx 修正，2.1.1-alpha.28 之后）。
+     * Benchmark/inference code scheme version: increment only when code changes that invalidate old benchmark results (scheduling, vocoder, block processing, benchmark method).
+     * Keys previously carried versionName / versionCode, forcing a full re-benchmark on every app upgrade (sidefx fix, after 2.1.1-alpha.28).
      */
     const val CAL_LOGIC = "cal-logic-1"
     /**
-     * 「默认绑大核」恢复后（无测速配置的非天玑机型平时绑大核）：这些机型以前的测速配置没和这个默认基线比较过，
-     * 测速候选也新增了基线（[RvcDefaultPin.calBaseline]），所以口径加 1、旧配置作废重测。天玑与平时不绑核的情况口径不变，原配置照用。
+     * After "pin to big cores by default" was restored (non-MediaTek models without a benchmark configuration normally pin to big cores): those models' old benchmark configurations were never compared against this default baseline,
+     * and benchmark candidates also gained the baseline ([RvcDefaultPin.calBaseline]), so increment the scheme and invalidate old configurations for re-benchmarking. MediaTek and non-pinning cases keep the scheme unchanged and their original configurations still apply.
      */
     const val CAL_LOGIC_PINNED = "cal-logic-2"
 
-    /** [defaultPinned] = 无测速配置时这台机器平时会绑大核（[RvcDefaultPin.plan] 的结果） */
+    /** [defaultPinned] = whether this machine normally pins to big cores with no benchmark configuration (the result of [RvcDefaultPin.plan]) */
     fun calLogic(defaultPinned: Boolean) = if (defaultPinned) CAL_LOGIC_PINNED else CAL_LOGIC
 
-    /** [rename] 非空：按改名前的模型名 / 文件名算键（合成器标准名改名后迁移旧测速配置用，见 [SynthNames.legacyName]） */
+    /** [rename] non-empty: compute the key by pre-rename model/file names (used to migrate old benchmark configurations after synthesizer standard-name renames, see [SynthNames.legacyName]) */
     fun cacheKey(models: Map<String, File>, topology: CpuTopology, settings: String, logic: String = CAL_LOGIC, rename: ((String) -> String)? = null): String {
         val parts = mutableListOf(Build.FINGERPRINT, Build.HARDWARE, Build.MODEL, Build.SUPPORTED_ABIS.joinToString(),
             BuildConfig.APPLICATION_ID, logic,

@@ -7,14 +7,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 谱门限降噪，参考 TorchGate（MIT，RVC realtime_gui 的输入/输出降噪）的「平稳 + 噪声样本」模式：
- * STFT → 每个频点的噪声 dB 均值 + nStd（2.5，合成谐波+白噪声测试：底噪 -17 dB、人声段 SNR 17.4→12.2）倍标准差作门限 → 高于门限的保留 → 掩码按 prop 衰减
- * → 频率、时间三角核平滑 → 乘回频谱 → iSTFT。
- * 原版不给噪声样本时用「这一段自己」的均值和标准差：人声占这一段四成以上时门限会高过人声，把人声一起压掉
- * （合成谐波测试 SNR 15→3 dB）。这里改成跨调用持续跟踪的噪声谱：低于估计时快跟、高于时慢涨（约 5 s），方差同样跟踪。
- * 与原版的差别：n_fft 用 2048（原版 RVC 实时用 4×480=1920，这里取 2 的幂省去 Bluestein），hop 512；
- * 平滑核可分离，按行列两次一维卷积做。
- * 非线程安全：每条处理线程各用一个实例。
+ * Spectral-gate denoising, following TorchGate's (MIT, RVC realtime_gui input/output denoise) "stationary + noise sample" mode:
+ * STFT -> per-bin noise dB mean + nStd (2.5; synthetic harmonics+white-noise test: noise floor -17 dB, voice-segment SNR 17.4->12.2) standard deviations as the threshold -> keep bins above threshold -> mask decays by prop
+ * -> triangular-kernel smoothing over frequency and time -> multiply back into the spectrum -> iSTFT.
+ * Without a noise sample the original uses "this segment itself" mean/std: when voice takes over 40% of the segment the threshold rises above the voice and suppresses it together with the noise
+ * (synthetic-harmonics test SNR 15->3 dB). Here the noise spectrum is tracked persistently across calls instead: follow fast when below the estimate, rise slowly when above (about 5 s), variance tracked likewise.
+ * Differences from the original: n_fft 2048 (original RVC realtime uses 4x480=1920; a power of two here avoids Bluestein), hop 512;
+ * the smoothing kernel is separable, applied as two 1-D convolutions along rows then columns.
+ * Not thread-safe: one instance per processing thread.
  */
 class TorchGate(
     private val sr: Int = 48000,
@@ -26,12 +26,12 @@ class TorchGate(
 ) {
     private val hop = nFft / 4
     private val nBin = nFft / 2 + 1
-    private val win = FloatArray(nFft) { (0.5 - 0.5 * cos(2 * PI * it / nFft)).toFloat() }   // 周期 Hann，同 torch.hann_window
+    private val win = FloatArray(nFft) { (0.5 - 0.5 * cos(2 * PI * it / nFft)).toFloat() }   // periodic Hann, same as torch.hann_window
     private val kF = tri((freqSmoothHz / (sr / (nFft / 2f))).toInt())
     private val kT = tri((timeSmoothMs / (hop * 1000f / sr)).toInt())
     private val cosT = DoubleArray(nFft / 2) { cos(-2 * PI * it / nFft) }
     private val sinT = DoubleArray(nFft / 2) { sin(-2 * PI * it / nFft) }
-    /** 噪声谱：每个频点的 dB 均值与均方（持续跟踪）；null = 还没有估计 */
+    /** Noise spectrum: per-bin dB mean and mean square (tracked persistently); null = no estimate yet */
     private var nMean: FloatArray? = null
     private val nVar = FloatArray(nBin) { 30f }
     private val rev = IntArray(nFft).also { r ->
@@ -39,7 +39,7 @@ class TorchGate(
         for (i in 0 until nFft) r[i] = Integer.reverse(i) ushr (32 - bits)
     }
 
-    /** torch: cat(linspace(0,1,n+1), linspace(1,0,n+2))[1:-1]，归一化前的一维三角核（外积再整体归一化 = 两个一维核各自归一化） */
+    /** torch: cat(linspace(0,1,n+1), linspace(1,0,n+2))[1:-1], the 1-D triangular kernel before normalization (outer product then whole normalization = each 1-D kernel normalized separately) */
     private fun tri(n: Int): FloatArray {
         if (n < 1) return floatArrayOf(1f)
         val a = FloatArray(n + 1) { it.toFloat() / n } + FloatArray(n + 2) { 1f - it.toFloat() / (n + 1) }
@@ -87,7 +87,7 @@ class TorchGate(
 
     fun reset() { nMean = null; nVar.fill(30f) }
 
-    /** 返回降噪后的新数组，长度与 x 相同。learnFrom：从这个样本位置起的帧才更新噪声谱（前面是上次已学过的上下文） */
+    /** Returns a new denoised array with the same length as x. learnFrom: only frames from this sample position on update the noise spectrum (the part before is already-learned context) */
     fun process(x: FloatArray, learnFrom: Int = 0): FloatArray = process(x, learnFrom, FloatArray(x.size))
 
     /** All reads of x finish before reconstruction writes output, so the live synth can filter its owned wave in place. */
@@ -100,7 +100,7 @@ class TorchGate(
         }
         val pad = nFft / 2
         val work = workspace?.takeIf { it.length == n } ?: Workspace(n).also { workspace = it }
-        // center=True，反射填充
+        // center=True, reflect padding
         val xp = work.padded
         x.copyInto(xp, pad)
         for (i in 0 until pad) {
@@ -122,7 +122,7 @@ class TorchGate(
                 mask[f][k] = d
             }
         }
-        // 噪声谱：首次用本段每个频点最低的 20% 帧初始化；之后逐帧（只学新帧）低于均值快跟、高于均值慢涨
+        // Noise spectrum: first initialized from the lowest 20% of frames per bin in this segment; afterwards per frame (new frames only) follow fast below the mean, rise slowly above it
         val mean = nMean ?: run {
             val sorted = FloatArray(nFr)
             FloatArray(nBin) { k ->
@@ -140,13 +140,13 @@ class TorchGate(
                 row[k] = prop * ((if (d > th) 1f else 0f) - 1f) + 1f
                 if (f >= f0) {
                     val e = d - mean[k]
-                    val a = if (e < 0) 0.1f else 0.002f   // 帧长约 10.7 ms：下跟约 0.1 s，上涨约 5 s
+                    val a = if (e < 0) 0.1f else 0.002f   // frame ~10.7 ms: follow-down ~0.1 s, rise ~5 s
                     mean[k] += a * e
                     if (e < 12f) nVar[k] += 0.02f * (e * e - nVar[k]).coerceIn(-50f, 50f)
                 }
             }
         }
-        // 平滑：先沿频率，再沿时间。原版 conv2d 零填充会把段首尾和高低频边缘的掩码压低；流式按段处理时段首尾正好是块边界，改成边缘复制
+        // Smoothing: frequency first, then time. The original conv2d zero padding drags down masks at segment edges and band extremes; in streaming segment processing those edges are exactly block boundaries, so use edge replication instead
         val tmp = work.row; val hf = kF.size / 2
         for (f in 0 until nFr) {
             val row = mask[f]
@@ -162,7 +162,7 @@ class TorchGate(
             }
             tmp.copyInto(row)
         }
-        // iSTFT：加窗重叠相加，除以窗平方和
+        // iSTFT: windowed overlap-add, divided by the window-square sum
         val out = work.output; out.fill(0.0)
         val wsum = work.windowSum
         val ht = kT.size / 2

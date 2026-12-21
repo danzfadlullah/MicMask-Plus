@@ -88,14 +88,14 @@ fun LogPage(vm: MainViewModel) {
     fun doExport(title: String, problem: String, quick: Boolean, qq: String = "", kind: String = "") = doExportImpl(ctx, scope, title, problem, quick, qq, kind)
     fun quickExport() { exportAsk = false; doExport("", "", true) }
     var all by remember { mutableStateOf(L.entries()) }
-    var levels by remember { mutableStateOf(setOf('E', 'W', 'I', 'D')) }   // 指标默认不看，太多
+    var levels by remember { mutableStateOf(setOf('E', 'W', 'I', 'D')) }   // Metrics are off by default, too many
     var cat by remember { mutableStateOf<String?>(null) }
     var q by remember { mutableStateOf("") }
     var paused by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<Long>()) }
     val listState = rememberLazyListState()
 
-    // 实时刷新：有新行才重取；暂停时冻结画面
+    // Live refresh: refetch only when there are new lines; freeze the view while paused
     LaunchedEffect(paused) {
         var v = -1L
         while (!paused) {
@@ -109,7 +109,7 @@ fun LogPage(vm: MainViewModel) {
         all.filter { it.level in levels && (cat == null || it.cat == cat) &&
             (q.isBlank() || it.msg.contains(q, true) || it.thread.contains(q, true)) }
     }
-    // 跟随：停在底部时自动滚到最新，往上翻就不打扰
+    // Follow: auto-scroll to the latest when at the bottom, do not disturb when scrolled up
     val atBottom by remember { derivedStateOf {
         val info = listState.layoutInfo
         val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -125,11 +125,11 @@ fun LogPage(vm: MainViewModel) {
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        // 搜索与筛选固定在顶部，让出模糊顶栏的高度（日志列表在其下方滚动）
+        // Search and filters fixed at the top, leaving room for the blurred top bar height (log list scrolls below it)
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
         TextField(value = q, onValueChange = { q = it }, label = tr("Search text or thread"), singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
-        // 级别：多选
+        // Levels: multi-select
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LEVELS.forEach { l ->
@@ -144,7 +144,7 @@ fun LogPage(vm: MainViewModel) {
                 }
             }
         }
-        // 分类：单选
+        // Categories: single-select
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf<String?>(null) + cats).forEach { c ->
@@ -168,7 +168,7 @@ fun LogPage(vm: MainViewModel) {
                                 onLongPress = { copy(ctx, e.line(), tr("this line")) })
                         }
                         .padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        // uiround2：展开 / 收起整条日志时色条长度与行高平滑过渡
+                        // uiround2: smooth transition of the color-bar length and row height when expanding/collapsing a whole log entry
                         val barH by androidx.compose.animation.core.animateDpAsState(if (open) 28.dp else 14.dp, label = "logBar")
                         Box(Modifier.padding(top = 3.dp).width(3.dp).height(barH).clip(RoundedCornerShape(2.dp)).background(lvColor(e.level)))
                         Column(Modifier.padding(start = 8.dp).foldContentSize()) {
@@ -188,7 +188,7 @@ fun LogPage(vm: MainViewModel) {
             }
         }
 
-        // 底部操作
+        // Bottom actions
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Action(if (paused) tr("Resume") else tr("Pause")) { paused = !paused }
             Action(tr("Copy")) { copy(ctx, shown.takeLast(2000).joinToString("\n") { it.line() }, tr("{0} items", minOf(shown.size, 2000))) }
@@ -200,7 +200,7 @@ fun LogPage(vm: MainViewModel) {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
-            // 单击：填写标题和遇到的具体问题后导出；长按：直接导出（不填写，界面与手册均不提示）
+            // Tap: export after filling in the title and the specific problem encountered; long-press: export directly (no filling, not hinted in the UI or manual)
             Action(tr("Export"), onLongClick = { quickExport() }) { exportAsk = true }
             Action(tr("Clear")) { L.clearView(); expanded = emptySet() }
             Action(tr("Self-check")) { selfCheck = true }
@@ -213,7 +213,7 @@ fun LogPage(vm: MainViewModel) {
     }
 }
 
-/** 打包并唤起系统分享；[quick] = 长按直接导出（未填写） */
+/** Package and launch the system share sheet; [quick] = long-press for direct export (nothing filled in) */
 private fun doExportImpl(ctx: Context, scope: kotlinx.coroutines.CoroutineScope, title: String, problem: String, quick: Boolean, qq: String = "", kind: String = "") {
     scope.launch {
         val r = withContext(Dispatchers.IO) { runCatching { L.exportForShare(ctx, title, problem, quick, qq, kind) } }
@@ -233,11 +233,11 @@ private fun doExportImpl(ctx: Context, scope: kotlinx.coroutines.CoroutineScope,
     }
 }
 
-/** 导出日志前填写标题（作文件名）、遇到的具体问题和选填 QQ 号（写进 report.txt），确定后打包并唤起系统分享 */
+/** Before exporting logs, fill in the title (as the filename), the specific problem encountered, and an optional QQ number (written into report.txt); confirm to package and launch the system share sheet */
 @Composable
 private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, String, String) -> Unit) {
     var title by remember { mutableStateOf("") }
-    // 反馈分流：问题类型（选填），日志里记中文原名
+    // Feedback routing: problem type (optional), the original Chinese name is recorded in the log
     var kind by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     var qq by remember { mutableStateOf("") }
@@ -289,7 +289,7 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
                 com.taocrypt.micmask.LogExportCheck.Issue.REASON_SHORT -> tr("Problem details need at least {0} characters (now {1}; spaces and punctuation don't count)", com.taocrypt.micmask.LogExportCheck.MIN_REASON, chk.reasonCount)
                 com.taocrypt.micmask.LogExportCheck.Issue.REASON_REPEAT -> tr("Please don't pad the problem details with repeated characters or sentences. Describe what happened and how to reproduce it")
             }
-            // 没点过「导出」时只在具体问题已经开始写（或 QQ 号已填）之后提示，避免一打开就满屏红字
+            // Only prompt after the specific problem has started to be written (or QQ number filled in) if "Export" was not tapped, avoiding a screen full of red text as soon as it opens
             if (hint != null && (tried || problem.isNotBlank() || qq.isNotBlank())) Text(hint, fontSize = 12.sp, color = MiuixTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp))
             Spacer(Modifier.height(12.dp))
@@ -302,7 +302,7 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
     }
 }
 
-/** 不装 Shizuku 也能用的 adb 自检命令（借鉴 mobile-rvc）：电脑上执行后把输出发给开发者 */
+/** adb self-check command usable without Shizuku installed (borrowed from mobile-rvc): run it on a computer and send the output to the developer */
 val ADB_SELF_CHECK: String get() = listOf(
     "adb shell getprop ro.product.model",
     "adb shell getprop ro.build.version.release",

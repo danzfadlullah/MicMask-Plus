@@ -71,42 +71,42 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** 关于页的所有外链集中在这里，改地址只动这一处。 */
+/** All external links on the About page are concentrated here; change addresses only here. */
 object AboutLinks {
     const val HOME = "https://github.com/Taocrypt/MicMask"
     const val RELEASES = "https://github.com/Taocrypt/MicMask/releases"
     const val ISSUES = "https://github.com/Taocrypt/MicMask/issues"
-    /** 官网（GitHub Pages；round8：与资源下载页共用 ResourcePage.SITE） */
+    /** Official site (GitHub Pages; round8: shares ResourcePage.SITE with the resource download page) */
     const val SITE = com.taocrypt.micmask.repo.ResourcePage.SITE
-    /** 官网模块下载独立页（site/module/index.html：完整阅读免责声明 + 倒计时后才能下载） */
+    /** Standalone official-module download page (site/module/index.html: the full disclaimer must be read + countdown elapsed before download is allowed) */
     const val SITE_MODULE = "${SITE}module/"
     val RELEASE_TAG get() = "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
     const val QQ_GROUP = "https://qm.qq.com/q/WHDZb3bXws"
     const val QQ_GROUP_NAME = "MicMask用户交流群"
     const val QQ_GROUP_NO = "780988679"
-    /** 直接拉起 QQ/TIM 的群资料卡（点「加入群聊」即可）；没装 QQ 时回退到网页链接。 */
+    /** Directly launches the QQ/TIM group profile card (tap "Join group chat"); falls back to a web link if QQ is not installed. */
     const val QQ_GROUP_APP = "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=$QQ_GROUP_NO&card_type=group&source=qrcode"
     /**
-     * 腾讯频道（QQ 群经常满人时的备用入口）的网页地址：点「加入频道」先用 `mqqapi://forward/url` 唤起 QQ 打开它
-     * （与 QQ 网页「加入频道」按钮一致；`mqqguild://` 唤起实测白屏，不再使用），唤起失败再用浏览器打开。
-     * 公告 / 推荐位等远程下发的 mqqguild / pd.qq.com 链接同样处理，见 [openQqWeb]。
+     * Web address of the Tencent Channel (backup entry when the QQ group is often full): tapping "Join channel" first uses `mqqapi://forward/url` to launch QQ to open it
+     * (same as the QQ web "Join channel" button; `mqqguild://` launch tested to a white screen and is no longer used), and falls back to the browser if launching fails.
+     * Remote mqqguild / pd.qq.com links in announcements / promo slots are handled the same way, see [openQqWeb].
      */
     const val QQ_CHANNEL = QqLinks.CHANNEL_WEB
     const val QQ_CHANNEL_NAME = "MicMask唯一"
     const val QQ_CHANNEL_NO = "MicMask001"
-    /** 赞赏链接：爱发电「MicMask 赞助」方案下单页，留空则显示「即将开放」。 */
+    /** Sponsorship link: Afdian checkout page for the "MicMask sponsorship" plan; if empty, shows "Coming soon". */
     const val DONATE_PLAN = "5a2e6d94e42011f18ad35254001e7c00"
     const val DONATE = "https://afdian.com/order/create?plan_id=$DONATE_PLAN&product_type=0"
     const val DONATE_HOME = "https://afdian.com/a/taocrypt"
-    /** 赞赏墙名单（GitHub Action 定时从爱发电生成），按顺序尝试。 */
+    /** List of names on the sponsorship wall (generated periodically from Afdian by a GitHub Action), tried in order. */
     val SPONSORS = listOf(
         "https://raw.githubusercontent.com/Taocrypt/MicMask/main/sponsors/sponsors.json",
         "https://cdn.jsdelivr.net/gh/Taocrypt/MicMask@main/sponsors/sponsors.json",
     )
 
     /**
-     * 参考项目按功能分组（用户 12-15 16:33 定序）：实时变声 → 声纹变声 → 文字转语音 → 音高提取与人声处理 →
-     * 推理运行时 → 系统权限与注入 → 界面组件；组内顺序同样按用户给定。关于页摘要、参考项目页共用；README 致谢列表同分组同序。
+     * Reference projects grouped by feature (ordered by the user on 12-15 16:33): live voice conversion → voiceprint voice conversion → text-to-speech → pitch extraction and vocal processing →
+     * inference runtime → system permissions and injection → UI components; order within groups also as given by the user. Shared by the About page summary and the reference projects page; the README acknowledgements list uses the same grouping and order.
      */
     val REF_GROUPS get() = listOf(
         tr("Live Voice Changing") to listOf(
@@ -136,7 +136,7 @@ object AboutLinks {
         tr("System permissions and injection") to listOf(
             Triple("Shizuku", tr("Shell permissions without root, for mic injection"), "https://github.com/RikkaApps/Shizuku"),
         ),
-        // 组内顺序 Haze → Miuix → NetPilot（uiround3：随 OS3 动态背景删除移除 MiuixExample）
+        // Within-group order Haze → Miuix → NetPilot (uiround3: MiuixExample removed along with the OS3 dynamic background deletion)
         tr("UI components") to listOf(
             Triple("Haze", tr("Background blur for soft glass, the blurred top bar and dropdown panels (Apache-2.0)"), "https://github.com/chrisbanes/haze"),
             Triple("Miuix", tr("UI component library; continuous-curvature corners use its miuix-squircle (Apache-2.0)"), "https://github.com/compose-miuix-ui/miuix"),
@@ -147,7 +147,7 @@ object AboutLinks {
 }
 
 internal fun openUrl(ctx: Context, url0: String) {
-    // QQ 频道 / 语音房（mqqguild:// 或 pd.qq.com 网页）：先唤起 QQ 打开网页，失败再用浏览器
+    // QQ Channel / voice rooms (mqqguild:// or pd.qq.com web page): first launch QQ to open the web page, fall back to the browser on failure
     QqLinks.channelWeb(url0)?.let { openQqWeb(ctx, it); return }
     openBrowser(ctx, url0)
 }
@@ -159,8 +159,8 @@ private fun openBrowser(ctx: Context, url: String): Boolean {
 }
 
 /**
- * 频道 / 语音房网页：先 `mqqapi://forward/url` 唤起 QQ（装了 QQ / TIM 时指定包名优先交给它），
- * 没有能接的应用或唤起抛异常（ActivityNotFound / Security）时用浏览器打开网页。返回是否打开了任何一个。
+ * Channel / voice-room web page: first launch QQ via `mqqapi://forward/url` (when QQ / TIM is installed, specifying the package name hands it over preferentially),
+ * use the browser to open the web page when no app can handle it or launching throws (ActivityNotFound / Security). Returns whether anything was opened.
  */
 internal fun openQqWeb(ctx: Context, web: String, quietFail: Boolean = false): Boolean {
     val app = QqLinks.forward(web, System.currentTimeMillis())
@@ -187,7 +187,7 @@ internal fun openQqGroup(ctx: Context) {
     if (!ok) openUrl(ctx, AboutLinks.QQ_GROUP)
 }
 
-/** 打开腾讯频道：先唤起 QQ 打开频道网页，失败用浏览器打开网页；都打不开时复制频道号并提示。 */
+/** Open the Tencent Channel: first launch QQ to open the channel web page, fall back to the browser; if neither opens, copy the channel number and show a hint. */
 internal fun openQqChannel(ctx: Context) {
     if (!openQqWeb(ctx, AboutLinks.QQ_CHANNEL, quietFail = true)) {
         runCatching {
@@ -212,12 +212,12 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
     val pad = PaddingValues(horizontal = 12.dp)
     var stars by remember { mutableStateOf(com.taocrypt.micmask.Prefs.main(ctx).getInt("gh_stars", -1).takeIf { it >= 0 }) }
     LaunchedEffect(Unit) { fetchStars()?.let { stars = it; com.taocrypt.micmask.Prefs.main(ctx).edit().putInt("gh_stars", it).apply() } }
-    var boom by remember { mutableStateOf(0) }   // 彩蛋：点图标放烟花
+    var boom by remember { mutableStateOf(0) }   // Easter egg: tap the icon to launch fireworks
     if (boom > 0) Fireworks(boom) { boom = 0 }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        // ---- 头部 ----
+        // ---- Header ----
         Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (icon != null) Image(icon, null, Modifier.size(88.dp).clip(RoundedCornerShape(22.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { boom++ })
@@ -226,7 +226,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             Text(tr("Real-time voice changer for Android · straight into game and call mics"), fontSize = 13.sp, color = summary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 三个胶囊同款：图标 + 文字；底色跟随莫奈取色，压成低饱和的浅色/深色调
+                // All three capsules share the same style: icon + text; background follows Monet color extraction, pressed into a low-saturation light/dark tone
                 val cs = MiuixTheme.colorScheme
                 val dark = cs.background.luminance() < 0.5f
                 val logo = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFF8E6CE0), cs.primary, 0.35f)
@@ -241,7 +241,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             }
         }
 
-        // ---- 版本信息（更新 + 设备信息，设备信息默认折叠） ----
+        // ---- Version info (updates + device info, device info collapsed by default) ----
         SmallTitle(tr("Version info"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
             val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "-"
@@ -256,7 +256,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             }
         }
 
-        // ---- 反馈 ----
+        // ---- Feedback ----
         SmallTitle(tr("Community & feedback"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
             ArrowPreference(title = tr("Join the community"), summary = tr("Join the MicMask user QQ group"), onClick = { openQqGroup(ctx) })
@@ -267,7 +267,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         val liveOn = vm.state.collectAsState().value.liveOn
         BeaconSlotCard("about", liveOn, Modifier.fillMaxWidth().padding(pad).padding(top = 12.dp))
 
-        // ---- 赞赏 ----
+        // ---- Sponsorship ----
         SmallTitle(tr("Support development"))
         var donateDlg by remember { mutableStateOf(false) }
         SponsorWall {
@@ -285,7 +285,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         }
         SponsorDialog(donateDlg) { donateDlg = false }
 
-        // ---- 其他：匿名统计、隐私说明、免责声明、参考项目 ----
+        // ---- Other: anonymous statistics, privacy notes, disclaimer, reference projects ----
         SmallTitle(tr("Other"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
             val hub = com.taocrypt.micmask.BeaconHub
@@ -309,7 +309,7 @@ private fun InfoRow(k: String, v: String) {
     }
 }
 
-/** 折叠卡片内容：头部一行摘要 + 展开/收起箭头，默认收起（uiround2：改用公共 FoldContent / FoldArrow） */
+/** Collapsible card content: one-line summary in the header + expand/collapse arrow, collapsed by default (uiround2: now uses the shared FoldContent / FoldArrow) */
 @Composable
 internal fun Collapsible(summary: String, content: @Composable () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -324,7 +324,7 @@ internal fun Collapsible(summary: String, content: @Composable () -> Unit) {
     }
 }
 
-/** GitHub star 数（匿名 API，失败返回 null，界面用缓存） */
+/** GitHub star count (anonymous API, returns null on failure, UI uses the cache) */
 private suspend fun fetchStars(): Int? = withContext(Dispatchers.IO) {
     runCatching {
         val c = (URL("https://api.github.com/repos/Taocrypt/MicMask").openConnection() as HttpURLConnection).apply {

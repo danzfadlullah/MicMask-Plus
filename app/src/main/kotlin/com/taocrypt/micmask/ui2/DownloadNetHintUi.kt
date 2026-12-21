@@ -19,8 +19,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
- * round8：下载提示里的「去哪儿手动下载」改为官网资源下载页（ResourcePage，每类资源一张卡片，带锚点自动滚动高亮），不再让用户去腾讯频道搜 tag。
- * 入口 → 锚点见 [ResourcePage.anchors]（DownloadNetHint.TOPIC_* 先经 refine 细化）；[baseReady] = 本机已有 RVC 基础模型（HuBERT + RMVPE）。
+ * round8: "Where to download manually" in the download hint now points to the official resource download page (ResourcePage, one card per resource type, anchor auto-scroll highlight), instead of telling users to search tags in the Tencent Channel.
+ * Entry → anchor: see [ResourcePage.anchors] (DownloadNetHint.TOPIC_* are first refined via refine); [baseReady] = this device already has the basic RVC model (HuBERT + RMVPE).
  */
 internal fun resourceName(anchor: String): String = when (anchor) {
     ResourcePage.RVC_BASE -> tr("RVC base models")
@@ -50,11 +50,11 @@ internal fun resourceTip(topic: Int, baseReady: Boolean): String {
     }
 }
 
-/** 本机是否已有 RVC 基础模型（HuBERT + RMVPE），决定 AI 变声 / 文件变声入口给一个还是两个资源页按钮 */
+/** Whether this device already has the basic RVC model (HuBERT + RMVPE), deciding whether AI voice conversion / file voice conversion entries get one or two resource page buttons */
 internal fun rvcBaseReady(ctx: android.content.Context): Boolean =
     runCatching { ModelStore.locate(ctx, ModelStore.HUBERT) != null && ModelStore.locate(ctx, ModelStore.RMVPE) != null }.getOrDefault(false)
 
-/** 「打开资源下载页」按钮：一个锚点一个按钮（两个时按钮写上资源名），区分不了入口时打开页面顶部 */
+/** "Open resource download page" button: one button per anchor (with two, buttons name the resource), opens the top of the page when the entry cannot be distinguished */
 @Composable
 internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui.unit.Dp = 8.dp, onOpen: () -> Unit = {}) {
     val ctx = LocalContext.current
@@ -73,13 +73,13 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
 }
 
 /**
- * nopick（用户 12-16 13:34）：点「导入模型 / 导入音效包 / 选择音频」进了系统文件选择器却什么都没选就返回时，
- * 问一句是不是手上没有，并给一个跳官网资源页对应锚点的按钮（导入模型 → RVC 音色模型；音效包 → 音效包；提取音色选音频 → MeanVC2 音色模型）。
+ * nopick (user 12-16 13:34): when tapping "Import model / Import sound-effect pack / Choose audio" enters the system file picker but returns having selected nothing,
+ * ask whether they simply do not have it on hand, and offer a button jumping to the corresponding anchor on the official resource page (import model → RVC voice model; sound-effect pack → sound-effect pack; extract voice by choosing audio → MeanVC2 voice model).
  */
 @Composable
 internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) {
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
-        // 用户 12-16 23:06：加「去腾讯频道」按钮，说明可以去频道的「素材分享」板块找
+        // User 12-16 23:06: added a "Go to Tencent Channel" button, noting that materials can be found in the channel "Material sharing" section
         Text(tr("You can download \"{0}\" from the resources page on our website, or look in the \"Material Sharing\" section of our QQ Channel, then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
         ResourcePageButtons(listOf(anchor), top = 12.dp, onOpen = onDismiss)
         val ctx = LocalContext.current
@@ -87,13 +87,13 @@ internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) 
             runCatching { com.taocrypt.micmask.L.i("未选文件弹窗：去腾讯频道（$anchor）") }
             onDismiss(); openQqChannel(ctx)
         }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        // 用户 12-16 23:35：取消按钮着主色（与「知道了」一致）
+        // User 12-16 23:35: cancel button tinted with the primary color (same as "Got it")
         TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.textButtonColorsPrimary())
     }
 }
 
-/** dl-net-hint：下载慢 / 中断的网络说明（同一次下载只弹一次；反馈分流选「下载慢 / 中断」也打开它）。App 内不写备用仓库 / 网盘地址（round8：手动下载指向官网资源页） */
+/** dl-net-hint: network notes for slow / interrupted downloads (shown only once per download; the "Slow / interrupted download" feedback option also opens it). No backup repository / cloud drive addresses are written in the App (round8: manual downloads point to the official resource page) */
 @Composable
 internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) -> Unit)? = null) {
     var show by DownloadNetHint.show
@@ -103,10 +103,10 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
     val topic = DownloadNetHint.topic.value
     val baseReady = androidx.compose.runtime.remember(topic) { rvcBaseReady(ctx) }
     val anchors = ResourcePage.anchors(topic, baseReady)
-    // round5：MeanVC2 实时套装 / 说话人编码器下载失败时用 MeanVC2 版（第 3 条不同）；round6：去掉「下载慢或中断？」里的「手动导入」按钮
+    // round5: when the MeanVC2 real-time suite / speaker encoder download fails, use the MeanVC2 version (item 3 differs); round6: removed the "Manual import" button from "Slow or interrupted download?"
     val mv2 = kind != 0 && manualImport != null
     val sfx = topic == DownloadNetHint.TOPIC_SFX
-    // round5：没有启用模型仓库 / round6：启用的仓库里没有官方仓库 → 不下载，提示去设置或官网资源下载页（round8；round9 起 MeanVC2 / 编码器也不再给「手动导入」，用户 12-15 16:46 定）
+    // round5: no model repository enabled / round6: an enabled repository has no official repository → do not download, prompt to go to Settings or the official resource download page (round8; from round9, MeanVC2 / encoder no longer offer "Manual import" either, decided by the user on 12-15 16:46)
     val noRepo = DownloadNetHint.noRepo.value
     val noOff = DownloadNetHint.noOfficial.value
     if (noRepo || noOff) {
@@ -114,7 +114,7 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
             if (noRepo) Text(tr("To download online, first add and enable the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
             else Text(tr("None of the enabled model repositories is the official one. Third-party repositories are maintained by third parties and MicMask can't review their content; they may lack the base models and other files, so downloads may fail or not work. We recommend adding and enabling the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
             Text(tr("You can also: ") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            // round9（用户 12-15 16:46）：说明「仍然下载」后不再提醒（noOfficialAck 只在本次运行内有效，与 round6 规则一致）
+            // round9 (user 12-15 16:46): after explaining "Download anyway", no longer remind (noOfficialAck is only valid within this run, consistent with the round6 rule)
             if (noOff) Text(tr("After you tap \"Download anyway\", you won't be reminded again until you close and reopen the app."), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             TextButton(tr("Open model repository settings"), onClick = { show = false; openRepo() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
             ResourcePageButtons(anchors)
@@ -125,7 +125,7 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
         }
         return
     }
-    // round6（第 9 项）：文件变声 / TTS 模型下载失败（非网络）→ 说明 + 去官网资源下载页手动下载（round8）
+    // round6 (item 9): file voice conversion / TTS model download failure (non-network) → explanation + go to the official resource download page to download manually (round8)
     val fail = DownloadNetHint.failMsg.value
     if (fail.isNotEmpty()) {
         WindowDialog(show = true, title = tr("Model download failed"), onDismissRequest = { show = false }) {

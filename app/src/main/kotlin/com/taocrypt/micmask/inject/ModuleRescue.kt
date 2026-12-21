@@ -1,8 +1,8 @@
 /*
  * MicMask — GPL-3.0-or-later
  *
- * 模块防卡开机自救（2.1.4）的 App 侧：读模块交到 DE 私有目录的诊断（不需要 root），检测自救事件，
- * 经 su 分项恢复，导出日志时经 su 拉取 /data/adb 下的完整诊断。纯逻辑见 [ModuleRescueInfo]。
+ * App side of module boot-stuck self-rescue (2.1.4): read diagnostics the module handed to the DE private directory (no root needed), detect rescue events,
+ * restore item by item via su, and pull the full diagnostics under /data/adb via su when exporting logs. Pure logic: see [ModuleRescueInfo].
  */
 package com.taocrypt.micmask.inject
 
@@ -12,19 +12,19 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 object ModuleRescue {
-    /** 模块 diag-export.sh 写的目录：/data/user_de/0/<包名>/files/module-diag */
+    /** Directory written by the module's diag-export.sh: /data/user_de/0/<package name>/files/module-diag */
     fun deDir(ctx: Context): File = File(ctx.createDeviceProtectedStorageContext().filesDir, "module-diag")
 
     private fun read(f: File): String? = runCatching { if (f.isFile) f.readText() else null }.getOrNull()
 
     fun rescue(ctx: Context): ModuleRescueInfo.Rescue? = ModuleRescueInfo.parseRescue(read(File(deDir(ctx), "RESCUE.txt")))
 
-    /** normal / soft / partial / hard；没装新模块 → "" */
+    /** normal / soft / partial / hard; "" when the new module is not installed */
     fun mode(ctx: Context): String = ModuleRescueInfo.currentMode(ShmSink.status(), read(File(deDir(ctx), "state.txt")))
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("module_rescue", 0)
 
-    /** 启动时检查：有没读过的自救事件且模块仍未全部恢复 → 返回它（同时写一行日志） */
+    /** Check at startup: an unread rescue event exists and the module has still not fully recovered → return it (also logging one line) */
     fun pending(ctx: Context): ModuleRescueInfo.Rescue? = runCatching {
         val r = rescue(ctx)
         val m = mode(ctx)
@@ -45,7 +45,7 @@ object ModuleRescue {
         out.toString().trim()
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
-    /** 分项恢复：成功返回新状态（normal / partial），失败返回 null 与原因（第二项）。重启手机后生效。 */
+    /** Item-by-item restore: returns the new state (normal / partial) on success, null plus the reason (second item) on failure. Takes effect after a phone restart. */
     fun restore(kind: ModuleRescueInfo.Kind): Pair<String?, String> {
         val out = su(ModuleRescueInfo.restoreScript(kind))
         val m = ModuleRescueInfo.parseRestore(out)
@@ -53,7 +53,7 @@ object ModuleRescue {
         return m to out
     }
 
-    /** 导出日志用：经 su 把 /data/adb/micmask/diag（及 KernelSU / APatch 的开机日志）打包到 [out]，最多 [maxBytes]；失败返回 null */
+    /** For log export: via su, pack /data/adb/micmask/diag (and KernelSU / APatch boot logs) into [out], at most [maxBytes]; null on failure */
     fun pullFull(out: File, maxBytes: Long = 16L shl 20): File? = runCatching {
         val p = ProcessBuilder("su", "-c", ModuleRescueInfo.PULL_SCRIPT).start()
         var n = 0L

@@ -1,7 +1,9 @@
-// MicMask 连续曲率圆角（「设置 → 外观 → 形状 → 连续曲率圆角」）。
-// 思路参考 katiusu/MiuixExample（Unlicense）的 ui/theme/SquircleShape.kt；路径用 Miuix 0.9.4 自带的 miuix-squircle
-// （compose-miuix-ui/miuix，Apache-2.0，Copyright 2026 compose-miuix-ui contributors）的 Path.addSquircleRect（G2 连续曲率角，
-// 角区为 1.1 倍半径的三次贝塞尔过渡），纯路径实现，所有 Android 版本可用。MicMask 部分以 GPL-3.0 发布。
+// MicMask continuous-curvature rounded corners ("Settings → Appearance → Shape → Continuous-curvature rounded corners").
+// Approach follows katiusu/MiuixExample (Unlicense) ui/theme/SquircleShape.kt; paths use the miuix-squircle bundled
+// with Miuix 0.9.4 (compose-miuix-ui/miuix, Apache-2.0, Copyright 2026 compose-miuix-ui contributors)
+// Path.addSquircleRect (G2 continuous-curvature corners, with a cubic Bézier transition at 1.1× the radius in the
+// corner region), implemented purely with paths and available on all Android versions. The MicMask parts are
+// released under GPL-3.0.
 package com.taocrypt.micmask.ui2.chrome
 
 import androidx.compose.runtime.Composable
@@ -18,10 +20,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
 
-/** 外观里「连续曲率圆角」是否开启（Miuix 组件另由 LocalSquircleEnabled 控制，二者在 V2App 一起提供） */
+/** Whether "continuous-curvature rounded corners" is enabled in Appearance (Miuix components are separately controlled by LocalSquircleEnabled; both are provided together in V2App) */
 val LocalChromeSquircle = staticCompositionLocalOf { true }
 
-/** 四角同半径的圆角矩形：[smooth] = true 为连续曲率（超椭圆 / G2），false 为普通圆弧角 */
+/** Rounded rectangle with the same radius on all four corners: [smooth] = true for continuous curvature (superellipse / G2), false for ordinary circular arcs */
 class ChromeSquircleShape(private val radius: Dp, private val smooth: Boolean = true) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         if (size.width <= 0f || size.height <= 0f) return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
@@ -36,7 +38,7 @@ class ChromeSquircleShape(private val radius: Dp, private val smooth: Boolean = 
     override fun hashCode(): Int = radius.hashCode() * 31 + smooth.hashCode()
 }
 
-/** 按外观设置取形状：开了连续曲率圆角用超椭圆，否则普通圆角 */
+/** Picks a shape from Appearance settings: superellipse when continuous-curvature corners are on, ordinary rounded corners otherwise */
 @Composable
 fun chromeShape(radius: Dp): Shape {
     val smooth = LocalChromeSquircle.current

@@ -1,15 +1,15 @@
 package com.taocrypt.micmask.link
 
 /*
- * 远程切换音色（协议修订 2，E8）的手机端判定：纯 Kotlin，不依赖 Android、不调 tr()，便于 JVM 单测。
- * 不属于两端共享的协议六件套（电脑端不需要它）。共享层（MmSession）已先做了：会话已交换 CAPS、本机开关（允许 / 拒绝）、每会话 1.5 s 限速；
- * 这里再按整机状态判一次（多条连接同时来请求时也只认一个）。
+ * Phone-side decision for remotely switching voices (protocol revision 2, E8): pure Kotlin, no Android dependency, no tr() calls, easy to unit-test on the JVM.
+ * Not part of the six shared protocol pieces (the desktop side does not need it). The shared layer (MmSession) already handles: CAPS exchanged for the session, local toggle (allow / deny), per-session 1.5 s rate limiting;
+ * here we check the whole-device state once more (multiple simultaneous connection requests still resolve to just one).
  */
 object VoiceRemote {
     /**
-     * 「切换到 [id]」这一请求现在的结果码（[MmVoiceInfo.R_*]）：
-     *  未允许 → R_DENIED；界面没就绪 / 没音色 → R_UNAVAILABLE；不存在 → R_NO_SUCH；与当前相同 → R_OK（不切）；
-     *  正在切换 / 测速 / 后台试线程 → R_BUSY；距上次远程切换不到 [MmVoiceInfo.SWITCH_MIN_MS] → R_TOO_FAST；其余 → R_STARTED（可以开始切）。
+     * Result code for a "switch to [id]" request ([MmVoiceInfo.R_*]):
+     *  not allowed -> R_DENIED; UI not ready / no voices -> R_UNAVAILABLE; does not exist -> R_NO_SUCH; same as current -> R_OK (no switch);
+     *  switching / speed-testing / background probe thread -> R_BUSY; less than [MmVoiceInfo.SWITCH_MIN_MS] since the last remote switch -> R_TOO_FAST; otherwise -> R_STARTED (switch may begin).
      */
     fun gateSwitch(id: String, allowed: Boolean, ready: Boolean, voices: Collection<String>, current: String, busy: Boolean, lastSwitchMs: Long, nowMs: Long): Int = when {
         !allowed -> MmVoiceInfo.R_DENIED
@@ -21,14 +21,14 @@ object VoiceRemote {
         else -> MmVoiceInfo.R_STARTED
     }
 
-    /** 列表项的 vflags */
+    /** vflags for a list item */
     fun itemFlags(id: String, builtin: Boolean, hasCfg: Boolean, current: String): Int =
         (if (builtin) MmVoiceInfo.VF_BUILTIN else 0) or (if (hasCfg) MmVoiceInfo.VF_CFG else 0) or (if (id == current) MmVoiceInfo.VF_CURRENT else 0)
 
-    /** state 位：AI 实时变声在跑（热切换）/「为对方变声」节点在跑（切换会重启节点、重载模型） */
+    /** state bits: AI real-time voice changing is running (hot switch) / the "voice change for the other party" node is running (switching restarts the node and reloads the model) */
     fun stateBits(live: Boolean, node: Boolean): Int = (if (live) MmVoiceInfo.ST_LIVE else 0) or (if (node) MmVoiceInfo.ST_NODE else 0)
 
-    /** 结果码的中文说明（只用于日志，界面文案由显示端自己出） */
+    /** Chinese description of the result code (logs only; the display side provides its own UI copy) */
     fun resultText(r: Int): String = when (r) {
         MmVoiceInfo.R_OK -> "成功"
         MmVoiceInfo.R_STARTED -> "已开始切换"

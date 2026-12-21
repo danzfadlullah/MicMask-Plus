@@ -1,37 +1,37 @@
 package com.taocrypt.micmask.inject
 
 /**
- * TX_LIVE_START / TX_ARM 里目标 uid 列表的编解码（round5；纯逻辑，JVM 单测 TargetWireTest 用假 Parcel）。
+ * Encoding/decoding of the target uid list in TX_LIVE_START / TX_ARM (round5; pure logic, JVM unit test TargetWireTest uses a fake Parcel).
  *
- * 12-13 的 bug：注入端 `n = readInt().coerceIn(0, 16)` 只读 16 个 uid，App 发了 17 个以上时，多出的 uid 被当成
- * semis / source / external / primeMs / rvcHere 读，AI 变声退成普通变声。现在：注入端按 n 把 uid 全部读掉（只保留前 [MAX] 个），
- * App 端发之前截断到 [MAX] 并提示。两端同一 APK（构建标识不一致会重启注入进程），不再出现新 App 配旧注入进程。
+ * The 12-13 bug: the injection side's `n = readInt().coerceIn(0, 16)` read only 16 uids, so when the App sent 17 or more, the extra uids were read as
+ * semis / source / external / primeMs / rvcHere and AI voice changing fell back to plain pitch shifting. Now: the injection side reads all uids according to n (keeping only the first [MAX]),
+ * and the App side truncates to [MAX] before sending and warns. Both ends ship in the same APK (a mismatched build id restarts the injection process), so a new App paired with an old injection process no longer occurs.
  */
 object TargetWire {
-    /** 一次最多接管的目标 uid（含按用户勾选的分身；注入端按包名再补的分身不经过这里） */
+    /** Maximum target uids taken over at once (including clones checked per user; clones the injection side adds by package name do not pass through here) */
     const val MAX = 64
-    /** 旧注入进程（round5 之前）读 uid 的上限 */
+    /** Uid read limit of the old injection process (before round5) */
     const val OLD_MAX = 16
 
-    /** Parcel 的最小读写面（真机用 Parcel 适配，单测用 ByteBuffer） */
+    /** Minimal Parcel read/write surface (Parcel adapter on device, ByteBuffer in unit tests) */
     interface Wire {
         fun writeInt(v: Int)
         fun writeFloat(v: Float)
         fun readInt(): Int
         fun readFloat(): Float
-        /** 剩余可读字节数 */
+        /** Remaining readable bytes */
         fun avail(): Int
     }
 
-    /** App 端：超过 [max] 个时截断，返回 (发出去的, 丢掉的个数) */
+    /** App side: truncate when exceeding [max], returning (sent, dropped count) */
     fun clamp(uids: IntArray, max: Int = MAX): Pair<IntArray, Int> =
         if (uids.size <= max) uids to 0 else uids.copyOf(max) to (uids.size - max)
 
     fun writeUids(w: Wire, uids: IntArray) { w.writeInt(uids.size); uids.forEach { w.writeInt(it) } }
 
     /**
-     * 注入端：按 n 把 uid 全部读掉，只保留前 [max] 个；n 不合理（负数 / 超过剩余字节）时只读剩余里能读的。
-     * 返回 (保留的 uid, 收到的总数)。
+     * Injection side: read all uids according to n, keeping only the first [max]; when n is unreasonable (negative / exceeding remaining bytes), read only what can be read from what remains.
+     * Returns (kept uids, total received).
      */
     fun readUids(r: Wire, max: Int = MAX): Pair<IntArray, Int> {
         val n = r.readInt()
@@ -41,7 +41,7 @@ object TargetWire {
         return keep to n
     }
 
-    /** TX_LIVE_START 的头部（uid 之后、高级参数 tune 之前的字段） */
+    /** Header of TX_LIVE_START (fields after the uids, before the advanced tune parameters) */
     data class LiveHead(val uids: IntArray, val semis: Float, val source: Int, val external: Boolean, val primeMs: Int, val rvcHere: Boolean, val uidsSent: Int = uids.size)
 
     fun writeLiveHead(w: Wire, h: LiveHead) {
@@ -49,7 +49,7 @@ object TargetWire {
         w.writeFloat(h.semis); w.writeInt(h.source); w.writeInt(if (h.external) 1 else 0); w.writeInt(h.primeMs); w.writeInt(if (h.rvcHere) 1 else 0)
     }
 
-    /** 与原来注入端的读法一致：external / primeMs / rvcHere 是追加字段，读不到时 false / 100 / false */
+    /** Matches the original injection-side reading: external / primeMs / rvcHere are appended fields, defaulting to false / 100 / false when unreadable */
     fun readLiveHead(r: Wire, max: Int = MAX): LiveHead {
         val (uids, n) = readUids(r, max)
         val semis = r.readFloat()

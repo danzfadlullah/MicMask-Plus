@@ -16,26 +16,26 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 启动崩溃守护（2.1.1-alpha.17）：
- *  - 启动标记：MainActivity.onCreate 写 crash/boot（含 pid），首帧画完 5 秒后删；下次启动发现它还在 = 上次启动阶段就退出了。
- *    API 30+ 再用 ApplicationExitInfo 核对那个 pid 的退出原因（CRASH / CRASH_NATIVE / ANR / 自行退出且 status≠0，
- *    后者是 Go 运行时 panic 的退出方式），用户划掉、系统清理不算；API 26–29 没有退出原因，标记还在就算。
- *  - 连续 2 次启动崩溃 → 本次自动安全模式；也可从崩溃提示 / 桌面长按快捷方式选「以安全模式启动」（crash/safe_once，用一次）。
- *    安全模式：不自动启动 Tailscale 插件、不恢复悬浮窗、传音不自动连接 / 接收。
- *  - 未捕获 Java 异常：同步写崩溃报告。原生崩溃 / ANR / 异常退出：下次启动（或 :crash 进程）从 ApplicationExitInfo 取原因与
- *    tombstone / traces 摘要（getTraceInputStream），连同最近日志尾部写崩溃报告。
- *  - 崩溃报告三处各一份：files/crash/（App 内导出用）、Android/data/<包名>/files/crash/（免权限）、
- *    下载/MicMask/crash-*.txt（API 29+ 经 MediaStore，免权限，任何文件管理器可见）。
- *  - 组件标记 [enter] / [leave]：加载插件等高风险步骤前同步写 crash/comp-<名>，完成后删；进程死在中间，下次就知道是谁。
+ * Startup crash guard (2.1.1-alpha.17):
+ *  - Boot marker: MainActivity.onCreate writes crash/boot (with pid), deleted 5 seconds after the first frame is drawn; if it is still there at the next launch, the previous run exited during startup.
+ *    On API 30+ ApplicationExitInfo cross-checks that pid's exit reason (CRASH / CRASH_NATIVE / ANR / self-exit with status != 0,
+ *    the latter being how a Go runtime panic exits); user swipes and system cleanup do not count. API 26-29 has no exit reasons, so a remaining marker alone counts.
+ *  - 2 consecutive startup crashes -> auto safe mode this launch; alternatively pick "Start in safe mode" from the crash prompt / home-screen long-press shortcut (crash/safe_once, one-shot).
+ *    Safe mode: do not auto-start the Tailscale plugin, do not restore the floating window, audio sender does not auto-connect / receive.
+ *  - Uncaught Java exceptions: synchronously write a crash report. Native crashes / ANR / abnormal exits: at the next launch (or in the :crash process) take the reason from ApplicationExitInfo plus a
+ *    tombstone / traces summary (getTraceInputStream), and write a crash report together with the recent log tail.
+ *  - Crash reports in three places: files/crash/ (for in-app export), Android/data/<package>/files/crash/ (no permission needed),
+ *    Downloads/MicMask/crash-*.txt (API 29+ via MediaStore, no permission needed, visible to any file manager).
+ *  - Component markers [enter] / [leave]: synchronously write crash/comp-<name> before high-risk steps such as plugin loading, deleted on completion; if the process dies in between, the next launch knows which one it was.
  *
- * 这里只用 Android 框架与 java.*，不碰引擎 / 注入 / 插件 / Compose，主进程和 :crash 进程都能安全调用。
+ * Only the Android framework and java.* are used here, with no engine / injection / plugin / Compose access, so both the main process and the :crash process can call it safely.
  */
 object CrashGuard {
     const val COMP_TAILSCALE = "tailscale"
 
-    /** 本进程是否安全模式（主进程在 MainActivity.onCreate 里决定） */
+    /** Whether this process is in safe mode (decided by the main process in MainActivity.onCreate) */
     @Volatile var safeMode = false; private set
-    /** 安全模式是因为连续 2 次启动崩溃自动进入的 */
+    /** Safe mode was entered automatically because of 2 consecutive startup crashes */
     @Volatile var autoSafe = false; private set
     @Volatile private var decided = false
     @Volatile private var appCtx: Context? = null
@@ -50,9 +50,9 @@ object CrashGuard {
     }
     private fun read(file: File): String? = runCatching { if (file.isFile) file.readText() else null }.getOrNull()
 
-    // ------------------------------------------------------------ 主进程入口
+    // ------------------------------------------------------------ Main-process entry points
 
-    /** MicMaskApp.onCreate（主进程）最先调用：装未捕获异常记录器，整理上次退出（不决定安全模式，见 [onLaunch]） */
+    /** Called first from MicMaskApp.onCreate (main process): installs the uncaught-exception handler and collects the previous exit (safe mode is decided in [onLaunch], not here) */
     fun onAppCreate(ctx: Context) {
         appCtx = ctx.applicationContext
         runCatching { installJavaHandler(ctx.applicationContext) }
@@ -60,13 +60,13 @@ object CrashGuard {
     }
 
     /**
-     * MainActivity.onCreate 最先调用（setContent 之前）。返回 true = 应先去崩溃提示页（:crash 进程），调用方 finish。
-     * 同时决定本进程是否安全模式，并写新的启动标记。
+     * Called first from MainActivity.onCreate (before setContent). Returns true = go to the crash prompt page first (:crash process); the caller should finish.
+     * Also decides whether this process is in safe mode, and writes a fresh boot marker.
      */
     fun onLaunch(ctx: Context): Boolean = runCatching {
         val c = ctx.applicationContext
         val boot = f(c, "boot")
-        // 同一进程里主界面再次创建（提示页回来、旋转以外的重建）：只补启动标记
+        // Main UI recreated in the same process (returning from the prompt page, recreation other than rotation): only top up the boot marker
         if (decided) { if (!boot.exists()) write(boot, "pid=${Process.myPid()} t=${System.currentTimeMillis()} ver=${verName(c)}"); return@runCatching false }
         decided = true
         val prev = read(boot)
@@ -82,7 +82,7 @@ object CrashGuard {
             write(f(c, "prompted_${prev.hashCode()}"), "1")
             dir(c).listFiles()?.filter { it.name.startsWith("prompted_") && System.currentTimeMillis() - it.lastModified() > 7 * 86400_000L }?.forEach { it.delete() }
             write(f(c, "pending"), JSON(prev, streak))
-            boot.delete()          // 去提示页不是崩溃，别让下次误判
+            boot.delete()          // Going to the prompt page is not a crash; do not let the next launch misjudge it
             return@runCatching true
         }
         write(boot, "pid=${Process.myPid()} t=${System.currentTimeMillis()} ver=${verName(c)}")
@@ -91,7 +91,7 @@ object CrashGuard {
 
     private fun JSON(prev: String, streak: Int) = org.json.JSONObject().put("boot", prev).put("streak", streak).put("autoSafe", autoSafe).toString()
 
-    /** 首帧画完后调用：5 秒后删启动标记（插件等后台初始化常在首帧之后才崩，留余量） */
+    /** Called after the first frame is drawn: delete the boot marker after 5 seconds (background init such as plugins often crashes after the first frame, so leave a margin) */
     fun onFirstFrame(ctx: Context) {
         val c = ctx.applicationContext
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -99,7 +99,7 @@ object CrashGuard {
         }, 5000)
     }
 
-    /** 提示页选「以安全模式启动」或快捷方式：下次（主进程下一次 onLaunch）用一次安全模式 */
+    /** "Start in safe mode" chosen on the prompt page, or via shortcut: use safe mode once at the next main-process onLaunch */
     fun requestSafeOnce(ctx: Context) { write(f(ctx, "safe_once"), now()) }
     fun pending(ctx: Context): org.json.JSONObject? = read(f(ctx, "pending"))?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
     fun clearPending(ctx: Context) { f(ctx, "pending").delete() }
@@ -117,15 +117,15 @@ object CrashGuard {
         reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE ||
         (reason == ApplicationExitInfo.REASON_EXIT_SELF && status != 0))
 
-    // ------------------------------------------------------------ 组件标记
+    // ------------------------------------------------------------ Component markers
 
-    /** 高风险步骤前（同步落盘）：进程死在 [leave] 之前，下次 [diedIn] 返回 true */
+    /** Before a high-risk step (synchronously flushed): if the process dies before [leave], the next [diedIn] returns true */
     fun enter(ctx: Context, comp: String, what: String) { write(f(ctx, "comp-$comp"), "${now()} pid=${Process.myPid()} $what") }
     fun leave(ctx: Context, comp: String) { f(ctx, "comp-$comp").delete() }
-    /** 上次在 [comp] 的高风险步骤中途死掉（返回标记内容并清掉） */
+    /** Last time the process died midway through a high-risk step in [comp] (returns the marker content and clears it) */
     fun diedIn(ctx: Context, comp: String): String? = f(ctx, "comp-$comp").let { m -> read(m)?.also { m.delete() } }
 
-    // ------------------------------------------------------------ Java 异常
+    // ------------------------------------------------------------ Java exceptions
 
     private fun installJavaHandler(c: Context) {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -145,9 +145,9 @@ object CrashGuard {
         }
     }
 
-    // ------------------------------------------------------------ 退出原因（原生崩溃 / ANR / 异常退出）
+    // ------------------------------------------------------------ Exit reasons (native crash / ANR / abnormal exit)
 
-    /** 把上次看过之后新增的异常退出写成崩溃报告（主进程启动时、:crash 进程打开时各调一次，按时间戳去重） */
+    /** Write abnormal exits added since last seen as crash reports (called once at main-process launch and once when the :crash process opens; deduplicated by timestamp) */
     @Synchronized
     fun collectExits(c: Context): List<String> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
@@ -161,7 +161,7 @@ object CrashGuard {
         val out = ArrayList<String>()
         for (r in list) {
             if (!isCrash(r.reason, r.status)) continue
-            // 注入服务（Shizuku shell）不是本 uid 的进程，这里只会是 App 自己的进程（主进程 / :ts / :crash）
+            // The injection service (Shizuku shell) is not a process of this uid; only the app's own processes appear here (main / :ts / :crash)
             val trace = runCatching { r.traceInputStream?.use { readCapped(it, 2 shl 20) } }.getOrNull()
             val summary = when {
                 trace == null -> ""
@@ -183,7 +183,7 @@ object CrashGuard {
                 else if (r.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) append("\n（系统没有提供 tombstone：Android 12 以下或厂商关闭）\n")
             }
             out += body
-            // Java 崩溃在未捕获异常记录器里已经写过报告（含完整堆栈），这里不重复
+            // Java crashes already produced a report in the uncaught-exception handler (with the full stack); do not duplicate it here
             if (r.reason == ApplicationExitInfo.REASON_CRASH && javaLast != null) continue
             saveReport(c, if (r.reason == ApplicationExitInfo.REASON_ANR) "anr" else "native", body)
         }
@@ -196,7 +196,7 @@ object CrashGuard {
         return o.toByteArray()
     }
 
-    /** tombstone 是 protobuf：不引解析库，抽可读字符串（信号名、abort 信息、栈帧函数名 / 库路径），去重保序，取前 160 条 */
+    /** A tombstone is protobuf: without pulling in a parser library, extract readable strings (signal names, abort info, stack-frame function names / library paths), deduplicate preserving order, and take the first 160 */
     fun tombstoneStrings(b: ByteArray): String {
         val out = LinkedHashSet<String>(); val sb = StringBuilder()
         fun flush() { if (sb.length >= 5) out += sb.toString().trim(); sb.setLength(0) }
@@ -207,7 +207,7 @@ object CrashGuard {
             i++
         }
         flush()
-        // 优先：信号 / abort / 本 App 与插件的库
+        // Priority: signals / abort / this app's and plugins' libraries
         val pri = out.filter { s -> s.startsWith("SIG") || s.contains("abort", true) || s.contains("micmask") || s.contains("fatal", true) || s.contains("panic", true) || s.contains("Cause", true) }
         return (pri + out.filterNot { it in pri }).take(160).joinToString("\n")
     }
@@ -217,7 +217,7 @@ object CrashGuard {
         if (code != null) "$sig $code" else sig
     }
 
-    /** 从堆栈 / tombstone 字符串猜涉及的组件 */
+    /** Guess the component involved from stack / tombstone strings */
     fun componentOf(s: String): String = when {
         s.contains("libmicmask_tailscale") || s.contains("micmask.ts.") || s.contains("LinkTailscale") || s.contains("tailscale", true) -> "Tailscale 插件"
         s.contains("libmicmask_vocoder") || s.contains("NeonVocoder") -> "NEON 声码器"
@@ -251,9 +251,9 @@ object CrashGuard {
         else -> "原因 $r"
     }
 
-    // ------------------------------------------------------------ 崩溃报告落盘
+    // ------------------------------------------------------------ Crash report persistence
 
-    /** 写崩溃报告（附设备信息与最近日志尾部）：私有目录 + Android/data + 下载/MicMask（API 29+）。返回给用户看的位置 */
+    /** Write a crash report (with device info and the recent log tail): private dir + Android/data + Downloads/MicMask (API 29+). Returns the user-visible locations */
     fun saveReport(c: Context, kind: String, body: String): List<String> {
         val name = "crash-${tsName.format(Date())}-$kind.txt"
         val text = buildString {
@@ -296,7 +296,7 @@ object CrashGuard {
     private fun logTail(c: Context, lines: Int): String = runCatching {
         val lf = File(c.filesDir, "logs").listFiles()?.filter { it.name.startsWith("micmask-") && it.name.endsWith(".log") }
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
-        // 当前会话文件可能刚建、几乎是空的：取最近两个
+        // The current session file may have just been created and be nearly empty: take the two most recent
         lf.take(2).reversed().joinToString("\n") { f -> "## ${f.name}\n" + tail(f, lines) }
     }.getOrDefault("（读不到日志）")
 

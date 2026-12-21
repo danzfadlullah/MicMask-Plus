@@ -3,11 +3,11 @@ package com.taocrypt.micmask
 import java.io.File
 
 /**
- * 建目录的公共逻辑（NPU 组件下载 ENOENT 之后补）：File.mkdirs() 失败只返回 false、拿不到原因，
- * 外部目录 Android/data/<包名>/files 下的子目录被清理软件删掉后可能静默建不出来，后面写文件才报 ENOENT。
+ * Shared directory-creation logic (added after an NPU component download hit ENOENT): File.mkdirs() failure only returns false with no reason,
+ * and a subdirectory under the external Android/data/<package>/files tree deleted by a cleaner app may silently fail to be recreated, surfacing only as ENOENT when a file is later written.
  */
 object Dirs {
-    /** 建目录（java.nio Files.createDirectories）；成功返回 null，失败返回真实原因（异常类名 + 信息） */
+    /** Create a directory (java.nio Files.createDirectories); null on success, the real reason (exception class name + message) on failure */
     fun mkdirsWhy(dir: File): String? {
         if (dir.isDirectory) return null
         return try {
@@ -19,8 +19,8 @@ object Dirs {
     }
 
     /**
-     * 只给 App 进程自己读写的目录用（TTS、音色模型：读取和送进注入进程都由 App 完成）：
-     * 外部目录建得出就用外部，建不出记下原因并改用内部目录（这两处的查找本来就认内部目录）。
+     * Only for directories the app process itself reads and writes (TTS, timbre models: both reading and handing to the injection process are done by the app):
+     * use the external directory if it can be created; if not, record the reason and fall back to the internal directory (both places already look in the internal directory).
      */
     fun extOrInternal(ext: File, internal: File, what: String, log: (String) -> Unit = { L.w(it) }): File {
         val why = mkdirsWhy(ext) ?: return ext
@@ -31,15 +31,15 @@ object Dirs {
 }
 
 /**
- * 外部私有目录（getExternalFilesDir，Android/data/com.taocrypt.micmask/files）存在但写不进：
- * 常见于清除数据 / 重装后目录属主错乱、或被 root / shell 进程写过（日志里 qq_pending.txt、tts 与 models 下的文件全是 EACCES）。
- * App 启动时查一次：每个进程只记一行日志；提示只给一次（存 prefs），目录恢复可写后清掉记录，再坏会再提示一次。
+ * The external private directory (getExternalFilesDir, Android/data/com.taocrypt.micmask/files) exists but is not writable:
+ * commonly after clearing data / reinstalling left the directory owner messed up, or after a root / shell process wrote to it (logs show EACCES for qq_pending.txt and files under tts and models).
+ * Checked once at app startup: each process logs only one line; the hint is shown only once (stored in prefs), cleared when the directory becomes writable again, and shown again if it breaks again.
  */
 object ExtDirCheck {
     private const val KEY = "ext_unwritable_hinted"
     @Volatile private var checked = false
 
-    /** 目录存在且写得进 / 目录不存在 → null；存在但写不进 → 原因（异常类名 + 信息） */
+    /** Directory exists and is writable / does not exist -> null; exists but not writable -> reason (exception class name + message) */
     fun unwritable(dir: java.io.File?): String? {
         if (dir == null || !dir.isDirectory) return null
         val probe = java.io.File(dir, ".mm-write-probe")
@@ -50,7 +50,7 @@ object ExtDirCheck {
         } catch (e: Exception) { "${e.javaClass.simpleName}: ${e.message}" }
     }
 
-    /** 本进程第一次调用时检查；需要提示用户时返回提示文案（只返回一次），否则 null。会做磁盘 IO，别在主线程调 */
+    /** Check on this process's first call; return the hint text when the user should be told (only once), otherwise null. Does disk IO; do not call on the main thread */
     fun onAppStart(ctx: android.content.Context): String? {
         if (checked) return null
         checked = true

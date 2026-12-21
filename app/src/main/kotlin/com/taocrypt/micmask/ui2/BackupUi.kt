@@ -35,7 +35,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 
 private fun sizeText(b: Long) = if (b >= 1048576) "%.1f MB".format(b / 1048576.0) else "${(b + 1023) / 1024} KB"
 
-/** 设置 → 其他 →「备份与恢复」（电池白名单下面）：纯本地，SAF 选位置，单个 zip，不含模型 */
+/** Settings → Other → "Backup & Restore" (below the battery whitelist): purely local, SAF chooses the location, a single zip, no models included */
 @Composable
 fun BackupRestorePreference(vm: MainViewModel, st: UiState) {
     val ctx = LocalContext.current
@@ -129,7 +129,7 @@ fun BackupRestorePreference(vm: MainViewModel, st: UiState) {
         }
     }
 
-    // 恢复完成：必须重启（内存里的设置还是旧的，继续用可能把旧值写回去），不给关闭
+    // Restore complete: must restart (settings in memory are still the old ones, continuing may write the old values back), no close option
     if (restarted) WindowDialog(show = true, title = tr("Restore complete"), summary = tr("Restart the app for the changes to take effect."), onDismissRequest = {}) {
         TextButton(tr("Restart now"), onClick = { BackupManager.restart(ctx) }, modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.textButtonColorsPrimary())

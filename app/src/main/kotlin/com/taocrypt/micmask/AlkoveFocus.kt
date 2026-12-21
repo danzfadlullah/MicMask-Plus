@@ -8,40 +8,40 @@ import ai.alkove.Voiceprint
 import java.io.File
 
 /**
- * 声纹聚焦（Alkove Focus，shell 进程侧）：在 LiveRvc.pumpLoop 里 io.pull 之后、历史窗 / 输入降噪 / 声纹门限 / RVC 之前，
- * 把 48 kHz 单声道 PCM 过一遍 ai.alkove.Live（Focus + Cue + Timbre），只留下注册的声音（未注册时留最近、最响的人声）。
- * 设计参考了用户转来的 Alkove 接入提案（alkove-micmask.patch），按本仓库现状重写。
+ * Voiceprint focus (Alkove Focus, shell-process side): in LiveRvc.pumpLoop, after io.pull and before the history window / input denoise / voiceprint gate / RVC,
+ * run the 48 kHz mono PCM through ai.alkove.Live (Focus + Cue + Timbre), keeping only the enrolled voice (when not enrolled, keep the nearest, loudest voice).
+ * The design follows the user's Alkove integration proposal (alkove-micmask.patch), rewritten for this repository as it stands.
  *
- *  - 参数固定 gate=false（PCM 连续送 RVC）、normalize=false（不改电平）、sleep=true（静音 2 s 后 Focus/Cue 休眠）。
- *  - Live 内部：48k → 16k（窗口 sinc，实时模式晚半个窗 = 12 个 48k 样本）→ 按 256 样本（16 ms）一跳跑 Focus
- *    （Focus 自身晚 256 样本）→ 16k → 48k（再晚 12 个 16k 样本）。每次 push 只吐出已就绪的样本，数量与输入不必相等，
- *    pumpLoop 本来就按实际样本数累计，所以不补齐、不混原始声。算法延迟约 17–33 ms（视 push 与 16 ms 跳的对齐，平均约 25 ms）。
- *  - 输出带宽 16 kHz（≤ 约 7 kHz）：RVC 的 HuBERT / RMVPE 本来就在 16 kHz 上取特征，对变声结果影响小。
- *  - 模型从 [dir]（shell 的模型目录，App 经 TX_LIVE_MODELS 送来）加载，Alkove.configure(dir) 指向它，加载时校验 sha256。
- *  - 声纹 JSON 由 App 经 tune Parcel 送来，持久化到 [dir]/alkove/voiceprint.json；Live 建立时从这里读，
- *    运行中更新则 Live.setVoiceprint（在下一段静音处生效）。读不出（另一版 Timbre 的声纹）按就近人声运行。
- *  - 2.1.1-alpha.6：处理移到独立线程 alkove-focus（[process] 只入队、取已处理结果，live-pump 不再同步等待）；
- *    最早一段待处理音频超过 [TIMEOUT_MS] 还没处理完 → 这些音频改用原始声音（顺序不乱，记「超时旁路」）。
- *  - 负载分级、可恢复（防抖）：已注册 [LV_FULL] → 跟不上（处理占音频时长 > [RT_LIMIT] 或超时旁路 > 20%）先降为
- *    未注册（就近人声）[LV_NEAR] → 再跟不上降为全旁路 [LV_BYPASS]；降级后冷却 [COOL0_S] 秒再试着升一级
- *    （旁路时直接试；未注册升已注册要占用 < [UP_LIMIT]），升级后 30 s 内又跟不上则冷却时间翻倍（最多 [COOL_MAX_S] 秒）。
- *    跟不上时 [note] 给出「本机性能不足」提示（App 状态行显示）。
- *  - 异常 / 模型缺失 → 本次变声旁路原始 PCM 并记日志；下次开始变声（[reset]）再试。
- *  - 每 10 s 汇总一条日志：处理耗时 p50 / 最大、实时占用、休眠占比、输入增益、等级、超时旁路、旁路原因。
+ *  - Fixed parameters: gate=false (PCM flows continuously to RVC), normalize=false (levels unchanged), sleep=true (Focus/Cue sleep after 2 s of silence).
+ *  - Inside Live: 48k -> 16k (windowed sinc; real-time mode lags half a window = 12 48k samples) -> run Focus in 256-sample (16 ms) hops
+ *    (Focus itself lags 256 samples) -> 16k -> 48k (another 12 16k samples of lag). Each push only emits samples that are ready, so the count need not equal the input;
+ *    pumpLoop already accumulates by actual sample count, so nothing is padded and no raw audio is mixed in. Algorithmic latency is about 17-33 ms (depending on push vs 16 ms hop alignment, about 25 ms on average).
+ *  - Output bandwidth 16 kHz (<= about 7 kHz): RVC's HuBERT / RMVPE take features at 16 kHz anyway, so the effect on voice-conversion results is small.
+ *  - Models load from [dir] (the shell's model directory, delivered by the app via TX_LIVE_MODELS); Alkove.configure(dir) points at it, and sha256 is verified at load time.
+ *  - Voiceprint JSON arrives from the app via the tune Parcel and persists to [dir]/alkove/voiceprint.json; Live reads it from there when built,
+ *    and Live.setVoiceprint applies updates made while running (taking effect at the next silence segment). If it cannot be read (a voiceprint from another Timbre version), run with the nearest voice.
+ *  - 2.1.1-alpha.6: processing moved to a dedicated alkove-focus thread ([process] only enqueues and collects processed results; live-pump no longer waits synchronously);
+ *    if the oldest pending audio chunk has waited longer than [TIMEOUT_MS] without finishing -> pass that audio through raw instead (order preserved, logged as a "timeout bypass").
+ *  - Load tiers, recoverable (debounced): enrolled [LV_FULL] -> if it cannot keep up (processing takes > [RT_LIMIT] of audio duration, or timeout bypass exceeds 20%) first downgrade to
+ *    unenrolled (nearest voice) [LV_NEAR] -> if still unable, downgrade to full bypass [LV_BYPASS]; after a downgrade, cool down for [COOL0_S] seconds before trying to step up one tier
+ *    (try directly from bypass; stepping from unenrolled to enrolled requires load < [UP_LIMIT]); if it falls behind again within 30 s of stepping up, double the cooldown (at most [COOL_MAX_S] seconds).
+ *    When it cannot keep up, [note] shows an "insufficient device performance" hint (displayed on the app's status line).
+ *  - Exceptions / missing models -> bypass this voice-conversion session with raw PCM and log it; retry at the next session start ([reset]).
+ *  - One summary log line every 10 s: processing-time p50 / max, real-time load, sleep share, input gain, tier, timeout bypasses, bypass reason.
  *
- * 线程：[process] 只在 live-pump 线程调用；处理在 alkove-focus；[configure] 在 binder 线程；[reset] 在启动线程。
- * [q] 保护队列与统计，[lock] 保护 Live 对象。
+ * Threads: [process] is called only on the live-pump thread; processing runs on alkove-focus; [configure] on a binder thread; [reset] on the startup thread.
+ * [q] guards the queue and statistics; [lock] guards the Live object.
  */
 class AlkoveFocus(private val dir: File) {
     companion object {
         const val SR = 48000
         val NAMES = listOf("focus", "cue", "timbre")
         private const val STAT_NS = 10_000_000_000L
-        /** 一个统计窗内处理耗时占音频时长超过这个比例 → 判定跟不上实时，降一级 */
+        /** If processing time exceeds this share of audio duration within one stats window -> cannot keep up in real time, downgrade one tier */
         private const val RT_LIMIT = 0.5
-        /** 未注册 → 已注册 的试升条件：未注册时占用低于它（已注册约是未注册的 2–3 倍） */
+        /** Trial-upgrade condition from unenrolled -> enrolled: load while unenrolled must be below this (enrolled costs about 2-3x unenrolled) */
         private const val UP_LIMIT = 0.2
-        /** 一个统计窗内超时旁路的音频占比超过它也算跟不上 */
+        /** If timeout-bypassed audio exceeds this share within one stats window, that also counts as not keeping up */
         private const val TIMEOUT_FRAC = 0.2
         const val TIMEOUT_MS = 150L
         const val COOL0_S = 20
@@ -51,7 +51,7 @@ class AlkoveFocus(private val dir: File) {
         const val LV_FULL = 2
     }
 
-    /** 声纹聚焦开关（tune 送来）。关时 LiveRvc 只在还有待处理音频时调 [process]（把它们原样送出） */
+    /** Voiceprint-focus switch (sent via tune). When off, LiveRvc only calls [process] while audio is still pending (to flush it out unchanged) */
     @Volatile var enabled = false; private set
 
     private val lock = Any()
@@ -59,23 +59,23 @@ class AlkoveFocus(private val dir: File) {
     @Volatile private var loading = false
     @Volatile private var loadErr: String? = null
     private var live: Live? = null
-    /** 当前 Live 是按哪一级建的 */
+    /** Which tier the current Live was built at */
     private var liveLevel = -1
-    /** 本次变声的旁路原因（null = 正常工作）；[reset] 清掉 */
+    /** Bypass reason for this session (null = working normally); cleared by [reset] */
     @Volatile private var fail: String? = null
     @Volatile private var hasPrint = false
     private var fbuf = FloatArray(4800)
 
-    /** 当前等级（[LV_FULL]/[LV_NEAR]/[LV_BYPASS]），负载自适应改它；worker 发现与 Live 不符时重建 */
+    /** Current tier ([LV_FULL]/[LV_NEAR]/[LV_BYPASS]), adapted by load; the worker rebuilds Live when it finds a mismatch */
     @Volatile var level = LV_FULL; private set
-    /** 给 App 状态行的提示（空 = 无）：本机性能不足时非空 */
+    /** Hint for the app's status line (empty = none): non-empty when device performance is insufficient */
     @Volatile var note = ""; private set
-    /** 本次变声里因跟不上实时降级（已注册 → 就近人声 / → 旁路）的次数（[reset] 清零）；外放退路据此改用声纹门限 */
+    /** Downgrades this session due to not keeping up in real time (enrolled -> nearest voice / -> bypass); cleared by [reset]. The loudspeaker fallback uses this to switch to the voiceprint gate */
     @Volatile var perfDrops = 0; private set
-    /** 外放且算力不足时让位给声纹门限（InjectorService 设置）：为真时整段旁路原始声音，省下聚焦的算力 */
+    /** Yield to the voiceprint gate when on loudspeaker with insufficient compute (set by InjectorService): when true, bypass the whole stream raw and save the focus compute */
     @Volatile var yieldToGate = false
 
-    // ---- 队列（[q] 保护）
+    // ---- Queue (guarded by [q])
     private class Chunk(val x: ShortArray, val t: Long, val gen: Int)
     private val q = Object()
     private val inQ = ArrayDeque<Chunk>()
@@ -84,7 +84,7 @@ class AlkoveFocus(private val dir: File) {
     private var gen = 0
     private var worker: Thread? = null
 
-    // ---- 统计（[q] 保护；处理耗时在 worker 写，其余在 pump 写）
+    // ---- Statistics (guarded by [q]; processing times are written by the worker, the rest by pump)
     private val costs = LongArray(4096)
     private var nCost = 0
     private var maxCost = 0L
@@ -99,7 +99,7 @@ class AlkoveFocus(private val dir: File) {
     private var gainT = 0L
     private var statT = 0L
     private var lastReason: String? = null
-    // ---- 分级（只在 pump 线程）
+    // ---- Tiering (pump thread only)
     private var lvChangeT = 0L
     private var lastUpT = 0L
     private var coolS = COOL0_S
@@ -107,8 +107,8 @@ class AlkoveFocus(private val dir: File) {
     val printFile: File get() = File(File(dir, "alkove"), "voiceprint.json")
 
     /**
-     * tune 送来的开关和声纹。[updatePrint] = Parcel 里带了声纹字段（旧版 App 不带 → 不动已存的声纹）；
-     * [json] 空 = 未注册（删除已存的，按就近人声）。
+     * Switch and voiceprint sent via tune. [updatePrint] = the Parcel carried a voiceprint field (older app versions do not -> leave the stored voiceprint alone);
+     * empty [json] = unenrolled (delete the stored one, use the nearest voice).
      */
     fun configure(on: Boolean, json: String?, updatePrint: Boolean) {
         if (updatePrint) {
@@ -121,7 +121,7 @@ class AlkoveFocus(private val dir: File) {
                     else { f.parentFile?.mkdirs(); val tmp = File(f.path + ".part"); tmp.writeText(j); f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException("rename ${f.name}") }
                 }.onSuccess { L.i("聚焦：声纹已${if (j == null) "删除（按就近人声）" else "保存 ${j.length} 字节"} → ${f.path}") }
                     .onFailure { L.e("聚焦：声纹写入 ${f.path} 失败", it) }
-                // 运行中：已注册等级直接换声纹（Alkove 在下一段静音处生效，不重建）；等级不符时 worker 会按新等级重建
+                // While running: at the enrolled tier swap the voiceprint in place (Alkove applies it at the next silence segment, no rebuild); on a tier mismatch the worker rebuilds at the new tier
                 synchronized(lock) { live?.let { l -> if (liveLevel == LV_FULL) runCatching { l.setVoiceprint(readPrint()) }.onFailure { L.w("聚焦：运行中更新声纹失败：${it.message}") } else liveLevel = -1 } }
             }
         }
@@ -130,7 +130,7 @@ class AlkoveFocus(private val dir: File) {
         if (on) { preload(); ensureWorker() } else { synchronized(lock) { live?.let { runCatching { it.close() } }; live = null; liveLevel = -1 }; note = "" }
     }
 
-    /** 开始变声时调：丢掉上次的流状态与队列，清旁路原因、等级回到最高；模型上次没加载成功（比如当时还没送达）再试一次 */
+    /** Called when voice conversion starts: drop the previous stream state and queue, clear the bypass reason, restore the top tier; retry the models if the last load failed (e.g. they had not arrived yet) */
     fun reset() {
         synchronized(q) { gen++; inQ.clear(); outQ.clear(); cur = null; clearStats() }
         synchronized(lock) { live?.let { runCatching { it.close() } }; live = null; liveLevel = -1; fail = null }
@@ -140,7 +140,7 @@ class AlkoveFocus(private val dir: File) {
         if (enabled) { preload(); ensureWorker() }
     }
 
-    /** 后台加载模型（读文件 + sha256 + 原生初始化），不占 pump 线程；加载完之前 [process] 旁路 */
+    /** Load models in the background (read files + sha256 + native init) without occupying the pump thread; [process] bypasses until loading completes */
     private fun preload() {
         if (models != null || loading || loadErr != null) return
         loading = true
@@ -160,7 +160,7 @@ class AlkoveFocus(private val dir: File) {
         }, "alkove-load").start()
     }
 
-    /** 已存声纹；没有或读不出（另一版 Timbre 的声纹）→ null，按就近人声 */
+    /** Stored voiceprint; null when absent or unreadable (a voiceprint from another Timbre version) -> use the nearest voice */
     private fun readPrint(): Voiceprint? {
         val f = printFile
         if (!f.isFile) { hasPrint = false; return null }
@@ -177,7 +177,7 @@ class AlkoveFocus(private val dir: File) {
         }
     }
 
-    /** 处理线程：取一段 → 过 Live → 结果入 outQ（期间被判超时 / 重置的丢弃） */
+    /** Processing thread: take a chunk -> run it through Live -> queue the result in outQ (chunks judged timed out / reset meanwhile are discarded) */
     private fun workLoop() {
         runCatching { android.os.Process.setThreadPriority(-16) }.onFailure { runCatching { android.os.Process.setThreadPriority(-10) } }
         while (true) {
@@ -221,7 +221,7 @@ class AlkoveFocus(private val dir: File) {
             }
             synchronized(q) {
                 if (c.gen == gen) {
-                    outQ.addLast(y ?: c.x)          // 没处理（旁路 / 出错）就送原始声音
+                    outQ.addLast(y ?: c.x)          // Not processed (bypass / error): pass the raw audio through
                     if (y == null) bypassSamples += c.x.size
                     else {
                         if (nCost < costs.size) costs[nCost++] = cost
@@ -234,12 +234,12 @@ class AlkoveFocus(private val dir: File) {
         }
     }
 
-    /** 还有没送出的音频（关掉聚焦时 LiveRvc 据此再调一次 [process] 把它们送出） */
+    /** Audio still not sent out (when focus is turned off, LiveRvc uses this to call [process] once more and flush it) */
     fun pending(): Boolean = synchronized(q) { inQ.isNotEmpty() || outQ.isNotEmpty() || cur != null }
 
     /**
-     * 处理一段 48 kHz 单声道 PCM：入队交给 alkove-focus，返回已处理好的结果（长度可与输入不同，通常晚约一次拉取）。
-     * 旁路 / 关闭时把队列里剩下的（原始或已处理）按顺序送出，再原样接上输入。只在 live-pump 线程调用。
+     * Process one chunk of 48 kHz mono PCM: enqueue it for alkove-focus and return already-processed output (length may differ from the input, usually lagging about one pull behind).
+     * On bypass / when disabled, flush whatever remains in the queue (raw or processed) in order, then append the input unchanged. Called only on the live-pump thread.
      */
     fun process(x: ShortArray): ShortArray {
         val now = System.nanoTime()
@@ -262,7 +262,7 @@ class AlkoveFocus(private val dir: File) {
                 while (outQ.isNotEmpty()) parts += outQ.removeFirst()
                 val oldest = cur ?: inQ.firstOrNull()
                 if (oldest != null && oldest.gen == gen && now - oldest.t > TIMEOUT_MS * 1_000_000L) {
-                    // 超时：在途 + 排队的都改用原始声音（在途那段处理完会因 gen 变了被丢弃）
+                    // Timeout: in-flight + queued audio all switch to raw (the in-flight chunk will be discarded on completion because gen changed)
                     gen++
                     var n = 0
                     cur?.let { parts += it.x; n += it.x.size }
@@ -270,7 +270,7 @@ class AlkoveFocus(private val dir: File) {
                     timeouts++; timeoutSamples += n
                 }
             } else {
-                // 旁路：先把队列里剩下的按顺序送出（已处理的 + 在途/排队的原始声音），再接上本段原始声音
+                // Bypass: first flush what remains in the queue in order (processed + raw in-flight/queued audio), then append this chunk's raw audio
                 while (outQ.isNotEmpty()) parts += outQ.removeFirst()
                 if (cur != null || inQ.isNotEmpty()) {
                     gen++
@@ -292,7 +292,7 @@ class AlkoveFocus(private val dir: File) {
 
     private fun lvName(lv: Int) = when (lv) { LV_FULL -> "已注册"; LV_NEAR -> "就近人声"; else -> "旁路" }
 
-    /** 10 s 汇总 + 负载分级（pump 线程） */
+    /** 10 s summary + load tiering (pump thread) */
     private fun report(now: Long) {
         val n: Int; val a: LongArray; val load: Double; val audioS: Double; val tFrac: Double
         val mx: Long; val sl: Int; val bp: Long; val tos: Int; val tSamp: Long
@@ -305,7 +305,7 @@ class AlkoveFocus(private val dir: File) {
         }
         val maxLv = if (printFile.isFile) LV_FULL else LV_NEAR
         val lv0 = level
-        // ---- 分级：跟不上降一级；冷却后试着升一级（防抖：升级后很快又跟不上，冷却翻倍）
+        // ---- Tiering: cannot keep up -> downgrade one tier; after cooldown try upgrading (debounced: falling behind again soon after an upgrade doubles the cooldown)
         if (fail == null && models != null) {
             val over = (n > 0 && load > RT_LIMIT) || tFrac > TIMEOUT_FRAC
             if (lv0 > maxLv) level = maxLv

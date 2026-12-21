@@ -1,8 +1,8 @@
 package com.taocrypt.micmask.inject
 
 /**
- * 低延迟变调（双读头延迟线 + 三角窗交叉淡化）。
- * 窗长约 40 ms → 额外延迟约 20–40 ms。不改共振峰，只是「变调」，用来先打通实时链路。
+ * Low-latency pitch shifting (dual read-head delay line + triangular-window crossfade).
+ * Window length approx. 40 ms → extra latency approx. 20–40 ms. Does not change formants, just "pitch shifting", used to get the real-time path working first.
  */
 class PitchShifter(private val sr: Int, windowMs: Int = 40) {
     private val win = (sr * windowMs / 1000).coerceAtLeast(256)
@@ -11,8 +11,8 @@ class PitchShifter(private val sr: Int, windowMs: Int = 40) {
     private var w = 0
     private var phase = 0f // 0..win
 
-    // ---- 抗混叠：变调超过 +12 半音（ratio > 2）时，读头比写头快一倍以上，
-    // 高于 sr/2/ratio 的成分会折叠成刺耳的金属声 → 输入先过 4 阶巴特沃斯低通（两级 biquad）
+    // ---- Anti-aliasing: when pitch shifting exceeds +12 semitones (ratio > 2), the read head
+    // runs more than twice as fast as the write head, and components above sr/2/ratio fold into a harsh metallic sound → run the input through a 4th-order Butterworth low-pass first (two biquad stages)
     private var aaRatio = 0f
     private var aaOn = false
     private val aa1 = FloatArray(7); private val aa2 = FloatArray(7) // b0 b1 b2 a1 a2 z1 z2
@@ -36,7 +36,7 @@ class PitchShifter(private val sr: Int, windowMs: Int = 40) {
     fun process(x: Float, ratio: Float): Float {
         if (ratio != aaRatio && (Math.abs(ratio - aaRatio) > aaRatio * 0.005f || (ratio > 2.0001f) != aaOn)) setAa(ratio)
         buf[w] = if (aaOn) bq(aa2, bq(aa1, x)) else x
-        // 读头相对写头的延迟在 [0, win) 里滑动；ratio>1 时读得比写快
+        // The read head's delay relative to the write head slides within [0, win); when ratio>1 it reads faster than it writes
         phase += 1f - ratio
         while (phase < 0f) phase += win
         while (phase >= win) phase -= win

@@ -1,28 +1,28 @@
 package com.taocrypt.micmask.repo
 
 /**
- * 下载慢 / 中断时弹一次网络说明（dl-net-hint）。模型、音色、TTS、FCPE、声纹、NPU 组件下载入口调 [begin]，
- * 读数据时调 [bytes]，分片重试调 [retry]，失败时调 [failed]；同一次下载（两次 begin 之间）最多弹一次。
- * 全部 runCatching：JVM 单测里调到也不会因 Android 存根崩。
+ * Show the network explanation dialog once when a download is slow / interrupted (dl-net-hint). Model, voice, TTS, FCPE, speaker-embedding, and NPU component download entry points call [begin],
+ * data reads call [bytes], chunk retries call [retry], failures call [failed]; at most once per download (between two begin calls).
+ * Everything is wrapped in runCatching: calling it from JVM unit tests cannot crash on Android stubs.
  */
 object DownloadNetHint {
-    /** 弹窗开关（V2App 根部渲染）；反馈分流选「下载慢 / 中断」也用它 */
+    /** Dialog visibility toggle (rendered at the V2App root); also used when feedback triage selects "slow / interrupted download" */
     val show = androidx.compose.runtime.mutableStateOf(false)
 
     private class Session { val det = SlowDownloadDetector(); @Volatile var shown = false; @Volatile var item = "" }
     @Volatile private var cur: Session? = null
     private fun session(): Session = cur ?: Session().also { cur = it }
 
-    /** 新的一次下载开始；[t] = 本次下载的入口（决定弹窗打开资源下载页的哪个锚点，见 ResourcePage.anchors），见 TOPIC_*；正在下的文件由 [item] 记录 */
+    /** A new download starts; [t] = this download's entry (decides which anchor on the resource download page the dialog opens, see ResourcePage.anchors), see TOPIC_*; the file being downloaded is recorded by [item] */
     fun begin(t: Int = TOPIC_GENERIC) { cur = Session(); pendTopic = t }
 
     /**
-     * round8：弹窗按下载入口打开官网资源下载页对应锚点（ResourcePage.anchors），不再去腾讯频道搜 tag；下面是 round6 / 7 的分类（锚点沿用同一分类）。
-     * 原：弹窗按下载入口给去腾讯频道「素材分享」的搜索 tag（round6 定入口；round7 按用户 12-15 新 tag 体系分基础 / 音色）：
-     * #音效包；#RVC基础模型（hubert_dyn8.onnx、rmvpe_q8.onnx、FCPE fcpe_q8.onnx）/ #RVC音色模型（AI 变声、文件变声共用）；
-     * #MeanVC2基础模型（实时套装、说话人编码器）/ #MeanVC2音色模型（提取好的声纹音色）；#GPT-SoVITS基础模型 / #GPT-SoVITS音色模型。
-     * [TOPIC_MODEL] / [TOPIC_FILE] / [TOPIC_TTS] 是「入口」，还不知道缺的是基础还是音色时两个 tag 都列；下载过程中由 [item] 记下正在下的文件，
-     * 弹窗时用 [refine] 换成具体的基础 / 音色 tag。区分不了入口（反馈分流、声纹模型、NPU 组件等）→ [TOPIC_GENERIC] 列出全部对应关系。
+     * round8: the dialog opens the matching anchor on the official resource download page by download entry (ResourcePage.anchors) instead of searching tags on the Tencent Channel; below is the round6 / 7 classification (anchors reuse the same classification).
+     * Originally: the dialog gave, by download entry, a search tag for the Tencent Channel "asset sharing" space (round6 fixed the entries; round7 split base / voice per the user's 12-15 new tag scheme):
+     * #sound pack; #RVC base model (hubert_dyn8.onnx, rmvpe_q8.onnx, FCPE fcpe_q8.onnx) / #RVC voice model (shared by AI voice conversion and file voice conversion);
+     * #MeanVC2 base model (real-time bundle, speaker encoder) / #MeanVC2 voice model (extracted speaker-embedding voices); #GPT-SoVITS base model / #GPT-SoVITS voice model.
+     * [TOPIC_MODEL] / [TOPIC_FILE] / [TOPIC_TTS] are "entries"; when it is not yet known whether the base or the voice is missing, both tags are listed; during the download [item] records the file being downloaded,
+     * and at dialog time [refine] replaces them with the specific base / voice tag. When the entry cannot be distinguished (feedback triage, speaker-embedding model, NPU components, etc.) -> [TOPIC_GENERIC] lists all mappings.
      */
     const val TOPIC_GENERIC = 0
     const val TOPIC_MV2 = 1
@@ -36,10 +36,10 @@ object DownloadNetHint {
     const val TOPIC_TTS_VOICE = 9
     const val TOPIC_FCPE = 10
 
-    /** round7：按正在下载的文件把入口细化成基础 / 音色 tag，规则见 [DownloadTopic.refine]（纯逻辑，单测 DownloadTopicTest） */
+    /** round7: refine the entry into a base / voice tag by the file being downloaded; rules in [DownloadTopic.refine] (pure logic, unit test DownloadTopicTest) */
     fun refine(entry: Int, item: String): Int = DownloadTopic.refine(entry, item)
 
-    /** round7：下载进度回调时记下正在下的文件（DownloadService.progress 调），弹窗按它细化 tag */
+    /** round7: record the file being downloaded in the download progress callback (called by DownloadService.progress); the dialog refines the tag by it */
     fun item(name: String) { if (name.isNotBlank()) runCatching { session().item = name } }
     val topic = androidx.compose.runtime.mutableStateOf(TOPIC_GENERIC)
     @Volatile private var pendTopic = TOPIC_GENERIC
@@ -51,12 +51,12 @@ object DownloadNetHint {
 
     fun retry(e: Throwable) = runCatching { if (DownloadNetRules.isNetwork(e)) fire(session(), "网络中断重试 ${e.javaClass.simpleName}") }
 
-    /** 下载失败：是网络问题就弹（本次下载还没弹过的话）并返回 true，调用方在错误文案后加一句 */
+    /** Download failed: if it is a network problem, show the dialog (if not shown yet for this download) and return true; the caller appends a line to the error text */
     fun failed(e: Throwable?): Boolean = runCatching {
         if (!DownloadNetRules.isNetwork(e)) false else { fire(session(), "下载失败 ${e?.javaClass?.simpleName}"); true }
     }.getOrDefault(false)
 
-    /** round6（第 9 项）：文件变声句级模型 / TTS 模型下载失败但不是网络问题（如仓库里没有、校验失败）：弹「模型下载失败」并按入口 [t] 给官网资源下载页的说明（round8） */
+    /** round6 (item 9): file voice conversion sentence-level model / TTS model download failed but not due to a network problem (e.g. missing from the repository, checksum failure): show the "model download failed" dialog with an explanation pointing to the official resource download page by entry [t] (round8) */
     val failMsg = androidx.compose.runtime.mutableStateOf("")
     fun modelFail(msg: String, t0: Int = TOPIC_GENERIC) = runCatching {
         val t = refine(t0, cur?.item ?: "")
@@ -68,18 +68,18 @@ object DownloadNetHint {
         }
     }
 
-    /** 直接打开说明（反馈分流） */
+    /** Open the explanation dialog directly (feedback triage) */
     fun open() { show.value = true; importKind.value = 0; noRepo.value = false; noOfficial.value = false; topic.value = TOPIC_GENERIC; proceed = null; failMsg.value = "" }
 
-    /** round5：MeanVC2 下载失败时弹窗里加「手动导入」：0 = 不显示，[IMPORT_MV2] 实时套装，[IMPORT_MV2_SPEAKER] 说话人编码器 */
+    /** round5: add "manual import" to the dialog when a MeanVC2 download fails: 0 = not shown, [IMPORT_MV2] real-time bundle, [IMPORT_MV2_SPEAKER] speaker encoder */
     const val IMPORT_MV2 = 1
     const val IMPORT_MV2_SPEAKER = 2
     val importKind = androidx.compose.runtime.mutableStateOf(0)
 
-    /** round5：「还没有启用模型仓库」模式（下载入口在没有启用仓库时拦下，不启动下载） */
+    /** round5: "no model repository enabled yet" mode (download entry points blocked without starting a download when no repository is enabled) */
     val noRepo = androidx.compose.runtime.mutableStateOf(false)
 
-    /** 没有启用仓库：弹「还没有启用模型仓库」（[kind] 非 0 时带「手动导入」；搜索提示 kind 非 0 时 #MeanVC2基础模型，否则按入口 [t]） */
+    /** No repository enabled: show the "no model repository enabled yet" dialog (includes "manual import" when [kind] is non-zero; the search hint uses #MeanVC2 base model when kind is non-zero, otherwise the entry [t]) */
     fun noRepo(kind: Int, t: Int = TOPIC_GENERIC) = runCatching {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             importKind.value = kind; noOfficial.value = false; proceed = null
@@ -87,11 +87,11 @@ object DownloadNetHint {
         }
     }
 
-    /** round6：「已启用的仓库里没有官方仓库」模式（同样不下载，[proceed] = 用户点「仍然下载」后继续本次下载） */
+    /** round6: "no official repository among the enabled repositories" mode (likewise does not download; [proceed] = continue this download after the user taps "download anyway") */
     val noOfficial = androidx.compose.runtime.mutableStateOf(false)
     @Volatile var proceed: (() -> Unit)? = null
 
-    /** 已启用的仓库都不是官方仓库：弹提示（[kind] 非 0 时带「手动导入」），[onProceed] = 「仍然下载」 */
+    /** None of the enabled repositories is the official one: show the hint dialog (includes "manual import" when [kind] is non-zero); [onProceed] = "download anyway" */
     fun noOfficial(kind: Int, t: Int = TOPIC_GENERIC, onProceed: () -> Unit) = runCatching {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             importKind.value = kind; noRepo.value = false; proceed = onProceed
@@ -99,7 +99,7 @@ object DownloadNetHint {
         }
     }
 
-    /** MeanVC2 实时套装 / 说话人编码器在线下载失败（超时、连不上、所有仓库都失败…）：不管这次弹没弹过都弹，并带「手动导入」入口 */
+    /** MeanVC2 real-time bundle / speaker encoder online download failed (timeout, unreachable, all repositories failed...): show the dialog regardless of whether it was already shown, with a "manual import" entry */
     fun failedWithImport(kind: Int) = runCatching {
         runCatching { com.taocrypt.micmask.L.i("下载网络提示：MeanVC2 下载失败，提示手动导入（$kind）") }
         cur?.shown = true

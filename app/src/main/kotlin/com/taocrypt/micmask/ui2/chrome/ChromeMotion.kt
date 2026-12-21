@@ -1,8 +1,8 @@
-// MicMask 界面外壳（顶栏 / 底栏 / 侧栏 / 下拉弹窗）共用的弹簧动画与按压反馈。
-// 弹簧参数（阻尼 + 响应时间 → 刚度的换算，以及各场景的取值）与按压缩放公式改编自
-// compose-miuix-ui/miuix 0.9.5 的 miuix-glass（GlassMotion.kt / GlassPress.kt）与 miuix-ui（MiuixEasing.kt），
-// Copyright 2026 compose-miuix-ui contributors，Apache License 2.0（全文见 notices/Apache-2.0.txt）。
-// 设计参考 katiusu/NetPilot（Apache-2.0）。MicMask 以 GPL-3.0 发布。
+// Spring animations and press feedback shared by the MicMask UI shell (top bar / bottom bar / sidebar / dropdown popup).
+// The spring parameters (damping + response time → stiffness conversion, and the values for each scenario) and the
+// press-scale formula are adapted from compose-miuix-ui/miuix 0.9.5 miuix-glass (GlassMotion.kt / GlassPress.kt)
+// and miuix-ui (MiuixEasing.kt), Copyright 2026 compose-miuix-ui contributors, Apache License 2.0 (full text in
+// notices/Apache-2.0.txt). Design reference: katiusu/NetPilot (Apache-2.0). MicMask is released under GPL-3.0.
 package com.taocrypt.micmask.ui2.chrome
 
 import androidx.compose.animation.core.Animatable
@@ -38,30 +38,30 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 
-/** 界面外壳用到的弹簧（damping 阻尼比，response 响应时间秒；刚度 = (2π / response)²） */
+/** Springs used by the UI shell (damping ratio, response time in seconds; stiffness = (2π / response)²) */
 object ChromeMotion {
     fun <T> springOf(damping: Float, response: Float, visibilityThreshold: T? = null): SpringSpec<T> {
         val k = (2.0 * PI / response).let { it * it }.toFloat()
         return spring(dampingRatio = damping, stiffness = k, visibilityThreshold = visibilityThreshold)
     }
 
-    /** 底栏 / 侧栏指示器：前沿快、后沿慢，移动时胶囊被拉长再收回 */
+    /** Bottom bar / sidebar indicator: fast leading edge, slow trailing edge; the capsule is stretched then pulled back while moving */
     fun <T> indicatorLead(): SpringSpec<T> = springOf(0.7f, 0.4f)
     fun <T> indicatorTrail(): SpringSpec<T> = springOf(0.75f, 0.5f)
     fun <T> edge(leading: Boolean): SpringSpec<T> = if (leading) indicatorLead() else indicatorTrail()
 
-    /** 按下 / 松开 */
+    /** Press / release */
     fun <T> pressDown(): SpringSpec<T> = springOf(0.99f, 0.15f)
     fun <T> pressUp(): SpringSpec<T> = springOf(0.99f, 0.3f)
 
-    /** 下拉弹窗：尺寸与中心点走两条快慢不同的弹簧，展开轨迹是一段弧 */
+    /** Dropdown popup: size and center each follow a different-speed spring, so the expansion traces an arc */
     fun arcBounds(entering: Boolean): SpringSpec<Float> = if (entering) springOf(0.8f, 0.35f) else springOf(0.8f, 0.22f)
     fun arcPosition(entering: Boolean): SpringSpec<Float> = if (entering) springOf(0.8f, 0.22f) else springOf(0.8f, 0.35f)
 
-    /** 顶栏底带出现 / 消失 */
+    /** Top bar bottom band appear / disappear */
     const val BAND_FADE_MS = 120
 
-    /** 按压缩放：固定内缩 [PRESS_INSET_DP]，小控件缩得多，但不小于 [PRESS_SCALE_MIN]；大面积（卡片）不小于 [PRESS_SCALE_MIN_LARGE] */
+    /** Press scale: fixed inset [PRESS_INSET_DP]; small controls shrink more, but no less than [PRESS_SCALE_MIN]; large areas (cards) no less than [PRESS_SCALE_MIN_LARGE] */
     const val PRESS_INSET_DP = 10f
     const val PRESS_SCALE_MIN = 0.9f
     const val PRESS_SCALE_MIN_LARGE = 0.975f
@@ -75,9 +75,10 @@ object ChromeMotion {
 }
 
 /**
- * 按钮的按压反馈：按下时按弹簧缩小、松开回弹，并叠一层轻微的深色遮罩（替代 Miuix 默认只变色的反馈）。
- * 作为 LocalIndication 提供给整棵界面：Miuix 的 Button / TextButton / 可点 Card / Surface 默认都读 LocalIndication。
- * 只改绘制（不改布局），所以不影响点击区域和排版。
+ * Button press feedback: springs smaller on press, rebounds on release, with a slight dark overlay (replacing
+ * Miuix's default color-only feedback). Provided as LocalIndication to the whole UI tree: Miuix's Button /
+ * TextButton / clickable Card / Surface read LocalIndication by default. Only drawing changes (no layout), so it
+ * does not affect the click area or layout.
  */
 class SpringPressIndication(private val overlay: Color) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = Instance(interactionSource, overlay)
@@ -131,8 +132,8 @@ class SpringPressIndication(private val overlay: Color) : IndicationNodeFactory 
 }
 
 /**
- * 给自己画的可点元素（返回按钮、底栏 / 侧栏项、弹窗选项）加弹簧按压缩放。
- * 只观察手势、不消费，所以和 clickable 并存时点击照常触发。
+ * Adds spring press scaling to custom-drawn clickable elements (back button, bottom bar / sidebar items, popup
+ * options). Only observes gestures without consuming them, so clicks still fire alongside clickable.
  */
 fun Modifier.springPress(enabled: Boolean = true, minScale: Float = 0.9f): Modifier = if (!enabled) this else composed {
     var pressed by remember { mutableStateOf(false) }

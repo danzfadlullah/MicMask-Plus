@@ -5,13 +5,13 @@ import java.io.OutputStream
 import java.security.MessageDigest
 
 /**
- * MeanVC2 模型手动导入的纯规则（round5；不碰 Android API、不调 tr()，JVM 单测 Mv2ImportTest）。
+ * Pure rules for manual MeanVC2 model import (round5; no Android API, no tr() calls, JVM-tested by Mv2ImportTest).
  *
- * 期望的 size + sha256 取自官方模型仓库 meanvc2/hashes.json（2026-12-12 上传的 MeanVC2-ONNX@2db9743 int8 套装），写死在这里；
- * App 内不写任何仓库地址。仓库里文件换版本时要同步改这张表（否则手动导入会拒收新版本文件，在线下载不受影响）。
+ * Expected size + sha256 come from the official model repo's meanvc2/hashes.json (MeanVC2-ONNX@2db9743 int8 bundle uploaded 2026-12-12), hardcoded here;
+ * no repo addresses are written in the app. When repo files change version, update this table in sync (otherwise manual import rejects new-version files; online download is unaffected).
  */
 object Mv2Import {
-    /** [name] = 导入时认的文件名；[path] = MeanVc2Store.dir 下的相对路径（与仓库 path 相同） */
+    /** [name] = file name recognized at import; [path] = relative path under MeanVc2Store.dir (same as the repo path) */
     data class Spec(val name: String, val path: String, val size: Long, val sha256: String, val speaker: Boolean)
 
     val STREAM = listOf(
@@ -24,21 +24,21 @@ object Mv2Import {
     val SPEAKER = Spec("speaker.int8.onnx", "speaker/speaker.int8.onnx", 387_106_790L, "ccd31b45eb2162937b94921d6e64fdd2cf5bf77193ad6f738e85f06a914a95ca", true)
     val ALL = STREAM + SPEAKER
 
-    /** 浏览器 / 网盘重复下载的改名（与 importModelFiles 的 canon 同规则）：「 (1)」「（2）」「-1」「_1」「 copy」 */
+    /** Renames from repeated browser/cloud-drive downloads (same canon rule as importModelFiles): " (1)", "(2)", "-1", "_1", " copy" */
     private val DUP = Regex("""(?:\s*[（(]\d{1,3}[)）]|[-_ ]\d{1,3}|\s+copy)$""", RegexOption.IGNORE_CASE)
 
-    /** 按文件名认出是哪个 MeanVC2 文件（去掉目录、大小写不敏感、去掉重复下载后缀）；不是返回 null */
+    /** Recognize which MeanVC2 file a file name refers to (strip directory, case-insensitive, strip repeated-download suffixes); null when not one */
     fun identify(displayName: String): Spec? {
         val n = displayName.substringAfterLast('/').substringAfterLast('\\').trim()
         ALL.firstOrNull { it.name.equals(n, ignoreCase = true) }?.let { return it }
-        // 后缀加在最后一个扩展名前：asr.int8 (1).onnx
+        // Suffix goes before the last extension: asr.int8 (1).onnx
         val ext = n.substringAfterLast('.', "")
         val stem = n.substringBeforeLast('.')
         val cand = (stem.replace(DUP, "") + if (ext.isEmpty()) "" else ".$ext").trim()
         return ALL.firstOrNull { it.name.equals(cand, ignoreCase = true) }
     }
 
-    /** 边拷边算 sha256（流式，不整读进内存）：返回 (字节数, 小写十六进制 sha256)；[tick] 收到累计字节 */
+    /** Copy while computing sha256 (streaming, never fully in memory): returns (byte count, lowercase hex sha256); [tick] receives cumulative bytes */
     fun copyHash(input: InputStream, out: OutputStream, tick: (Long) -> Unit = {}): Pair<Long, String> {
         val md = MessageDigest.getInstance("SHA-256")
         val b = ByteArray(1 shl 16); var n = 0L; var last = 0L
@@ -51,13 +51,13 @@ object Mv2Import {
         return n to md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** 校验结果：null = 通过；"size" = 大小不符；"sha" = 内容（sha256）不符 */
+    /** Verification result: null = passed; "size" = size mismatch; "sha" = content (sha256) mismatch */
     fun mismatch(spec: Spec, size: Long, sha: String): String? = when {
         size != spec.size -> "size"
         !sha.equals(spec.sha256, ignoreCase = true) -> "sha"
         else -> null
     }
 
-    /** 实时套装还缺哪些（按 [have] 已校验通过的文件名） */
+    /** Which realtime-bundle files are still missing (by file names that passed verification in [have]) */
     fun missingStream(have: Collection<String>): List<String> = STREAM.map { it.name }.filter { it !in have }
 }

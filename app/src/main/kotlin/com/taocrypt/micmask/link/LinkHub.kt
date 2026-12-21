@@ -20,16 +20,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.NetworkInterface
 
-/** 局域网里发现的 MicYou 协议接收端：MicYou 电脑端，或开着「接收」的 MicMask 手机 */
+/** MicYou-protocol receiver discovered on the LAN: a MicYou PC app, or a MicMask phone with "receive" on */
 data class LinkDevice(val name: String, val host: String, val port: Int, val phone: Boolean, val proto: Int = LinkHub.PROTO_MICYOU,
-    /** mDNS TXT 里的设备 ID 前缀（8 位十六进制，MicMask 自有协议才有） */
+    /** Device-ID prefix in the mDNS TXT record (8 hex digits, present only for the MicMask native protocol) */
     val id: String = "",
-    /** round7：mDNS TXT「caps」里的能力位（MmLink.CAP_*，只是发现用的元数据，线格式不变）；−1 = 对方没广播（旧版 / 电脑版） */
+    /** round7: capability bits in the mDNS TXT "caps" entry (MmLink.CAP_*, discovery metadata only, wire format unchanged); -1 = the peer did not broadcast (old version / PC app) */
     val caps: Int = -1)
 
 /**
- * 已保存设备：发送时连过的接收端（ROLE_TARGET），或连到本机「接收」的发送端（ROLE_SENDER）。
- * 自有协议按握手里的设备 ID（[id]，32 位十六进制）认设备，地址变了也能认出；MicYou 兼容协议没有 ID，按地址记。
+ * Saved device: a receiver we connected to when sending (ROLE_TARGET), or a sender that connected to this device's "receive" (ROLE_SENDER).
+ * The native protocol identifies devices by the handshake device ID ([id], 32 hex digits), recognising them even after an address change; the MicYou-compatible protocol has no ID and is keyed by address.
  */
 data class SavedDevice(
     val key: String, val id: String, val name: String, val alias: String, val host: String, val port: Int,
@@ -40,7 +40,7 @@ data class SavedDevice(
 }
 
 data class LinkState(
-    // 发送
+    // Sending
     val txOn: Boolean = false,
     val txConnected: Boolean = false,
     val txTarget: String = "",
@@ -51,11 +51,11 @@ data class LinkState(
     val txRtt: Int = -1,
     val txPeerLoss: Float = -1f,
     val txPeerLatency: Int = -1,
-    // 接收
+    // Receiving
     val rxOn: Boolean = false,
     val rxPeer: String? = null,
     val rxStatus: String = "",
-    /** 12-09：接收卡片的网络提示（mDNS 广播没生效 / 本机开着热点）；空 = 不提示 */
+    /** 12-09: network hint on the receive card (mDNS broadcast ineffective / this device's hotspot on); empty = no hint */
     val rxNetHint: String = "",
     val rxPackets: Long = 0,
     val rxLost: Long = 0,
@@ -63,80 +63,80 @@ data class LinkState(
     val rxLatency: Int = -1,
     val rxInjecting: Boolean = false,
     val rxPlayback: Boolean = false,
-    /** USB 接收：端口被电脑版的 USB 映射（adb reverse）占着，不开监听，改为在本机连 127.0.0.1 的发送连接上接收电脑回传的声音 */
+    /** USB receive: the port is held by the PC app's USB mapping (adb reverse), so do not listen; instead receive audio returned by the PC on this device's sending connection to 127.0.0.1 */
     val rxUsb: Boolean = false,
-    // 协议：0 = MicMask 自有（MicMask Link v1，加密），1 = 兼容 MicYou（明文）
+    // Protocol: 0 = MicMask native (MicMask Link v1, encrypted), 1 = MicYou-compatible (plaintext)
     val proto: Int = 0,
-    /** MicMask 自有协议：本机当接收端时显示的 6 位配对码 */
+    /** MicMask native protocol: the 6-digit pairing code shown while this device acts as the receiver */
     val code: String = "",
     val txCodec: String = "",
-    /** 发送阶段：0 空闲，1 连接中，2 已连接，3 等待自动重连 */
+    /** Send stage: 0 idle, 1 connecting, 2 connected, 3 waiting for auto-reconnect */
     val txPhase: Int = 0,
-    /** 最近一次结束是出错（红色提示）而不是用户停止 */
+    /** The most recent ending was an error (red hint) rather than a user stop */
     val txError: Boolean = false,
     val txTransport: String = "",
     val saved: List<SavedDevice> = emptyList(),
     val auto: Boolean = true,
-    /** 本机全部网卡地址（含 VPN / 虚拟网卡） */
+    /** All of this device's interface addresses (including VPN / virtual interfaces) */
     val addrs: List<MmNet.LocalAddr> = emptyList(),
-    /** 上一次搜索结束时一个设备也没找到（提示跨网段请手填） */
+    /** The last search found no device at all (prompt to enter the address manually across subnets) */
     val searchEmpty: Boolean = false,
-    /** 双向：接收注入 + 发送取真麦（会开本机麦，部分 App 可能被系统并发录音仲裁静音） */
+    /** Bidirectional: receive injection + send from the real microphone (opens this device's mic; some apps may be silenced by the system's concurrent-recording arbitration) */
     val biDir: Boolean = false,
-    // 推理节点（第 5 轮）
-    /** 弱机：正在请对方代为变声（alpha.25 起自动：本机「接收」开着、对方开着「为对方变声」时才请求；本机发原声，对方变声后回传注入） */
+    // Inference node (round 5)
+    /** Weak device: currently asking the peer to voice-convert for us (automatic since alpha.25: requested only when this device's "receive" is on and the peer's "voice-convert for peer" is on; we send raw audio, the peer converts and returns it for injection) */
     val vcRemote: Boolean = false,
-    /** 弱机：对方节点状态（一行：音色、负载、温度、推理耗时）；空 = 对方没开 / 没连上 */
+    /** Weak device: peer node status (one line: voice, load, temperature, inference time); empty = the peer is off / not connected */
     val vcPeer: String = "",
-    /** 弱机：对方没开「为对方变声」或版本过旧，暂不发原声 */
+    /** Weak device: the peer does not have "voice-convert for peer" on, or its version is too old, so raw audio is not sent for now */
     val vcPeerMissing: Boolean = false,
-    /** 代为变声自动停止请求时的一句原因（alpha.25：对方关了「为对方变声」/ 忙 → 改为普通发送）；空 = 没有 */
+    /** One-line reason when an ask-to-voice-convert request auto-stops (alpha.25: the peer turned off "voice-convert for peer" / is busy -> fall back to ordinary sending); empty = none */
     val modeNote: String = "",
-    /** 强机：为对方变声开关 */
+    /** Powerful device: "voice-convert for peer" switch */
     val vcNode: Boolean = false,
-    /** 强机：正在为谁变声（空 = 没有请求方） */
+    /** Powerful device: who is currently being voice-converted for (empty = no requester) */
     val vcServing: String = "",
-    /** 强机：节点状态（加载中 / 推理耗时 / 出错） */
+    /** Powerful device: node status (loading / inference time / error) */
     val vcNodeLine: String = "",
-    // 第 6 轮
-    /** 端到端延迟（ms，−1 = 未知）与来源说明：代为变声 = 打点实测；传音发送 = 监听流往返或对端估计；接收 = 本机估计 */
+    // Round 6
+    /** End-to-end latency (ms, -1 = unknown) and its source: ask-to-voice-convert = measured by markers; link sending = monitor-stream round trip or peer estimate; receiving = local estimate */
     val e2eMs: Int = -1,
     val e2eSrc: String = "",
-    /** 代为变声：各段耗时一行（上行 / 凑块 / 推理 / 回传缓冲 / 下行） */
+    /** Ask-to-voice-convert: one line of per-stage times (uplink / block assembly / inference / return buffer / downlink) */
     val vcSegLine: String = "",
-    /** 发送 / 接收连接的加密状态（空 = 没连接）："已加密" / "未加密（Tailscale 隧道内）" */
+    /** Encryption state of the send / receive connection (empty = not connected): "encrypted" / "unencrypted (inside a Tailscale tunnel)" */
     val txCrypto: String = "",
     val rxCrypto: String = "",
-    /** 连接经隧道但仍加密、用户没开「隧道内不加密」时的提示 */
+    /** Hint shown when the connection goes through a tunnel yet stays encrypted and the user has not enabled "no encryption inside tunnels" */
     val tunnelHint: String = "",
     val plainOn: Boolean = false,
-    /** 耳返：模式（LinkMonitor.MODE_*）、来源说明、延迟 */
+    /** Sidetone: mode (LinkMonitor.MODE_*), source description, latency */
     val monMode: Int = 0,
     val monGain: Int = 0,
     val monSrc: String = "",
     val monMs: Int = -1,
     val jitterMs: Float = 0f,
     val overlay: Boolean = false,
-    /** 强机：降噪（0 跟随本机 1 开 2 关）、静音不推理、用对方声纹 */
+    /** Powerful device: denoise (0 follow local, 1 on, 2 off), no inference for silence, use the peer's speaker embedding */
     val vcNodeDn: Int = 0,
     val vcNodeGate: Boolean = true,
     val vcNodeVp: Boolean = true,
-    // 本机
+    // This device
     val name: String = "",
     val ips: List<String> = emptyList(),
     val devices: List<LinkDevice> = emptyList(),
     val discovering: Boolean = false,
-    /** alpha.25：「接收」开关（收到的声音注入 / 外放）。监听端（[rxOn]）在「接收」或「为对方变声」开着时运行 */
+    /** alpha.25: "receive" switch (received audio is injected / played out). The listener ([rxOn]) runs while "receive" or "voice-convert for peer" is on */
     val rxWant: Boolean = false,
-    /** alpha.25：高级「自动请对方变声」（默认开） */
+    /** alpha.25: advanced "auto-ask peer to voice-convert" (on by default) */
     val vcAuto: Boolean = true,
-    /** 协议修订 2（E8）：允许已配对设备切换本机音色（prefs link_voice_remote，默认关） */
+    /** Protocol revision 2 (E8): allow paired devices to switch this device's voice (prefs link_voice_remote, off by default) */
     val voiceRemote: Boolean = false,
-    /** 协议修订 2（B9b）：立体声发送（实验，prefs link_stereo_tx，默认关；只在发原始麦克风且对方支持立体声时生效） */
+    /** Protocol revision 2 (B9b): stereo sending (experimental, prefs link_stereo_tx, off by default; effective only when sending the raw microphone and the peer supports stereo) */
     val stereoTx: Boolean = false,
 )
 
-/** 发送连接的统一外观：MicYou 兼容（MicYouClient）与 MicMask 自有（MmSession）各一个适配器 */
+/** Unified facade for a send connection: one adapter each for MicYou-compatible (MicYouClient) and MicMask native (MmSession) */
 internal interface LinkTx {
     val closed: Boolean
     val closeReason: String
@@ -148,7 +148,7 @@ internal interface LinkTx {
     val peerLatency: Int?
     val transport: String
     val codec: String
-    /** 实际发送编码的来由（日志用，不翻译）；未定 / 不适用时空 */
+    /** Where the actual send encoding came from (for logging, not translated); empty when undecided / not applicable */
     val codecWhy: String get() = ""
     fun send(s: ShortArray, off: Int = 0, len: Int = s.size)
     fun close(reason: String)
@@ -180,13 +180,13 @@ private class MmTx(val s: MmSession) : LinkTx {
     override val peerLatency get() = s.peerStats?.latencyMs
     override val transport get() = if (s.udpTx) "UDP" else "TCP"
     override val codec get() = when (s.txCodec) { MmLink.CODEC_OPUS -> "Opus"; MmLink.CODEC_PCM16 -> "PCM"; else -> "?" }
-    /** 本机 mmCfg 固定 followPeerCodec=true：对方声明了接收偏好（CAP_PREF_RX）就按它，旧版对方按本机「编码偏好」 */
+    /** This device's mmCfg always pins followPeerCodec=true: follow the peer's declared receive preference (CAP_PREF_RX) when present, otherwise an old peer follows this device's "codec preference" */
     override val codecWhy get() = s.peerCaps?.let { pc -> if (pc.prefRx) "按对方接收偏好用 $codec" else "对方是旧版（未声明接收偏好），按本机编码偏好用 $codec" } ?: ""
     override fun send(s: ShortArray, off: Int, len: Int) = this.s.sendPcm(s, off, len)
     override fun close(reason: String) = s.close(reason)
 }
 
-/** 接收端的统一外观 */
+/** Unified facade for the receiver side */
 internal interface LinkRx {
     val packets: Long
     val lost: Long
@@ -197,9 +197,9 @@ internal interface LinkRx {
     val peer: String?
     val transport: String
     val rejected: Long
-    /** MicYou 兼容：收到但解不了的 Opus 包数；自有协议恒 0 */
+    /** MicYou-compatible: number of received Opus packets that could not be decoded; always 0 for the native protocol */
     val opusPackets: Long
-    /** 自有协议：编码与 FEC/PLC 统计 */
+    /** Native protocol: codec and FEC/PLC statistics */
     val extra: String
     fun stop()
 }
@@ -219,7 +219,7 @@ private class MicYouRx(val s: MicYouServer) : LinkRx {
     override fun stop() = s.stop()
 }
 
-/** 自有协议接收统计：[srv] 监听端当前会话；[fixed] = 同一条会话双向时，发送连接上收到的音频（本机是客户端） */
+/** Native-protocol receive statistics: [srv] the listener's current session; [fixed] = when one session is bidirectional, audio received on the send connection (this device is the client) */
 private class MmRx(val srv: MmLinkServer?, val fixed: MmSession? = null) : LinkRx {
     val c get() = fixed ?: srv?.current
     override val packets get() = c?.rxPackets ?: 0L
@@ -239,11 +239,11 @@ private class MmRx(val srv: MmLinkServer?, val fixed: MmSession? = null) : LinkR
 }
 
 /**
- * 传音（2.1.1-alpha.11，MVP）：兼容 MicYou 协议的局域网音频收发。全部默认关，用户在「传音」页主动开启才运行。
- *  - 发送：把「对方实际听到的声音」发到 MicYou 电脑端或另一台 MicMask。变声运行中取 shell 注入前的 tapBuf（TX_LINK），没开变声时 App 自己录原始麦克风。
- *  - 接收：本机当 MicYou「电脑端」（TCP 8554 / UDP 8555 + mDNS 广播 _micyou._tcp），收到的 PCM 经实时变声的外部通道（TX_LIVE_PUSH）注入目标 App；
- *    没有 Shizuku/ROOT/系统权限时只能外放播放。只在有音频时接管麦克风，断线或 3 s 没音频就停止注入、还原真麦。
- * 网络都在 App 进程里做（前台服务 [LinkService] 保活）；不做加密，只适合局域网。
+ * Link (2.1.1-alpha.11, MVP): LAN audio send/receive compatible with the MicYou protocol. Everything is off by default and runs only when the user enables it on the "Link" page.
+ *  - Sending: send "the audio the peer actually hears" to a MicYou PC app or another MicMask device. While voice conversion runs, take the tapBuf (TX_LINK) before shell injection; with voice conversion off, the app records the raw microphone itself.
+ *  - Receiving: this device acts as the MicYou "PC endpoint" (TCP 8554 / UDP 8555 + mDNS broadcast _micyou._tcp); received PCM is injected into the target app via the real-time voice-conversion external channel (TX_LIVE_PUSH);
+ *    without Shizuku/ROOT/system permission it can only play outloud. It takes over the microphone only while audio flows, and stops injection and restores the real microphone on disconnect or after 3 s without audio.
+ * Networking all runs inside the app process (kept alive by the [LinkService] foreground service); no encryption, LAN only.
  */
 @SuppressLint("StaticFieldLeak")
 object LinkHub {
@@ -252,7 +252,7 @@ object LinkHub {
     private fun upd(f: (LinkState) -> LinkState) { synchronized(this) { _state.value = f(_state.value) } }
 
     @Volatile private var app: Context? = null
-    /** 注入目标与录音源（由 MainViewModel 提供，与实时变声一致） */
+    /** Injection target and recording source (provided by MainViewModel, consistent with real-time voice conversion) */
     @Volatile var targetProvider: (() -> Pair<String, Int>)? = null
 
     const val PRIME_MS = 80
@@ -260,7 +260,7 @@ object LinkHub {
     const val PROTO_MM = 0
     const val PROTO_MICYOU = 1
 
-    /** 当前协议（prefs link_proto，默认 MicMask 自有）；收发进行中不能切换 */
+    /** Current protocol (prefs link_proto, MicMask native by default); cannot be switched while sending/receiving is active */
     @Volatile var proto = PROTO_MM; private set
 
     fun init(ctx: Context) {
@@ -276,22 +276,22 @@ object LinkHub {
             voiceRemote = voiceRemoteOn(), stereoTx = stereoTxOn()) }
         LinkMonitor.mode = monMode()
         LinkMonitor.gainDb = monGain() * 6
-        // 远程连接（Tailscale，实验，第 5 轮）：上次开着且插件已下载 → 后台启动节点
+        // Remote connection (Tailscale, experimental, round 5): it was on last time and the plugin is downloaded -> start the node in the background
         runCatching { LinkTailscale.init(ctx) }.onFailure { L.w("传音：Tailscale 初始化失败：${it.message}") }
     }
 
-    // ================================================================= 设备名称
+    // ================================================================= Device name
 
     fun defaultDeviceName(): String = "MicMask-" + (Build.MODEL ?: "Android").replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "Android" }.take(24)
 
-    /** 只留字母（含中日韩）、数字、空格、_ . -；最多 24 个字符且 UTF-8 不超过 60 字节（mDNS 实例名上限 63） */
+    /** Keep only letters (including CJK), digits, spaces, and _ . -; at most 24 characters and at most 60 UTF-8 bytes (the mDNS instance-name limit is 63) */
     fun sanitizeName(raw: String): String {
         var n = raw.replace(Regex("[^\\p{L}\\p{N} _.-]"), "").replace(Regex("\\s+"), " ").trim().take(24)
         while (n.toByteArray(Charsets.UTF_8).size > 60) n = n.dropLast(1)
         return n.trim()
     }
 
-    /** 自定义设备名（空 = 恢复默认）。接收开着且没人连时立即重开接收，让 mDNS 广播和握手用新名字 */
+    /** Custom device name (empty = restore default). When receive is on and nobody is connected, immediately reopen receive so the mDNS broadcast and handshake use the new name */
     fun setDeviceName(raw: String): String {
         val n = sanitizeName(raw)
         prefs()?.edit()?.apply { if (n.isEmpty() || n == defaultDeviceName()) remove("link_dev_name") else putString("link_dev_name", n) }?.apply()
@@ -302,7 +302,7 @@ object LinkHub {
         return shown
     }
 
-    // ================================================================= 已保存设备
+    // ================================================================= Saved devices
 
     const val ROLE_TARGET = 1
     const val ROLE_SENDER = 2
@@ -325,7 +325,7 @@ object LinkHub {
 
     private val savedLock = Any()
 
-    /** 记住 / 更新一台设备：有 ID 按 ID 合并（同时并掉同地址的无 ID 记录），没有按地址 */
+    /** Remember / update a device: merge by ID when there is one (also merging away the ID-less record at the same address), otherwise by address */
     private fun upsertSaved(id: String, name: String, host: String, port: Int, code: String, p: Int, role: Int, phone: Boolean): SavedDevice = synchronized(savedLock) {
         val l = _state.value.saved.toMutableList()
         val addrKey = "addr:$p:$host:$port"
@@ -353,14 +353,14 @@ object LinkHub {
         d?.let { L.i("传音：已删除保存的设备「${it.label}」") }
     }
 
-    /** 搜到的设备对应哪台已保存设备：自有协议按 ID 前缀，否则按名字 + 协议 */
+    /** Which saved device a discovered device corresponds to: native protocol by ID prefix, otherwise by name + protocol */
     fun savedFor(d: LinkDevice): SavedDevice? = _state.value.saved.firstOrNull { d.id.isNotEmpty() && it.id.startsWith(d.id) }
         ?: _state.value.saved.firstOrNull { it.name == d.name && it.proto == d.proto }
 
-    /** 这台设备记住的配对码（已保存设备 → 旧版按名字记的） */
+    /** The pairing code remembered for this device (saved devices -> old versions keyed by name) */
     fun codeFor(d: LinkDevice): String = savedFor(d)?.code?.takeIf { it.length == 6 } ?: savedCode(d.name)
 
-    // ================================================================= 自动连接
+    // ================================================================= Auto-connect
 
     fun autoOn(): Boolean = prefs()?.getBoolean("link_auto", true) ?: true
     fun setAuto(on: Boolean) {
@@ -370,21 +370,21 @@ object LinkHub {
     }
     private fun rxWanted(): Boolean = prefs()?.getBoolean("link_rx_want", false) ?: false
     private fun setRxWanted(v: Boolean) { prefs()?.edit()?.putBoolean("link_rx_want", v)?.apply(); rxInj = v; upd { it.copy(rxWant = v) }; writeLegacy() }
-    /** alpha.25：「接收」开着（缓存，网络线程每包读）：收到的声音才注入 / 外放；只开「为对方变声」时监听端也在跑，但不注入别人的声音 */
+    /** alpha.25: "receive" is on (cached, read for every packet on the network thread): received audio is then injected / played out; with only "voice-convert for peer" on, the listener still runs but does not inject others' audio */
     @Volatile private var rxInj = false
-    /** 监听端要不要开：「接收」或「为对方变声」任一开着 */
+    /** Whether the listener should run: "receive" or "voice-convert for peer" either one on */
     private fun listenWanted() = rxWanted() || vcNodeOn()
-    /** alpha.25：自动连接时要不要发起发送（用户手动连过 = 要；手动点了停止 = 不要）。替代 alpha.19 模式层里的「发送类模式」 */
+    /** alpha.25: whether auto-connect should initiate sending (the user connected manually = yes; the user tapped stop manually = no). Replaces the alpha.19 mode layer's "sending-type modes" */
     private fun txWanted(): Boolean = prefs()?.getBoolean("link_tx_want", true) ?: true
     private fun setTxWanted(v: Boolean) { if (txWanted() != v) { prefs()?.edit()?.putBoolean("link_tx_want", v)?.apply(); writeLegacy() } }
 
-    /** 用户手动点了「停止发送」：本次进程里不再自动发起，直到用户再手动开始 */
+    /** The user tapped "Stop sending" manually: do not auto-initiate again in this process until the user starts manually again */
     @Volatile private var userStoppedTx = false
-    /** 在这之前 mDNS 搜到已配对设备会自动连上（打开 App / 传音页后 20 秒） */
+    /** Before this time, an mDNS-discovered paired device auto-connects (20 seconds after opening the app / the Link page) */
     @Volatile private var autoWindowUntil = 0L
     @Volatile private var lastKickMs = 0L
 
-    /** App 回到前台（MainActivity.onResume）：30 秒内只触发一次 */
+    /** The app returned to the foreground (MainActivity.onResume): triggered at most once per 30 seconds */
     fun onForeground() {
         if (app == null) return
         val now = System.currentTimeMillis()
@@ -394,16 +394,16 @@ object LinkHub {
     }
 
     /**
-     * 自动连接入口：
-     *  - 接收：上次开着「接收」（用户没手动关）→ 重新打开监听；
-     *  - 发送：有已配对的接收端 → 依次试上次地址（最近成功的优先，最多 3 台），同时 mDNS 搜 20 秒，按设备 ID 认出地址变了的设备。
-     * 只在 App 在前台时调用（Android 不允许后台新开麦克风前台服务）。
+     * Auto-connect entry point:
+     *  - Receive: "receive" was on last time (the user did not turn it off manually) -> reopen the listener;
+     *  - Send: with a paired receiver -> try the last address in turn (most recently successful first, at most 3 devices), while searching mDNS for 20 seconds and recognising address-changed devices by device ID.
+     * Called only while the app is in the foreground (Android does not allow starting a new microphone foreground service in the background).
      */
     fun autoKick(reason: String) {
         if (app == null || !autoOn()) return
         if (listenWanted() && !rxOpen) { rxRetryN = 0; L.i("传音：自动连接 恢复${if (rxWanted()) "接收" else "监听（为对方变声）"}（$reason）"); startReceive(user = false) }
         if (txRun || userStoppedTx || !txWanted()) return
-        // alpha.25：恢复 alpha.17 的「发送」「接收」两张卡同时可开：接收注入时也自动连已保存设备发送（发真麦，防回环），不再跳过正在发来音频的同一台设备
+        // alpha.25: restore alpha.17's "send" and "receive" cards both being openable at once: while receive injection runs, also auto-connect saved devices to send (real microphone, preventing loopback), no longer skipping the same device that is sending audio to us
         val cands = savedTargets()
         if (cands.isEmpty()) return
         if (!hasMic() && !MicInjector.liveOn) { L.i("传音：自动连接 跳过发送：没有录音权限"); return }
@@ -418,7 +418,7 @@ object LinkHub {
         .sortedByDescending { it.lastOk }.take(3)
         .map { TxTarget(it.host, it.port, it.label, it.code, it.id) }
 
-    /** mDNS 搜到设备：已保存的更新地址；自动连接窗口内、没在发送时自动连上 */
+    /** An mDNS-discovered device: update the address of a saved one; auto-connect within the auto-connect window when not currently sending */
     private fun onDiscovered(d: LinkDevice) {
         val sv = savedFor(d) ?: return
         if (sv.id.isNotEmpty() && d.id.isNotEmpty() && (sv.host != d.host || sv.port != d.port) && sv.isTarget) synchronized(savedLock) {
@@ -433,10 +433,10 @@ object LinkHub {
 
     private fun prefs() = app?.let { com.taocrypt.micmask.Prefs.main(it) }
 
-    /** 切换协议：收发都停着才允许 */
+    /** Switch protocol: allowed only while both sending and receiving are stopped */
     fun setProto(p: Int): Boolean {
         if (busy || (p != PROTO_MM && p != PROTO_MICYOU)) return false
-        if (rxViaTx) stopReceive(user = false)   // USB 接收只在自有协议下有意义
+        if (rxViaTx) stopReceive(user = false)   // USB receive only makes sense under the native protocol
         stopDiscovery()
         proto = p
         prefs()?.edit()?.putInt("link_proto", p)?.apply()
@@ -445,7 +445,7 @@ object LinkHub {
         return true
     }
 
-    /** 本机设备 ID（16 字节，首次随机生成并保存） */
+    /** This device's ID (16 bytes, randomly generated and saved on first use) */
     fun deviceId(): ByteArray {
         val sp = prefs() ?: return MmCrypto.random(16)
         val h = sp.getString("link_dev_id", null)
@@ -455,7 +455,7 @@ object LinkHub {
         return id
     }
 
-    /** 本机当接收端时的配对码（6 位，保存；用户可在页面上换一个） */
+    /** Pairing code shown while this device acts as the receiver (6 digits, saved; the user can change it on the page) */
     fun pairCode(): String {
         val sp = prefs() ?: return "000000"
         sp.getString("link_code", null)?.takeIf { it.length == 6 && it.all(Char::isDigit) }?.let { return it }
@@ -469,20 +469,20 @@ object LinkHub {
         L.i("传音：已更换配对码")
     }
 
-    /** 发送端记住每台接收端的配对码（按设备名），下次自动填 */
+    /** The sender remembers each receiver's pairing code (by device name) and autofills it next time */
     fun savedCode(key: String): String = prefs()?.getString("link_peer_code_$key", "") ?: ""
     fun saveCode(key: String, code: String) { prefs()?.edit()?.putString("link_peer_code_$key", code)?.apply() }
 
     /**
-     * MicMask 自有协议的编码偏好：0 = Opus（默认，省流量、抗丢包），1 = PCM（USB/热点，少一次编解码）。
-     * 2.1.1-alpha.13 起「接收方偏好优先」：本机接收时告诉对方按这个编码发；本机发送时跟随接收方的偏好（对方是旧版才用这里的设置）。
-     * 12-08：手机 → 电脑时按电脑版「接收编码」发（电脑版以前写死 Opus，用户误以为手机选 PCM 被切回 Opus）；协议默认不变，
-     * 只是界面说明写清楚，发送日志写明实际编码的来由（[codecWhy]）。
+     * MicMask native protocol codec preference: 0 = Opus (default, saves bandwidth, loss-resistant), 1 = PCM (USB/hotspot, one fewer codec pass).
+     * Since 2.1.1-alpha.13 "receiver preference wins": while receiving, tell the peer to send with this codec; while sending, follow the receiver's preference (this setting is used only when the peer is an old version).
+     * 12-08: phone -> PC sends per the PC app's "receive codec" (the PC app used to hard-code Opus, and users mistook the phone's PCM choice being switched back to Opus); the protocol default is unchanged,
+     * only the UI text was clarified, and the send log states where the actual codec came from ([codecWhy]).
      */
     fun codecPref(): Int = prefs()?.getInt("link_codec", 0) ?: 0
     /**
-     * 协议修订 2（A11）：收发进行中也能改。改后对活着的连接（接收端会话 + 发送会话）重发能力，
-     * 对方（2.1.1-alpha.13 起）当场按新的接收偏好发给本机；更旧的对方按它自己的设置（与以前相同）
+     * Protocol revision 2 (A11): also changeable while sending/receiving is active. Afterwards, resend capabilities to live connections (the receiver-side session + the send session),
+     * and the peer (since 2.1.1-alpha.13) immediately sends to this device per the new receive preference; an older peer uses its own setting (as before)
      */
     fun setCodecPref(v: Int) {
         prefs()?.edit()?.putInt("link_codec", v)?.apply()
@@ -493,7 +493,7 @@ object LinkHub {
         L.i("传音：编码偏好 → ${if (v == 1) "PCM" else "Opus"}，已通知已连接的 $n 台设备（对方 2.1.1-alpha.13 起立即按它发）")
     }
 
-    /** 本机所有活着的自有协议会话（发送连接 + 接收端会话，去重） */
+    /** All live native-protocol sessions of this device (send connections + receiver-side sessions, deduplicated) */
     private fun liveMmSessions(): List<MmSession> = (listOfNotNull((client as? MmTx)?.s) + ((server as? MmRx)?.srv?.sessions() ?: emptyList()) +
         listOfNotNull((server as? MmRx)?.c)).filter { !it.closed }.distinct()
 
@@ -501,24 +501,24 @@ object LinkHub {
         if (codecPref() == 1) MmLink.CODEC_PCM16 else MmLink.CODEC_OPUS, followPeerCodec = true, plainInTunnel = plainOn(), extraCaps = MmLink.CAP_MON or MmLink.CAP_VOICE,
         dynCaps = { if (voiceRemoteOn()) MmLink.CAP_VOICE_CTL else 0 }, voiceCtlAllowed = { voiceRemoteOn() })
 
-    /** 发送连接的意图：发；「接收」也开着（自有协议）时同时声明收——对端若也在发，可以直接在这条连接上回传（同一条会话双向） */
+    /** Intent of the send connection: send; while "receive" is also on (native protocol) additionally declare receive - if the peer is also sending, it can return audio directly on this connection (one bidirectional session) */
     private fun txIntent() = MmLink.CAP_SEND or (if ((rxOpen && rxInj && rxProto == PROTO_MM) || vcReqNow) MmLink.CAP_RECV else 0) or (if (vcReqNow) MmLink.CAP_VC_REQ else 0) or
         (if (monWanted()) MmLink.CAP_MON_REQ else 0)
     /**
-     * 第 6 轮：本机发的不是变声输出（没在本机变声）、也不是代为变声（那个本来就回传）时，请对方回传监听流当耳返。
-     * alpha.25：接收注入中（发送取真麦 tapmic）不请求：送进目标应用的是收到的那路，耳返直接放它（[onRxPcmFrom]），不要对方再回传一路
+     * Round 6: when what this device sends is neither converted output (not voice-converting locally) nor ask-to-voice-convert (which returns anyway), ask the peer to return a monitor stream as sidetone.
+     * alpha.25: do not request during receive injection (sending takes the real microphone via tapmic): what enters the target app is the received stream, and sidetone plays that directly ([onRxPcmFrom]) instead of asking the peer to return another copy
      */
     private fun monWanted() = LinkMonitor.mode != LinkMonitor.MODE_OFF && !vcReqNow && txSrcNow != "tap" && txSrcNow != "tapmic"
     @Volatile private var txSrcNow = ""
 
-    /** 「接收」开关变化时同步到正在发送的连接（重发 CAPS） */
+    /** Sync a "receive" switch change to the sending connection (resend CAPS) */
     private fun syncTxIntent() { ((client as? MmTx)?.s)?.takeIf { !it.closed }?.updateIntent(txIntent()) }
 
-    /** 接收页二维码内容：本机全部地址 + 端口 + 配对码 + 设备 ID + 名称 */
-    /** 接收端二维码内容：精简写法（只 h + c，见 [MmPairUri.encodeQr]），旧版扫码端照样解析 */
+    /** QR-code content of the receive page: all of this device's addresses + port + pairing code + device ID + name */
+    /** Receiver-side QR-code content: compact spelling (h + c only, see [MmPairUri.encodeQr]); old scanning ends still parse it */
     fun pairUri(): String = MmPairUri(_state.value.addrs.map { it.ip }.ifEmpty { localIps() }, MmLink.DEFAULT_PORT, pairCode(), MmNet.hex(deviceId()), deviceName()).encodeQr()
 
-    /** 扫码连接：按「同网段 > 局域网 > 隧道 > IPv6」依次尝试二维码里的地址，连上后记住设备（含配对码与设备 ID） */
+    /** QR-code connection: try the QR code's addresses in the order "same subnet > LAN > tunnel > IPv6"; remember the device once connected (including pairing code and device ID) */
     fun connectScanned(text: String): Boolean {
         val u = MmPairUri.parse(text) ?: return false
         if (proto != PROTO_MM && !setProto(PROTO_MM)) { upd { it.copy(txStatus = tr("Can't switch protocol while sending or receiving; stop first"), txError = true) }; return true }
@@ -529,10 +529,10 @@ object LinkHub {
         return true
     }
 
-    /** 本机设备名：设置里自定义的，否则「MicMask-机型」。用于 mDNS 广播与握手显示 */
+    /** This device's name: customised in settings, otherwise "MicMask-<model>". Used for mDNS broadcast and handshake display */
     fun deviceName(): String = prefs()?.getString("link_dev_name", null)?.let { sanitizeName(it) }?.takeIf { it.isNotEmpty() } ?: defaultDeviceName()
 
-    /** 本机全部 IPv4（Wi-Fi/热点/USB 优先，含 VPN 虚拟网卡如 EasyTier/Tailscale/ZeroTier，蜂窝最后） */
+    /** All of this device's IPv4 addresses (Wi-Fi/hotspot/USB first, including VPN virtual interfaces such as EasyTier/Tailscale/ZeroTier, cellular last) */
     fun localIps(): List<String> = MmNet.localAddrs(includeV6 = false).map { it.ip }
 
     fun refreshIps() { val a = MmNet.localAddrs(); upd { it.copy(ips = a.filter { x -> !x.v6 }.map { x -> x.ip }, addrs = a) } }
@@ -540,7 +540,7 @@ object LinkHub {
     val rxInjecting get() = _state.value.rxInjecting
     val busy get() = _state.value.txOn || _state.value.rxOn
 
-    // ================================================================= 发现（NsdManager）
+    // ================================================================= Discovery (NsdManager)
 
     private var nsd: NsdManager? = null
     private var discL: NsdManager.DiscoveryListener? = null
@@ -578,7 +578,7 @@ object LinkHub {
         val p = proto
         runCatching { m.discoverServices(if (p == PROTO_MM) MmLink.MDNS_TYPE else MicYou.MDNS_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }
             .onFailure { L.w("传音：discoverServices 失败 ${it.message}"); discL = null; discRetry(attempt, "discoverServices 抛出 ${it.javaClass.simpleName}"); return }
-        // 12-09：系统 NSD 卡住时连「开始发现」都不回调 → 5 s 没回调就停掉、换新 listener 重来
+        // 12-09: when the system NSD is stuck, not even "discovery started" is called back -> stop after 5 s without a callback and retry with a fresh listener
         main.postDelayed({
             if (discL !== l || started.get()) return@postDelayed
             L.w("传音：发现 ${NSD_TIMEOUT_MS / 1000} 秒没有回调（第 ${attempt + 1} 次，系统 NSD 可能卡住），停止后重新发现")
@@ -588,7 +588,7 @@ object LinkHub {
         }, NSD_TIMEOUT_MS)
     }
 
-    /** 主线程：发现启动失败 / 超时后退避重试；用完次数就结束搜索（界面显示「没有找到…请手填 IP」） */
+    /** Main thread: back off and retry after a discovery start failure / timeout; when attempts run out, end the search (the UI shows "nothing found... enter the IP manually") */
     private fun discRetry(attempt: Int, why: String) {
         if (!_state.value.discovering) return
         if (attempt >= NSD_RETRY_S.size) {
@@ -600,7 +600,7 @@ object LinkHub {
         main.postDelayed({ if (_state.value.discovering && discL == null) startDiscovery(attempt + 1) }, w * 1000L)
     }
 
-    /** 老版本 Android 同时只能解析一个服务，排队逐个解析 */
+    /** Old Android versions resolve only one service at a time, so resolve them one by one in a queue */
     private fun pumpResolve() {
         val m = nsd ?: return
         val si = synchronized(resolveQ) { if (resolving) return; resolveQ.removeFirstOrNull()?.also { resolving = true } } ?: return
@@ -639,14 +639,14 @@ object LinkHub {
     }
 
     @Volatile private var discGen = 0
-    /** 搜索 [ms] 毫秒后自动停止（页面「搜索」按钮与自动连接共用） */
+    /** Stop automatically after [ms] milliseconds of searching (shared by the page "Search" button and auto-connect) */
     fun discoverFor(ms: Long) {
         val g = ++discGen
         startDiscovery()
         main.postDelayed({ if (g == discGen) stopDiscovery() }, ms)
     }
 
-    // ================================================================= Wi-Fi 低延迟锁
+    // ================================================================= Wi-Fi low-latency lock
 
     private var wifiLock: WifiManager.WifiLock? = null
     private fun holdWifi(on: Boolean) {
@@ -663,8 +663,8 @@ object LinkHub {
     }
 
     /**
-     * phone15：传音收发进行中再持有 CPU 唤醒锁（PARTIAL）。前台服务只保证进程优先级，息屏后 CPU 仍可能被深度休眠/厂商省电挂起，
-     * 网络收发线程停下来就会心跳超时断开（Wi-Fi 低延迟锁只管网卡）。收发都停时释放。
+     * phone15: while link send/receive is active, also hold a CPU wake lock (PARTIAL). A foreground service only guarantees process priority; after the screen turns off the CPU may still be deep-slept / suspended by vendor power saving,
+     * and stalled network threads would time out the heartbeat and disconnect (the Wi-Fi low-latency lock only governs the NIC). Released when both sending and receiving stop.
      */
     private var wakeLock: android.os.PowerManager.WakeLock? = null
     private fun holdWake(on: Boolean) {
@@ -687,27 +687,27 @@ object LinkHub {
         LinkOverlayService.sync(c)
     }
 
-    // ================================================================= 发送
+    // ================================================================= Sending
 
     @Volatile private var txThread: Thread? = null
     @Volatile private var txRun = false
     @Volatile private var client: LinkTx? = null
-    /** 变声即将开始：先放掉 App 自己的录音，避免和 shell 抢麦（由 MainViewModel 调用） */
+    /** Voice conversion is about to start: release the app's own recording first to avoid competing with the shell for the microphone (called by MainViewModel) */
     @Volatile private var micYield = false
 
     fun onLiveStarting() { micYield = true }
 
     fun hasMic(): Boolean = app?.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** 一个连接目标：地址、显示名、配对码、设备 ID（自有协议，32 位十六进制；用来在地址变化后认出设备） */
+    /** One connection target: address, display name, pairing code, device ID (native protocol, 32 hex digits; used to recognise the device after an address change) */
     internal data class TxTarget(val host: String, val port: Int, val label: String, val code: String, val id: String = "")
 
-    /** 一次连接（含连上后的整段发送）的结果 */
+    /** Result of one connection (including the whole send after connecting) */
     private class TxEnd(val msg: String, val connected: Boolean, val retry: Boolean, val log: String, val durMs: Long = 0)
 
     private val BACKOFF = intArrayOf(1, 2, 4, 8, 15, 30)
 
-    /** 用户手动开始发送（点设备、点已保存设备或手填地址） */
+    /** The user manually starts sending (taps a device, a saved device, or enters an address manually) */
     fun startSend(host: String, port: Int, label: String, code: String = "", devId: String = "") {
         userStoppedTx = false
         launchTx(listOf(TxTarget(host.trim(), port, label, code.filter(Char::isDigit), devId)), auto = false)
@@ -732,7 +732,7 @@ object LinkHub {
         }
     }
 
-    /** 当前「接收」会话对端的设备 ID（自有协议握手后才有；没有接收会话为空） */
+    /** Device ID of the peer of the current "receive" session (present only after a native-protocol handshake; empty with no receive session) */
     @Volatile private var rxPeerId = ""
 
     fun stopSend() {
@@ -749,7 +749,7 @@ object LinkHub {
         return txRun
     }
 
-    /** 重连前刷新地址：mDNS 刚搜到的（按设备 ID）> 已保存设备里更新过的 > 原地址 */
+    /** Refresh the address before reconnecting: freshly mDNS-discovered (by device ID) > updated in saved devices > the original address */
     private fun refreshTarget(t: TxTarget): TxTarget {
         if (t.id.isEmpty()) return t
         _state.value.devices.firstOrNull { it.id.isNotEmpty() && t.id.startsWith(it.id) }?.let { return t.copy(host = it.host, port = it.port) }
@@ -758,8 +758,8 @@ object LinkHub {
     }
 
     /**
-     * 发送主线程：先依次试候选（手动 = 1 个；自动 = 最多 3 台已保存设备），连上后发送；
-     * 断线后（自动连接开着、不是配对码/版本这类重试也没用的错误）按 1、2、4、8、15、30 秒退避重连，连接维持 30 秒以上才重置退避。
+     * Send main thread: try candidates in turn first (manual = 1; automatic = at most 3 saved devices), then send once connected;
+     * after a disconnect (auto-connect on, and not an error where retrying is useless such as a wrong pairing code / version), reconnect with 1, 2, 4, 8, 15, 30 second backoff, resetting the backoff only after a connection lasts over 30 seconds.
      */
     private fun txSupervisor(c: Context, cands: List<TxTarget>, p: Int, auto: Boolean) {
         runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
@@ -809,7 +809,7 @@ object LinkHub {
         }
     }
 
-    /** 把连接异常翻成人话；第二项 = 值不值得自动重试 */
+    /** Translate a connection exception into plain language; the second item = whether an automatic retry is worthwhile */
     private fun describeFail(t: Throwable, host: String, port: Int): Pair<String, Boolean> {
         if (t is MmLinkException) return when (t.code) {
             MmLink.E_BAD_CODE -> tr("Wrong pairing code: check the 6 digits on the receiver") to false
@@ -829,7 +829,7 @@ object LinkHub {
         }
     }
 
-    /** 记住连上的设备（自有协议带设备 ID 与配对码） */
+    /** Remember the connected device (the native protocol carries device ID and pairing code) */
     private fun onTxConnected(t: TxTarget, ses: MmSession?, p: Int) {
         val sv = if (ses != null) upsertSaved(ses.peerId, ses.peerName, t.host, t.port, t.code, p, ROLE_TARGET, ses.peerPlatform != "windows")
                  else upsertSaved("", t.label.takeIf { it.isNotEmpty() && !it.contains(':') } ?: "", t.host, t.port, "", p, ROLE_TARGET, false)
@@ -837,10 +837,10 @@ object LinkHub {
         upd { it.copy(txTarget = sv.label) }
     }
 
-    /** 连接一次并发送到结束 */
+    /** Connect once and send until the end */
     private fun txOnce(c: Context, t: TxTarget, p: Int, auto: Boolean): TxEnd {
         val host = t.host; val port = t.port; val code = t.code
-        // 127.0.0.1 = USB（电脑端执行 adb reverse）：adb reverse 只转 TCP，音频走 TCP 帧
+        // 127.0.0.1 = USB (the PC app runs adb reverse): adb reverse forwards TCP only, so audio goes over TCP frames
         val tcpOnly = host == "127.0.0.1" || host == "localhost"
         val remote = MmNet.looksRemote(host)
         val cto = if (auto) (if (remote) 4000 else 1500) else (if (remote) 6000 else 3000)
@@ -851,16 +851,16 @@ object LinkHub {
         var retry = false
         var why = ""
         try {
-            // alpha.25：代为变声自动请求——本机「接收」开着、mDNS 里对方广播了「为对方变声」时连接一开始就带上 CAP_VC_REQ；握手后按对方 CAPS 再定（见发送循环）
+            // alpha.25: automatic ask-to-voice-convert request - when this device's "receive" is on and the peer broadcast "voice-convert for peer" in mDNS, carry CAP_VC_REQ from the start of the connection; after the handshake, decide by the peer's CAPS (see the send loop)
             vcReqBlocked = null
             vcReqNow = p == PROTO_MM && rxInj && vcAutoOn() && targetCaps(t) and MmLink.CAP_VC_NODE != 0
             if (vcReqNow) L.i("传音：代为变声 「${t.label}」在 mDNS 里广播了「为对方变声」，本机「接收」开着 → 连接时请求代为变声")
             val cl: LinkTx = try {
                 if (p == PROTO_MM) {
                     val ses = MmLinkClient.connect(host, port, mmCfg(txIntent()), code, tcpOnly, object : MmSessionListener {
-                        // 同一条会话双向：本机「接收」开着时，对端在这条连接上发来的音频按接收处理
+                        // One bidirectional session: while this device's "receive" is on, audio the peer sends on this connection is handled as receive
                         override fun onPcm(s: MmSession, pcm: ShortArray) {
-                            // 代为变声：回传的是本机说话的变声结果 → 打点记「收到」、当耳返（以前只注入不耳返，远程时听不到自己）
+                            // Ask-to-voice-convert: the return is this device's own converted speech -> log the marker as "received" and play it as sidetone (previously only injected, never heard in remote mode)
                             if (s.peerCaps?.vcNode == true && vcReqNow) {
                                 val now = System.currentTimeMillis()
                                 vcTiming.onRx(s.rxPos, now)
@@ -889,7 +889,7 @@ object LinkHub {
             client = cl
             connectedAt = System.currentTimeMillis()
             upd { it.copy(txConnected = true, txPhase = 2, txError = false, txStatus = tr("Connected"), txCodec = if (p == PROTO_MM) "" else "PCM", txTransport = cl.transport) }
-            // USB 接收：连上 127.0.0.1（经 adb reverse 到电脑）后，接收卡片改为「已经由发送连接连上电脑」
+            // USB receive: once connected to 127.0.0.1 (via adb reverse to the PC), the receive card switches to "already connected to the PC over the send connection"
             if (rxViaTx) { L.i("传音：USB 接收 发送连接已连上 $host:$port，电脑回传的声音在这条连接上接收（同一连接双向）"); usbRxStatus() }
             L.i("传音：发送开始 → $host:$port 协议=${if (p == PROTO_MM) "MicMask 自有（加密）" else "兼容 MicYou"} ${if (tcpOnly) "纯 TCP（USB）" else "TCP+UDP"}")
             val buf = ShortArray(MicYou.FRAME)
@@ -902,25 +902,25 @@ object LinkHub {
             var txDropped = 0L
             var lastUiTick = 0L
             var codecLogged = ""
-            // 协议修订 2（B9b）：立体声采集状态（App 录音的声道数、双声道打不开时本连接不再试、日志去重）
+            // Protocol revision 2 (B9b): stereo capture state (the channel count of app recording, no more tries on this connection when stereo cannot open, log deduplication)
             var recCh = 1
             var stFailed = false
             var stLogged = ""
             val buf2 = ShortArray(MicYou.FRAME * 2)
             while (txRun && !cl.closed) {
-                // 音源（2.1.1-alpha.13 明确）：
-                //  - 传音接收正在注入（shell 的输出是对方的声音）→ 取 shell 录到的真麦（tapmic），绝不取注入前输出，否则会把收到的声音发回去形成回环；
-                //  - 自己的变声在运行 → 取注入前输出（tap，对方听到的就是变声后的声音）；
-                //  - 都没开 → App 自己录原始麦克风（mic）。
+                // Audio source (clarified in 2.1.1-alpha.13):
+                //  - Link receive is injecting (the shell's output is the peer's audio) -> take the real microphone the shell recorded (tapmic), never the pre-injection output, or the received audio would be sent back as a loopback;
+                //  - Our own voice conversion is running -> take the pre-injection output (tap, what the peer hears is the converted audio);
+                //  - Neither on -> the app records the raw microphone itself (mic).
                 val rxLive = linkRxActive
-                // 第 5 轮：请对方代为变声 → 发的必须是原声（真麦），回传的变声结果走接收注入。
-                // alpha.25：不再是用户选的模式，而是自动：本机「接收」开着 + 对方开着「为对方变声」（握手后看 CAPS，之前看 mDNS）才请求；
-                // 对方撤掉「为对方变声」（关了 / 忙 / 推理失败）→ 这条连接不再请求，改为普通发送（原 round8 的「3 秒后切回发送变声」）
+                // Round 5: asking the peer to voice-convert for us -> what is sent must be raw audio (real microphone), and the returned converted result goes through receive injection.
+                // alpha.25: no longer a user-selected mode but automatic: request only when this device's "receive" is on + the peer has "voice-convert for peer" on (CAPS after the handshake, mDNS before it);
+                // when the peer withdraws "voice-convert for peer" (off / busy / inference failed) -> this connection stops requesting and switches to ordinary sending (the former round8 "switch back to sending converted audio after 3 s")
                 val mses = (cl as? MmTx)?.s
                 if (p == PROTO_MM && mses != null) {
                     val pc = mses.peerCaps
                     val v = mses.peerVc?.takeIf { System.currentTimeMillis() - mses.peerVcMs < 6000 }
-                    // 握手后 3 s 宽限：节点的 CAPS 可能先不带「为对方变声」、随后补发（onSession → updateIntent），宽限内不判定
+                    // 3 s grace after the handshake: the node's CAPS may initially lack "voice-convert for peer" and add it later (onSession -> updateIntent), so do not judge within the grace period
                     val grace = System.currentTimeMillis() - connectedAt < 3000
                     if (vcReqNow && vcReqBlocked !== mses && pc != null && ((!pc.vcNode && !grace) || v?.state == MmVcStat.BUSY || v?.state == MmVcStat.FAILED)) {
                         vcReqBlocked = mses
@@ -946,7 +946,7 @@ object LinkHub {
                 if (vcReq != _state.value.vcRemote) upd { it.copy(vcRemote = vcReq, vcPeer = if (vcReq) it.vcPeer else "", vcPeerMissing = false) }
                 if (vcReq) {
                     if (mses != null && mses.txHook == null) {
-                        // 第 6 轮：端到端打点（约每 200 ms 一个）+ 把本机的声纹门限参数交给节点（节点在推理前用它过滤旁人）
+                        // Round 6: end-to-end markers (about one every 200 ms) + hand this device's speaker-verification threshold parameters to the node (the node filters bystanders with them before inference)
                         vcTiming.reset()
                         mses.txHook = { pos, t -> vcTiming.onSend(pos, t)?.let { mk -> mses.sendVcMark(mk) } }
                         val vp = runCatching { vcVoiceprint?.invoke() }.getOrNull()
@@ -958,8 +958,8 @@ object LinkHub {
                     if (mses?.txHook != null) mses.txHook = null
                 }
                 if (src != txSrcNow) { txSrcNow = src; LinkMonitor.shellActive(src == "tap"); syncTxIntent() }
-                // 音源：接收注入中 / 请对方代为变声 → 注入服务录到的真麦（tapmic，防回环）；本机在变声 → 变声后（tap）；都没有 → App 录原麦。
-                // alpha.25：去掉 phone15 的「自动连接的发送在接收注入时暂停」（hold），与 alpha.17 一样直接双向
+                // Audio source: during receive injection / asking the peer to voice-convert -> the real microphone recorded by the injection service (tapmic, loopback prevention); while this device is voice-converting -> the converted output (tap); neither -> the app records the raw microphone.
+                // alpha.25: removed phone15's "pause auto-connect sends during receive injection" (hold), bidirectional directly, as in alpha.17
                 val want = when { vcReq && MicInjector.liveOn -> "tapmic"; rxLive && MicInjector.liveOn -> "tapmic"; MicInjector.liveOn && !rxLive -> "tap"; else -> "" }
                 val bi = rxLive && src == "tapmic"
                 if (bi != _state.value.biDir) upd { it.copy(biDir = bi) }
@@ -979,20 +979,20 @@ object LinkHub {
                 if (src == "tap" || src == "tapmic") {
                     val p = MicInjector.linkPull(SR / 2)
                     if (p == null) { src = ""; tapOn = false; continue }
-                    // App 被系统卡住后会一次拉到一大段：超过 120 ms 只发最新的 40 ms，不把积压变成延迟
+                    // When the app is stalled by the system it catches up with a big chunk at once: beyond 120 ms send only the newest 40 ms, without turning backlog into latency
                     val keep = SR * 40 / 1000
                     if (p.size > SR * 120 / 1000) { txDropped += p.size - keep; cl.send(p, p.size - keep, keep) }
                     else if (p.isNotEmpty()) cl.send(p) else cl.send(p, 0, 0)
                     if (src == "tapmic" && p.isNotEmpty()) LinkMonitor.local(p, maxOf(0, p.size - keep), minOf(p.size, keep))
                     Thread.sleep(10)
                 } else if (micYield) {
-                    // 变声马上开始：先不录，等 liveOn 再切到取点（最多 5 s）
+                    // Voice conversion is about to start: do not record yet, wait until liveOn before switching to the tap (at most 5 s)
                     rec?.let { runCatching { it.stop() }; it.release(); micBtRestore() }; rec = null
                     Thread.sleep(20)
                     if (!MicInjector.liveOn) { if (++shortReads > 250) { micYield = false; shortReads = 0 } }
                     cl.send(buf, 0, 0)
                 } else {
-                    // 协议修订 2（B9b）：立体声采集（实验）：开了「立体声发送」、对方声明能收立体声（CAP_STEREO_RX）、没在请对方代为变声时，App 录音改双声道
+                    // Protocol revision 2 (B9b): stereo capture (experimental): with "stereo sending" on, the peer declares stereo reception (CAP_STEREO_RX), and not asking the peer to voice-convert, app recording switches to stereo
                     val stOn = mses != null && stereoTxOn() && !vcReq
                     val stWant = stOn && mses!!.peerStereoRx
                     val stLine = if (!stOn) "" else if (stWant) "开" else if (mses!!.peerCaps == null) "" else "对方不支持"
@@ -1036,7 +1036,7 @@ object LinkHub {
                 }
                 if (now - lastUiTick >= 1000) {
                     lastUiTick = now; txUiTick(mses, now)
-                    // 12-08：编码定下来 / 变了时写一行来由（本机「编码偏好」只管本机接收，发送按接收方偏好）
+                    // 12-08: log one line when the encoding is settled / changes (this device's "codec preference" governs only this device's receiving; sending follows the receiver's preference)
                     val why = cl.codecWhy
                     if (why.isNotEmpty() && why != codecLogged) { codecLogged = why; L.i("传音：发送编码 → $host:$port $why（本机编码偏好 ${if (codecPref() == 1) "PCM" else "Opus"} 只决定别人发给本机用什么）") }
                 }
@@ -1046,19 +1046,19 @@ object LinkHub {
                 if (why.contains("接收端已满")) L.w("传音：发送 对方接收端已满（$why），不自动重连")
                 endMsg = when {
                     why.startsWith("心跳超时") -> tr("Disconnected: no reply for 5 s (network dropped or the other app was frozen)")
-                    // 协议修订 2（B9a）：电脑开了「多台同时接收」且已满，新来的被拒（不踢已在用的）
+                    // Protocol revision 2 (B9a): the PC enabled "receive on multiple devices at once" and is full, so new arrivals are rejected (those in use are not kicked)
                     why.startsWith("对方已断开") && why.contains("接收端已满") -> tr("The PC is full and did not accept this phone")
                     why.startsWith("对方已断开") -> tr("The other side stopped receiving")
                     why.startsWith("被新连接接管") -> tr("Another device took over the receiver")
                     else -> tr("Disconnected")
                 }
-                // 对方主动停止 / 被别的设备接管时不自动抢回
+                // Do not automatically grab back when the peer stops actively / is taken over by another device
                 retry = !why.startsWith("对方已断开") && !why.startsWith("被新连接接管")
             }
         } finally {
             val c0 = client
             if (c0 != null && !c0.closed) c0.close(endMsg)
-            // 同一连接双向：这条发送连接断了，接收显示也要复位（监听端另有会话时不动）
+            // One bidirectional connection: when this send connection drops, the receive display must also reset (leave it alone when the listener has its own session)
             val ms0 = (c0 as? MmTx)?.s
             if (ms0 != null && rxSrc === ms0) { rxSrc = null; if (server?.peer == null) onRxPeer(null, endMsg) }
             client = null
@@ -1074,7 +1074,7 @@ object LinkHub {
     @SuppressLint("MissingPermission")
     private fun openMic(stereo: Boolean = false): AudioRecord? = runCatching {
         val min = AudioRecord.getMinBufferSize(SR, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        // round7 N9：按设置「输入麦克风」选设备（0 自动 1 机身麦 2 耳机麦 3 蓝牙耳机），与注入进程 pickMic 同规则
+        // round7 N9: pick the device per the "input microphone" setting (0 auto, 1 body mic, 2 headset mic, 3 Bluetooth headset), same rule as the injection process's pickMic
         val sel = prefs()?.getInt("ai_mic", 0)?.coerceIn(0, 3) ?: 0
         val am = app?.getSystemService(android.media.AudioManager::class.java)
         val mics = runCatching { am?.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)?.toList() }.getOrNull().orEmpty()
@@ -1083,13 +1083,13 @@ object LinkHub {
         val bt = if (sel == 3) mics.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == 26 } else null
         val dev = when (sel) { 1 -> builtin ?: head; 2 -> head ?: builtin; 3 -> bt ?: head ?: builtin; else -> null }
         if (sel == 3 && bt == null) L.w("传音：输入麦克风选了蓝牙耳机，但没找到蓝牙耳机麦（SCO/LE）→ 回退自动")
-        // 蓝牙 SCO 要先把通信设备切到蓝牙耳机（Android 12+），否则系统只给机身麦
+        // Bluetooth SCO must first switch the communication device to the Bluetooth headset (Android 12+), otherwise the system only gives the body mic
         if (bt != null && Build.VERSION.SDK_INT >= 31 && am != null) runCatching {
             val out = am.availableCommunicationDevices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == 26 }
             if (out != null && am.setCommunicationDevice(out)) { micBtComm = true; L.i("传音：已把通信设备切到蓝牙耳机 ${out.productName}") }
         }
         val src = if (bt != null) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
-        // 协议修订 2（B9b）：立体声采集（蓝牙耳机麦是单声道，不试）；双声道打不开时退回单声道
+        // Protocol revision 2 (B9b): stereo capture (a Bluetooth headset mic is mono, do not try); fall back to mono when stereo cannot open
         val r = (if (stereo && bt == null) runCatching {
             val min2 = AudioRecord.getMinBufferSize(SR, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT)
             AudioRecord(src, SR, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min2, SR / 25 * 4)).let { a ->
@@ -1110,61 +1110,61 @@ object LinkHub {
         L.i("传音：已还原通信设备")
     }
 
-    // ================================================================= 接收
+    // ================================================================= Receiving
 
     @Volatile private var server: LinkRx? = null
     @Volatile private var rxStatThread: Thread? = null
     @Volatile private var rxRun = false
     private var nsdRegL: NsdManager.RegistrationListener? = null
     @Volatile private var rxProto = PROTO_MM
-    /** 外放播放（普通模式，或变声占着注入通道时）：自适应抖动缓冲（漂移裁剪 + PLC）+ AudioTrack 线程 */
+    /** Speaker playback (normal mode, or while voice conversion holds the injection channel): adaptive jitter buffer (drift trimming + PLC) + AudioTrack thread */
     private val playBuf = MmPlayout(PRIME_MS)
-    /** 接收缓冲目标水位：随抖动、传输方式（TCP 时更高）、断流自适应（2.1.1-alpha.13） */
+    /** Receive-buffer target level: adapts to jitter, transport (higher over TCP), and gaps (2.1.1-alpha.13) */
     private val rxTarget = MmBufTarget(udpMin = 60, udpMax = 140, tcpMin = 100, tcpMax = 200)
-    /** 注入路径的漂移裁剪（推给 shell 前丢 / 补：低能量帧整帧，有声段平滑拼接，第 5 轮） */
+    /** Drift trimming on the injection path (drop / fill before pushing to the shell: whole low-energy frames, smooth splices in voiced segments, round 5) */
     private val rxDrift = MmDriftCtl(PRIME_MS)
     private val rxPush = MmDriftPush(rxDrift)
     @Volatile private var rxTargetMs = PRIME_MS
     @Volatile private var shellPrimeMs = PRIME_MS
-    /** 传音接收的注入从开始接管到停止期间为 true（发送端据此改取真麦，防回环） */
+    /** True from takeover start to stop during link-receive injection (the sender switches to the real microphone on this basis, preventing loopback) */
     @Volatile private var linkRxActive = false
-    /** 当前接收音源（监听端会话 / 同一连接双向的发送会话 / MicYou）：两路同时来音频时只用正在出声的那一路 */
+    /** Current receive source (listener session / the bidirectional send session of the same connection / MicYou): when both streams carry audio, only the one currently sounding is used */
     @Volatile private var rxSrc: Any? = null
     @Volatile private var rxSrcMs = 0L
     @Volatile private var rxFadeIn = false
-    /** 变声占着注入通道时改外放（提示一次） */
+    /** Play outloud instead while voice conversion holds the injection channel (hinted once) */
     @Volatile private var rxSpeakerFallback = false
     @Volatile private var playThread: Thread? = null
     @Volatile private var injectStarting = false
     @Volatile private var injected = false
     @Volatile private var lastPushMs = 0L
-    /** 注入启动失败后 5 s 内不重试（否则每个包都会重试一次） */
+    /** Do not retry within 5 s after an injection start failure (otherwise retried once per packet) */
     @Volatile private var injectFailMs = 0L
     private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     private var shizukuMode = false
 
     @Volatile private var rxRetryGen = 0
-    /** 自动重试接收端口的次数（这一轮：用户手动打开 / 打开成功 / 进入 USB 接收时清零） */
+    /** Number of automatic retries of the receive port (this round: cleared on a manual open / successful open / entering USB receive) */
     @Volatile private var rxRetryN = 0
     private val RX_RETRY_S = intArrayOf(5, 10, 30, 60)
     private const val RX_RETRY_MAX = 10
-    /** 12-09：mDNS 广播 / 发现的回调超时，与超时 / 失败后的退避（秒；用完即放弃并提示） */
+    /** 12-09: callback timeouts for mDNS broadcast / discovery, with backoff after timeouts / failures (seconds; give up and hint when attempts run out) */
     private const val NSD_TIMEOUT_MS = 5000L
     private val NSD_RETRY_S = intArrayOf(1, 3)
 
     /**
-     * USB 接收（2.1.4-alpha.3）：电脑版 USB 一键连接对手机做了 adb reverse tcp:47310，手机上的 adbd 占着 47310，本机「接收」必然绑不上（EADDRINUSE）。
-     * 此时不开监听，置 [rxViaTx]：本机连 127.0.0.1（经 USB 到电脑）的发送连接上，电脑回传的声音按接收处理并注入（同一连接双向，发送连接声明 CAP_RECV）。
-     * 判定：绑定 EADDRINUSE 后在后台连一下 127.0.0.1:47310（300 ms，连上即关），能连上 = 有人在本机回环上监听这个端口 = USB 映射（本机自己的监听端此时没开）。
-     * 不会擅自开麦发送；USB 拔掉 / 映射撤销后（[startUsbWatch] 每 3 s 试绑一次端口）自动改回普通监听。
+     * USB receive (2.1.4-alpha.3): the PC app's one-click USB connection ran adb reverse tcp:47310 on the phone, adbd on the phone holds 47310, so this device's "receive" can never bind (EADDRINUSE).
+     * In that case do not listen; set [rxViaTx]: on this device's send connection to 127.0.0.1 (via USB to the PC), audio returned by the PC is handled as receive and injected (one bidirectional connection, the send connection declares CAP_RECV).
+     * Detection: after an EADDRINUSE bind failure, connect to 127.0.0.1:47310 once in the background (300 ms, close immediately on connect); connectable = someone listens on this port on loopback = USB mapping (this device's own listener is not running then).
+     * Never opens the mic to send on its own initiative; after the USB is unplugged / the mapping is revoked ([startUsbWatch] tries to bind the port every 3 s) it automatically switches back to ordinary listening.
      */
     @Volatile private var rxViaTx = false
-    /** 接收侧是否在收：普通监听（[rxRun]）或 USB 接收（[rxViaTx]） */
+    /** Whether the receive side is receiving: ordinary listening ([rxRun]) or USB receive ([rxViaTx]) */
     private val rxOpen: Boolean get() = rxRun || rxViaTx
-    /** USB 探测 / 端口观察线程的代号：退出 USB 接收、关闭接收、重新探测时递增，旧线程据此退出 */
+    /** Generation number of the USB probe / port-watch thread: incremented when leaving USB receive, closing receive, or re-probing; old threads exit on it */
     @Volatile private var usbGen = 0
 
-    /** [user] = 用户手动打开（记住「想接收」，下次打开 App 自动恢复）；自动连接调用时为 false */
+    /** [user] = the user opened it manually (remember "want to receive", auto-restored next app launch); false when called by auto-connect */
     fun startReceive(user: Boolean = true) {
         val c = app ?: return
         if (user) { setRxWanted(true); rxRetryGen++; rxRetryN = 0 }
@@ -1194,12 +1194,12 @@ object LinkHub {
         } catch (t: Throwable) {
             L.w("传音：接收端口 $port 打开失败：${t.message}")
             if (addrInUse(t)) { onPortBusy(port, p); return }
-            if (rxViaTx) { usbRxStatus(); startUsbWatch(port); return }   // USB 接收中：保持，继续观察端口
+            if (rxViaTx) { usbRxStatus(); startUsbWatch(port); return }   // In USB receive: stay, keep watching the port
             upd { it.copy(rxOn = false, rxStatus = tr("Couldn't open port {0}, can't receive: {1}", port, t.message ?: t.javaClass.simpleName)) }
             scheduleRxRetry(port)
             return
         }
-        // 端口空出来了（USB 拔掉 / 映射撤销）：从 USB 接收改回普通监听
+        // The port freed up (USB unplugged / mapping revoked): switch from USB receive back to ordinary listening
         if (rxViaTx) leaveUsbRx("端口 $port 已能监听，改回普通接收")
         rxRetryN = 0
         if (!rxInj) L.i("传音：只开监听（为对方变声），收到的普通音频不注入")
@@ -1216,7 +1216,7 @@ object LinkHub {
         syncTxIntent()
     }
 
-    /** 统计线程：先赋值再启动（线程用 rxStatThread === 自己 判断是否该退出，旧的那条自然结束） */
+    /** Statistics thread: assign before starting (the thread uses rxStatThread === itself to judge whether to exit; the old one ends naturally) */
     private fun startRxMonitor() {
         val t = Thread({ rxMonitor() }, "link-rx-stat"); t.isDaemon = true
         rxStatThread = t; t.start()
@@ -1232,21 +1232,21 @@ object LinkHub {
         return t is java.net.BindException && (t.message ?: "").isEmpty()
     }
 
-    /** 本机回环上这个端口有没有人在监听（连上即关，不发任何数据） */
+    /** Whether someone listens on this port on this device's loopback (connect and close at once, sending no data) */
     private fun loopbackListening(port: Int): Boolean = runCatching {
         java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port), 300) }
         true
     }.getOrDefault(false)
 
-    /** 端口现在能不能绑（试绑后立即关闭，与 MmLinkServer 一样 reuseAddress + 0.0.0.0） */
+    /** Whether the port can be bound now (close immediately after a trial bind, reuseAddress + 0.0.0.0 same as MmLinkServer) */
     private fun portBindable(port: Int): Boolean = runCatching {
         java.net.ServerSocket().use { s -> s.reuseAddress = true; s.bind(java.net.InetSocketAddress(port)) }
         true
     }.getOrDefault(false)
 
-    /** 绑定 EADDRINUSE：自有协议 + 想接收时后台探测是不是 USB 映射，是就进 USB 接收，否则按普通占用处理（退避重试） */
+    /** EADDRINUSE on bind: with the native protocol + receive wanted, probe in the background whether it is a USB mapping; if so enter USB receive, otherwise treat it as ordinary occupancy (backoff retry) */
     private fun onPortBusy(port: Int, p: Int) {
-        if (rxViaTx) { usbRxStatus(); startUsbWatch(port); return }   // 已在 USB 接收：保持，重新开始观察端口
+        if (rxViaTx) { usbRxStatus(); startUsbWatch(port); return }   // Already in USB receive: stay, restart port watching
         if (p != PROTO_MM || !rxWanted()) { portBusyFail(port); return }
         val g = ++usbGen
         upd { it.copy(rxOn = false, rxStatus = tr("Port {0} is in use; checking whether it's the desktop app's USB mapping…", port)) }
@@ -1254,7 +1254,7 @@ object LinkHub {
             val usb = loopbackListening(port)
             L.i("传音：接收端口 $port 被占用，探测 127.0.0.1:$port ${if (usb) "能连上 → 判定为 USB 映射（adb reverse）" else "连不上 → 不是 USB 映射"}")
             main.post {
-                // 探测期间用户关了接收 / 换了协议 / 已重新探测：作废
+                // The user turned receive off / switched protocol / re-probed during probing: discard
                 if (g == usbGen && !rxRun && !rxViaTx && rxWanted() && proto == PROTO_MM) { if (usb) enterUsbRx(port) else portBusyFail(port) }
             }
         }, "link-rx-usbprobe").apply { isDaemon = true; start() }
@@ -1277,7 +1277,7 @@ object LinkHub {
         syncTxIntent()
     }
 
-    /** 退出 USB 接收（只清 USB 这一路的状态；调用方随后改回普通监听或关闭接收） */
+    /** Leave USB receive (clear only the USB path's state; the caller then switches back to ordinary listening or closes receive) */
     private fun leaveUsbRx(why: String) {
         if (!rxViaTx) return
         rxViaTx = false; usbGen++; rxStatThread = null
@@ -1287,7 +1287,7 @@ object LinkHub {
         upd { it.copy(rxUsb = false, rxPeer = null, rxInjecting = false, rxPlayback = false) }
     }
 
-    /** USB 接收时每 3 s 试绑一次端口：绑得上 = 映射撤销 / USB 已拔，改回普通监听 */
+    /** During USB receive, try binding the port every 3 s: bindable = mapping revoked / USB unplugged, switch back to ordinary listening */
     private fun startUsbWatch(port: Int) {
         val g = ++usbGen
         Thread({
@@ -1302,7 +1302,7 @@ object LinkHub {
         }, "link-rx-usbwatch").apply { isDaemon = true; start() }
     }
 
-    /** 本机发送连接是不是正连着 127.0.0.1（USB） */
+    /** Whether this device's send connection is currently connected to 127.0.0.1 (USB) */
     private fun usbTxUp(): Boolean = (client as? MmTx)?.s?.let { !it.closed && it.peerIp.isLoopbackAddress } == true
 
     private fun usbHint(): String = if (usbTxUp()) tr("USB receive: connected to the PC through Send; audio from the PC is received on that connection")
@@ -1311,8 +1311,8 @@ object LinkHub {
     private fun usbRxStatus() { if (rxViaTx) { val h = usbHint(); upd { it.copy(rxStatus = h) } } }
 
     /**
-     * 端口打开失败且「想接收」+ 自动连接开着：每次失败排一次重试，退避 5、10、30、60 秒（之后都是 60 秒），
-     * 连续 [RX_RETRY_MAX] 次后停止并提示（用户关掉再打开「接收」、或下次打开 App 时重新计数）。
+     * Port-open failure with "want to receive" + auto-connect on: schedule one retry per failure, backoff 5, 10, 30, 60 seconds (60 seconds thereafter),
+     * stopping with a hint after [RX_RETRY_MAX] consecutive attempts (re-counted when the user closes and reopens "receive", or next app launch).
      */
     private fun scheduleRxRetry(port: Int) {
         if (!autoOn() || !listenWanted()) return
@@ -1331,7 +1331,7 @@ object LinkHub {
         }, "link-rx-retry").apply { isDaemon = true; start() }
     }
 
-    /** 记住连到本机的发送端（按设备 ID），返回显示名（已重命名的用别名）；日志记录已知设备重新连入 */
+    /** Remember a sender connected to this device (by device ID), returning the display name (the alias when renamed); log a known device reconnecting */
     private fun rememberSender(ses: MmSession): String {
         val old = _state.value.saved.firstOrNull { it.id == ses.peerId }
         val ip = ses.peerIp.hostAddress ?: ""
@@ -1341,7 +1341,7 @@ object LinkHub {
         return d.label
     }
 
-    /** [user] = 用户手动关闭（不再自动恢复接收） */
+    /** [user] = the user closed it manually (receive is no longer auto-restored) */
     fun stopReceive(user: Boolean = true) {
         if (user) { setRxWanted(false); rxRetryGen++ }
         usbGen++
@@ -1360,7 +1360,7 @@ object LinkHub {
         serviceSync()
     }
 
-    /** 12-09：mDNS 广播注册的代数（每次注册 / 注销 +1，超时检查据此判断是不是同一次注册）与本轮重试次数 */
+    /** 12-09: generation of mDNS broadcast registration (incremented on every register / unregister, timeout checks judge sameness by it) and this round's retry count */
     @Volatile private var nsdRegGen = 0
     @Volatile private var nsdRegTry = 0
 
@@ -1373,8 +1373,8 @@ object LinkHub {
             if (mm) runCatching {
                 setAttribute("v", MmLink.VERSION.toString()); setAttribute("plat", "android")
                 setAttribute("id", deviceId().copyOf(4).joinToString("") { "%02x".format(it) })
-                // round7：广播能力位（接收 + 是否开着「为对方变声」），发送端按模式过滤设备列表；旧版发送端忽略这个键
-                // alpha.25：「接收」关、只开「为对方变声」时不广播 CAP_RECV（发送端据此知道这台只帮变声、不注入）
+                // round7: broadcast capability bits (receive + whether "voice-convert for peer" is on); the sender filters the device list by mode; old senders ignore this key
+                // alpha.25: with "receive" off and only "voice-convert for peer" on, do not broadcast CAP_RECV (the sender then knows this device only helps convert, without injecting)
                 setAttribute("caps", ((if (rxInj) MmLink.CAP_RECV else 0) or (if (vcNodeOn()) MmLink.CAP_VC_NODE else 0)).toString())
             }
         }
@@ -1402,7 +1402,7 @@ object LinkHub {
             nsdRetry(c, attempt, "registerService 抛出 ${it.javaClass.simpleName}")
             return
         }
-        // 12-09 真机：系统 NSD 卡住时既不回调成功也不回调失败（22:18 起 6 次开接收都没有回调）→ 5 s 没回调就注销旧的、换新 listener 重注册
+        // 12-09 on a real device: when the system NSD is stuck it calls back neither success nor failure (6 receive opens since 22:18 had no callback) -> after 5 s without a callback, unregister the old one and re-register with a fresh listener
         main.postDelayed({
             if (g != nsdRegGen || nsdRegL !== l || answered.get() || !rxRun) return@postDelayed
             L.w("传音：mDNS 广播 ${NSD_TIMEOUT_MS / 1000} 秒没有回调（第 ${attempt + 1} 次注册，系统 NSD 可能卡住），注销后重新注册")
@@ -1412,7 +1412,7 @@ object LinkHub {
         }, NSD_TIMEOUT_MS)
     }
 
-    /** 主线程：广播注册失败 / 超时后，退避 [NSD_RETRY_S] 秒重试，用完次数就在接收卡片提示扫码 / 手填 IP */
+    /** Main thread: after a broadcast registration failure / timeout, retry after [NSD_RETRY_S] seconds of backoff; when attempts run out, hint QR-scan / manual IP entry on the receive card */
     private fun nsdRetry(c: Context, attempt: Int, why: String) {
         if (!rxRun) return
         if (attempt >= NSD_RETRY_S.size) {
@@ -1428,8 +1428,8 @@ object LinkHub {
     }
 
     /**
-     * 接收卡片上的网络提示：[nsdBad] = 广播没生效；本机开着热点时也提示（电脑连手机热点时 mDNS 常不稳，12-09 真机）。
-     * 两者都没有时清空。只在接收开着时有意义（关接收时 [stopReceive] 清空）。
+     * Network hint on the receive card: [nsdBad] = the broadcast did not take effect; also hinted while this device's hotspot is on (mDNS is often unstable when a PC joins the phone hotspot, 12-09 real device).
+     * Cleared when neither applies. Meaningful only while receive is on ([stopReceive] clears it when receive closes).
      */
     private fun setNetHint(nsdBad: Boolean) {
         val c = app
@@ -1444,7 +1444,7 @@ object LinkHub {
     }
     @Volatile private var hotspotLogged = false
 
-    /** 本机是否开着热点：系统接口（需 ACCESS_WIFI_STATE；不同 ROM 可能拿不到）或网卡名（ap* / swlan* / softap* / wlan1），再或有 Wi-Fi 网卡地址但系统里没有 Wi-Fi 网络（vivo 热点是 wlan2） */
+    /** Whether this device's hotspot is on: the system API (needs ACCESS_WIFI_STATE; some ROMs may not provide it), or an interface name (ap* / swlan* / softap* / wlan1), or a Wi-Fi interface address exists but the system has no Wi-Fi network (vivo hotspots are wlan2) */
     private fun hotspotOn(c: Context): Boolean {
         runCatching {
             val wm = c.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -1482,10 +1482,10 @@ object LinkHub {
         }
     }
 
-    /** MicYou 兼容接收（只有一路） */
+    /** MicYou-compatible receive (only one stream) */
     private fun onRxPcm(pcm: ShortArray) = onRxPcmFrom(pcm, "micyou")
 
-    /** 当前接收音源的统计视图：同一连接双向时是发送会话，否则是监听端 */
+    /** Statistics view of the current receive source: the send session when one connection is bidirectional, otherwise the listener */
     private fun rxView(): LinkRx? {
         val src = rxSrc
         val srv = server
@@ -1494,17 +1494,17 @@ object LinkHub {
     }
 
     /**
-     * 网络线程回调：每包 10 ms PCM，[src] = 来源会话。两路同时有音频（对端既连了本机「接收」，又在本机的发送连接上回传）时，
-     * 只用正在出声的那一路（300 ms 内没新包才切到另一路），避免同一个声音叠两遍。
+     * Network-thread callback: 10 ms PCM per packet, [src] = the source session. When both streams carry audio (the peer both connected to this device's "receive" and returns on this device's send connection),
+     * use only the stream currently sounding (switch to the other only after 300 ms without new packets), avoiding the same audio playing twice.
      */
     private fun onRxPcmFrom(pcm: ShortArray, src: Any) {
-        // 推理节点：请求方发来的是原声，交给本机推理后在同一会话回传，不注入 / 不外放
+        // Inference node: the requester sends raw audio; run local inference and return it on the same session, never inject / play out
         vcNode?.let { n -> if (src === n.ses) { val t = System.currentTimeMillis(); n.eng.feed(pcm, n.ses.rxPos); n.timing.onIn(n.ses.rxPos, t); n.lastInMs = t; n.inFrames++; return } }
-        // alpha.25：只开「为对方变声」（接收关）时，帮别人变声但不注入 / 外放别人的声音
+        // alpha.25: with only "voice-convert for peer" on (receive off), convert for others without injecting / playing out their audio
         if (!rxInj) { if (src is MmSession && !rxIgnoreLogged) { rxIgnoreLogged = true; L.i("传音：收到「${src.peerName}」的音频，但本机「接收」关着（只开了为对方变声），不注入") }; return }
-        // 第 6 轮：发送方请求了监听流（它本机没有变声结果可听）→ 把收到的声音低码率回传给它当耳返
+        // Round 6: the sender requested a monitor stream (it has no converted result of its own to hear) -> return the received audio to it at a low bitrate as sidetone
         if (src is MmSession && src.peerWantsMonitor && pcm.size == MmLink.FRAME) src.sendMonitor(pcm, src.rxPos - MmLink.FRAME)
-        // 对方请求的是「代为变声」（发来的是原声）但本机节点没在跑（加载失败 / 关了）：原声不注入、不外放
+        // The peer requested "voice-convert for us" (what it sent is raw audio) but this device's node is not running (load failed / off): raw audio is neither injected nor played out
         if (src is MmSession && src.peerCaps?.vcReq == true) return
         if (!rxOpen) return
         rxLevelAcc(pcm)
@@ -1521,14 +1521,14 @@ object LinkHub {
         if (now - lastPushMs > 60) rxFadeIn = true
         rxSrcMs = now
         lastPushMs = now
-        // 变声正在运行（占着注入通道）：不能注入远端声音，改外放，免得「什么都听不到」
+        // Voice conversion running (holding the injection channel): remote audio cannot be injected, play it outloud instead, lest "nothing is heard at all"
         val voiceChangerBusy = shizukuMode && MicInjector.liveOn && !injected && !injectStarting && !linkRxActive
         if (shizukuMode && !voiceChangerBusy) {
             if (rxSpeakerFallback) { rxSpeakerFallback = false; stopPlayback() }
             if (injected && MicInjector.liveOn) { pushInject(pcm); earback(pcm, src); return }
             if (!injected && !injectStarting && now - injectFailMs > 5000) {
                 injectStarting = true
-                main.post { injectStarting = false; startInject() }   // 绑定 Shizuku 服务等要在主线程
+                main.post { injectStarting = false; startInject() }   // Binding the Shizuku service etc. must happen on the main thread
             }
         } else {
             if (voiceChangerBusy && !rxSpeakerFallback) {
@@ -1543,14 +1543,14 @@ object LinkHub {
 
     @Volatile private var rxIgnoreLogged = false
 
-    // after-212a2：收到的声音电平（每条接收统计行报一次：峰值 / 有声段均值 dBFS），用来分清「对方发来就小」还是本机处理变小
+    // after-212a2: level of received audio (reported once per receive-statistics line: peak / voiced-segment mean dBFS), used to tell "arrived quiet from the peer" apart from "made smaller locally"
     private var rxLvPk = 0; private var rxLvSq = 0.0; private var rxLvN = 0L; private var rxLvVoicedSq = 0.0; private var rxLvVoicedN = 0L
     @Synchronized private fun rxLevelAcc(pcm: ShortArray) {
         var pk = 0; var sq = 0.0
         for (v in pcm) { val a = if (v < 0) -v.toInt() else v.toInt(); if (a > pk) pk = a; sq += v.toDouble() * v }
         if (pk > rxLvPk) rxLvPk = pk
         rxLvSq += sq; rxLvN += pcm.size
-        if (pk > 1036) { rxLvVoicedSq += sq; rxLvVoicedN += pcm.size }   // 帧峰值 > -30 dBFS 算有声
+        if (pk > 1036) { rxLvVoicedSq += sq; rxLvVoicedN += pcm.size }   // A frame peak > -30 dBFS counts as voiced
     }
     @Synchronized private fun rxLevelTake(): String {
         fun db(x: Double) = if (x <= 1e-12) "-∞" else "%.0f".format(10 * Math.log10(x))
@@ -1562,8 +1562,8 @@ object LinkHub {
     }
 
     /**
-     * alpha.25 耳返规则：耳返 = 最终送进目标应用的那路。接收注入时放收到并注入的这路（例如电脑上第三方变声软件处理后传回的声音），
-     * 而不是本机的变声 / 原声。代为变声回传的那路已在发送连接的 onPcm 里按 SRC_VC（带打点延迟）喂过，这里不重复。
+     * alpha.25 sidetone rule: sidetone = the stream finally sent into the target app. During receive injection, play the received-and-injected stream (e.g. audio transformed by third-party voice-conversion software on a PC and sent back),
+     * not this device's converted / raw audio. The ask-to-voice-convert return stream was already fed as SRC_VC (with marker latency) in the send connection's onPcm; do not repeat it here.
      */
     private fun earback(pcm: ShortArray, src: Any) {
         if (LinkMonitor.mode == LinkMonitor.MODE_OFF) return
@@ -1573,8 +1573,8 @@ object LinkHub {
     }
 
     /**
-     * 注入路径：漂移裁剪 + 断流恢复淡入，然后推给 shell。第 5 轮：一直有声（音乐、连续说话）时不再等 1.5 s 才硬丢 10 ms，
-     * 而是按偏差缩短等待、在有声段用 WSOLA 式拼接平滑丢 / 补 5–15 ms（MmDriftPush），连续音乐下 shell 缓冲不再越积越多。
+     * Injection path: drift trimming + fade-in on gap recovery, then push to the shell. Round 5: while continuously voiced (music, continuous speech) no longer wait 1.5 s before a hard 10 ms drop,
+     * but shorten the wait by the deviation and smoothly drop / fill 5-15 ms in the voiced segment with a WSOLA-style splice (MmDriftPush), so the shell buffer no longer keeps accumulating under continuous music.
      */
     private fun pushInject(pcm: ShortArray) {
         if (pcm.size != MmLink.FRAME) { MicInjector.livePush(pcm); return }
@@ -1602,7 +1602,7 @@ object LinkHub {
         MicInjector.startLive(c, target, 0f, source, external = true, primeMs = prime, rvcInShell = false, linkRx = true) { msg ->
             if (MicInjector.liveOn && !injected) {
                 injected = true; injectStarting = false
-                // 远端音频已经是对方处理好的：效果链旁路、耳返关
+                // Remote audio is already processed by the peer: effect chain bypassed, sidetone off
                 Thread { runCatching { MicInjector.setFx(FxChain.neutral()); MicInjector.setMonitor(false) } }.start()
                 upd { it.copy(rxInjecting = true, rxStatus = tr("Injecting: the sender's voice replaces your microphone")) }
             }
@@ -1650,20 +1650,20 @@ object LinkHub {
 
     private fun stopPlayback() { playThread = null; playBuf.clear(); upd { it.copy(rxPlayback = false) } }
 
-    /** 每秒刷新界面统计，每 5–10 s 写一行日志；3 s 没音频就停止注入、还原真麦 */
+    /** Refresh UI statistics every second, write one log line every 5-10 s; stop injection and restore the real microphone after 3 s without audio */
     private fun rxMonitor() {
         var lastLog = System.currentTimeMillis(); var firstLog = true; var lastPk = 0L; var lastLost = 0L
         var tick = 0
         var lastTargetLog = 0
         val me = Thread.currentThread()
         while (rxOpen && rxStatThread === me) {
-            // 250 ms 一次：采样注入缓冲水位喂漂移裁剪、更新自适应目标；每秒刷新界面，每 5–10 s 写日志
+            // Every 250 ms: sample the injection buffer level into drift trimming and update the adaptive target; refresh the UI every second, log every 5-10 s
             try { Thread.sleep(250) } catch (_: InterruptedException) { break }
             tick++
             if (server == null && !rxViaTx) break
             val s = rxView()
             if (s == null) {
-                // USB 接收：没有监听端，发送连接上 3 s 没音频时 rxView 为空——照常做断流保护（停注入 / 外放）
+                // USB receive: no listener, and rxView is empty when the send connection has had no audio for 3 s - still do gap protection (stop injection / playback)
                 if (!rxViaTx) break
                 if (tick % 4 == 0) rxIdleCheck(System.currentTimeMillis())
                 continue
@@ -1675,7 +1675,7 @@ object LinkHub {
                 else -> -1
             }
             if (injected && level >= 0) rxDrift.report(level, now)
-            // 自适应目标：TCP（UDP 不通 / 隧道）时更高
+            // Adaptive target: higher over TCP (UDP unavailable / tunnel)
             val tcp = (s as? MmRx)?.tcp ?: (s.transport == "TCP")
             val under = if (injected) MicInjector.underNow.coerceAtLeast(0) else playBuf.underruns
             val target = rxTarget.update(s.jitterMs, tcp, s.rttMs.coerceAtLeast(0), under, now)
@@ -1684,7 +1684,7 @@ object LinkHub {
             rxDrift.targetMs = target
             if (injected && kotlin.math.abs(target - shellPrimeMs) >= 10) {
                 if (MicInjector.linkPrime(target)) shellPrimeMs = target
-                else shellPrimeMs = target   // 旧 shell 不支持：不再反复尝试（目标仍用于 App 侧裁剪）
+                else shellPrimeMs = target   // An old shell does not support it: no more repeated attempts (the target is still used for app-side trimming)
             }
             if (kotlin.math.abs(target - lastTargetLog) >= 20) {
                 L.i("传音：接收缓冲目标 → ${target}ms（${if (tcp) "TCP" else "UDP"}，抖动 ${"%.1f".format(s.jitterMs)}ms，RTT ${s.rttMs}ms，断流补偿 ${rxTarget.boostMs}ms）")
@@ -1692,7 +1692,7 @@ object LinkHub {
             }
             if (tick % 4 != 0) continue
             rxIdleCheck(now)
-            // STATS.bufMs = 最近 1 s 待播放队列的谷底（注入：shell 输出缓冲；外放：播放缓冲）
+            // STATS.bufMs = the trough of the to-play queue over the last 1 s (injection: shell output buffer; playback: playout buffer)
             val bufMs = when {
                 injected -> rxDrift.lowWaterMs.takeIf { it >= 0 } ?: level.coerceAtLeast(0)
                 playThread != null -> playBuf.lowWaterMs()
@@ -1717,7 +1717,7 @@ object LinkHub {
         }
     }
 
-    /** 3 s 没收到音频：停注入（恢复真麦）/ 停外放 */
+    /** No audio received for 3 s: stop injection (restore the real microphone) / stop playback */
     private fun rxIdleCheck(now: Long) {
         if ((injected || injectStarting) && now - lastPushMs > 3000) {
             stopInject(tr("No audio for 3 s; real microphone restored"))
@@ -1726,28 +1726,28 @@ object LinkHub {
         if (playThread != null && now - lastPushMs > 3000) stopPlayback()
     }
 
-    // ================================================================= 推理节点（第 5 轮：强机替弱机变声）
+    // ================================================================= Inference node (round 5: a powerful device voice-converting for a weaker one)
 
     /**
-     * App 进程里的实时变声引擎（由 MainViewModel 按当前音色与 AI 设置提供；LinkHub 不依赖模型代码）。
-     * 输入是请求方发来的原声（48 kHz 单声道），输出一块一块回调（块长 = 当前档位，约 250–500 ms）。
+     * Real-time voice-conversion engine inside the app process (provided by MainViewModel per the current voice and AI settings; LinkHub does not depend on model code).
+     * Input is raw audio from the requester (48 kHz mono), output is called back block by block (block length = the current tier, about 250-500 ms).
      */
     interface VcEngine {
-        /** 加载模型并开始；阻塞到开始（或抛异常）。[out] 在合成线程回调变声结果 */
+        /** Load the model and start; blocks until started (or throws). [out] is called back with converted results on the synthesis thread */
         fun start(onStage: (String) -> Unit, out: (ShortArray) -> Unit)
-        /** [endPos] = 这帧结束处在请求方发送流里的样本位置（打点对齐用） */
+        /** [endPos] = this frame's end sample position in the requester's send stream (for marker alignment) */
         fun feed(pcm: ShortArray, endPos: Int)
         fun stop()
         /**
-         * 推理前门限（第 6 轮）：[denoise] 输入降噪（本机 TorchGate）；[gateOn] 静音不推理（本机静音门限，静音块直接回静音）；
-         * [vp] 请求方的声纹门限（null / 关 = 不用）。返回生效说明（日志 / 界面）
+         * Pre-inference gate (round 6): [denoise] input denoise (local TorchGate); [gateOn] no inference for silence (local silence threshold, silent blocks return silence directly);
+         * [vp] the requester's speaker-verification threshold (null / off = unused). Returns the effective description (log / UI)
          */
         fun configure(denoise: Boolean, gateOn: Boolean, vp: MmVcVp?): String
-        /** 每块推理完成回调：请求方位置 [inStart, inEnd)、开始 / 结束时刻（毫秒）、是否静音块、这块输出的写入起点（引擎输出计数） */
+        /** Called back when each block's inference completes: requester positions [inStart, inEnd), start / end times (ms), whether a silent block, this block output's write start (engine output counter) */
         var onBlock: ((inStart: Long, inEnd: Long, t0: Long, t1: Long, gated: Boolean, outW: Long) -> Unit)?
-        /** 最近一块从输入到输出的推理延迟（ms） */
+        /** Inference latency from input to output of the most recent block (ms) */
         val lagMs: Int
-        /** 每块时长（ms） */
+        /** Duration of each block (ms) */
         val blockMs: Int
         val voice: String
     }
@@ -1756,47 +1756,47 @@ object LinkHub {
     private class VcNode(val ses: MmSession, val eng: VcEngine) {
         @Volatile var run = true
         @Volatile var state = MmVcStat.LOADING
-        /** 推理输出一块一块到（突发），按 10 ms 节拍匀速回传；水位 = 块长 + 80 ms（与本机变声的预缓冲同一规则），时钟漂移由共享漂移裁剪处理 */
+        /** Inference output arrives block by block (bursty); return it at a steady 10 ms cadence; level = block length + 80 ms (the same rule as local voice-conversion pre-buffering), clock drift handled by the shared drift trimming */
         val out = MmPlayout(targetMs = 380, hardMs = 900)
         @Volatile var inFrames = 0L
         @Volatile var outFrames = 0L
         val t0 = System.currentTimeMillis()
-        /** 第 6 轮：延迟打点、已写入回传缓冲的样本数、最近收到原声的时刻（空闲超时） */
+        /** Round 6: latency markers, samples written into the return buffer, time the most recent raw audio arrived (idle timeout) */
         val timing = MmVcNodeTiming()
         @Volatile var written = 0L
         @Volatile var lastInMs = System.currentTimeMillis()
         @Volatile var cfgLine = ""
     }
-    /** 请求方最近发来的声纹门限参数（第 6 轮） */
+    /** Speaker-verification threshold parameters most recently sent by the requester (round 6) */
     @Volatile private var peerVp: MmVcVp? = null
-    /** 弱机：本机的声纹门限参数（MainViewModel 提供；没开 / 没录入返回 null） */
+    /** Weak device: this device's speaker-verification threshold parameters (provided by MainViewModel; null when off / not enrolled) */
     @Volatile var vcVoiceprint: (() -> MmVcVp?)? = null
-    /** 弱机：端到端打点（第 6 轮） */
+    /** Weak device: end-to-end markers (round 6) */
     private val vcTiming = MmVcTiming()
-    /** 强机：对方超过这么久没发原声就结束节点、释放锁与模型 */
+    /** Powerful device: end the node, release the lock and model when the peer has sent no raw audio for this long */
     const val NODE_IDLE_MS = 60_000L
     @Volatile private var vcNode: VcNode? = null
 
     fun vcNodeOn() = prefs()?.getBoolean("link_vc_node", false) ?: false
-    /** alpha.25：「自动请对方变声」（高级，默认开）：本机「接收」开着时，连上开着「为对方变声」的设备就自动请它代为变声 */
+    /** alpha.25: "auto-ask peer to voice-convert" (advanced, on by default): while this device's "receive" is on, connecting to a device with "voice-convert for peer" on automatically asks it to voice-convert for us */
     fun vcAutoOn() = prefs()?.getBoolean("link_vc_auto", true) ?: true
     fun setVcAuto(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_vc_auto", on)?.apply()
         upd { it.copy(vcAuto = on) }
         L.i("传音：自动请对方变声 ${if (on) "开" else "关"}")
     }
-    /** 当前发送连接是否在请求代为变声（发送线程维护；txIntent 用） */
+    /** Whether the current send connection is requesting ask-to-voice-convert (maintained by the send thread; used by txIntent) */
     @Volatile private var vcReqNow = false
-    /** 这条会话上对方撤掉过「为对方变声」（忙 / 失败 / 关了）：本会话不再请求，免得来回切 */
+    /** The peer withdrew "voice-convert for peer" on this session (busy / failed / off): do not request again in this session, avoiding flip-flopping */
     @Volatile private var vcReqBlocked: MmSession? = null
-    /** 发送目标在 mDNS 里广播的能力位（按设备 ID 前缀认；没搜到 = 0） */
+    /** Capability bits the send target broadcasts in mDNS (matched by device-ID prefix; 0 when not discovered) */
     private fun targetCaps(t: TxTarget): Int = _state.value.devices.firstOrNull { it.proto == PROTO_MM && it.id.isNotEmpty() && t.id.isNotEmpty() && t.id.startsWith(it.id) }?.caps?.takeIf { it >= 0 }
         ?: _state.value.devices.firstOrNull { it.proto == PROTO_MM && it.host == t.host && it.port == t.port }?.caps?.takeIf { it >= 0 } ?: 0
     private fun nodeIntent(s: MmSession) = MmLink.CAP_RECV or MmLink.CAP_VC_NODE or (if (s.peerCaps?.vcReq == true) MmLink.CAP_SEND else 0)
 
-    // ================================================================= 传音开关（alpha.25：恢复 alpha.17 的「发送」「接收」两张卡，去掉 round7 的四选一模式层）
+    // ================================================================= Link switches (alpha.25: restore alpha.17's "send" and "receive" cards, dropping round7's four-way mode layer)
 
-    /** alpha.19–24 的模式编号，只用于迁移旧设置与回写（降级到旧版时有合理模式） */
+    /** Mode numbers of alpha.19-24, used only to migrate old settings and write back (so downgrading to an old version still has a sensible mode) */
     private const val MODE_SEND = 0
     private const val MODE_RECV = 1
     private const val MODE_VC_REQ = 2
@@ -1804,9 +1804,9 @@ object LinkHub {
     private const val LAYOUT = 25
 
     /**
-     * 迁移一次旧设置（prefs link_layout < 25）：
-     *  - alpha.19–24（有 link_mode）：发送变声 → 发送；接收注入 → 接收；请对方代为变声 → 发送 + 接收（代为变声改为自动请求）；为对方变声 → 只开「为对方变声」、接收关；
-     *  - alpha.18 及更早（没有 link_mode）：保留 link_rx_want / link_vc_node，旧的「请对方代为变声」开关 → 接收也开。
+     * Migrate an old setting once (prefs link_layout < 25):
+     *  - alpha.19-24 (with link_mode): send-voice-conversion -> send; receive-injection -> receive; ask-peer-to-voice-convert -> send + receive (ask-to-voice-convert becomes automatic); voice-convert-for-peer -> only "voice-convert for peer" on, receive off;
+     *  - alpha.18 and earlier (no link_mode): keep link_rx_want / link_vc_node, the old "ask-peer-to-voice-convert" switch -> receive also on.
      */
     private fun migrateLayout() {
         val sp = prefs() ?: return
@@ -1831,20 +1831,20 @@ object LinkHub {
         writeLegacy()
     }
 
-    /** 回写 alpha.19–24 认识的 link_mode / link_vc_req / link_vc_node，降级到旧版时有合理模式（新版自己不再读 link_mode） */
+    /** Write back the link_mode / link_vc_req / link_vc_node that alpha.19-24 recognise, so downgrading to an old version still has a sensible mode (the new version itself no longer reads link_mode) */
     private fun writeLegacy() {
         val sp = prefs() ?: return
         val rx = sp.getBoolean("link_rx_want", false); val node = sp.getBoolean("link_vc_node", false); val tx = sp.getBoolean("link_tx_want", true)
         val m = when { node && !rx -> MODE_VC_NODE; rx -> MODE_RECV; else -> MODE_SEND }
         if (sp.getInt("link_mode", -1) != m || sp.getBoolean("link_vc_req", true)) sp.edit().putInt("link_mode", m).putBoolean("link_vc_req", false).apply()
-        if (tx && rx) { /* 旧版没有「同时收发」：回写为接收注入（旧版打开后只接收） */ }
+        if (tx && rx) { /* Old versions have no "send and receive at once": write back as receive injection (an old version opening this only receives) */ }
     }
 
-    /** 「接收」开关（界面）：开 = 打开监听并把收到的声音注入 / 外放；关 = 不再注入（「为对方变声」开着时监听端继续运行） */
+    /** "Receive" switch (UI): on = open the listener and inject / play out received audio; off = stop injecting (the listener keeps running while "voice-convert for peer" is on) */
     fun setReceive(on: Boolean) {
         if (on) { startReceive(user = true); return }
         setRxWanted(false); rxRetryGen++; usbGen++
-        if (!rxRun) { if (rxViaTx) stopReceive(user = false) else upd { it.copy(rxStatus = "") }; return }   // 端口占用的提示随开关关掉一起清掉
+        if (!rxRun) { if (rxViaTx) stopReceive(user = false) else upd { it.copy(rxStatus = "") }; return }   // Clear the port-occupied hint together with turning the switch off
         if (vcNodeOn()) {
             stopInject(tr("Receive turned off")); stopPlayback()
             upd { it.copy(rxInjecting = false, rxPlayback = false, rxStatus = "") }
@@ -1853,23 +1853,23 @@ object LinkHub {
         } else stopReceive(user = true)
     }
 
-    /** 发送页设备列表：能接收或能「为对方变声」的设备（mDNS 能力位；没广播的旧版 / 电脑版都列） */
+    /** Device list on the send page: devices that can receive or "voice-convert for peer" (mDNS capability bits; not broadcast old / PC versions are listed too) */
     fun deviceFits(d: LinkDevice): Boolean = d.caps < 0 || d.caps and (MmLink.CAP_RECV or MmLink.CAP_VC_NODE) != 0
 
-    /** 「为对方变声」开关变了而接收开着：重新广播 mDNS，让发送端看到最新能力位 */
+    /** "Voice-convert for peer" switch changed while receive is on: rebroadcast mDNS so the sender sees the latest capability bits */
     private fun reAdvertise() {
         val c = app ?: return
         if (!rxRun || rxProto != PROTO_MM) return
         unregisterNsd(); registerNsd(c)
     }
 
-    /** 强机：「为对方变声」开关。开着时连到本机「接收」的设备若请求代为变声，就用本机当前音色推理后回传 */
+    /** Powerful device: "voice-convert for peer" switch. While on, a device connected to this device's "receive" that requests ask-to-voice-convert is inferred with this device's current voice and returned */
     fun setVcNode(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_vc_node", on)?.apply()
         writeLegacy()
         upd { it.copy(vcNode = on, vcNodeLine = if (on) it.vcNodeLine else "", vcServing = if (on) it.vcServing else "") }
         L.i("传音：为对方变声 ${if (on) "开" else "关"}${if (on && MicInjector.liveOn) "（本机也在变声：两路推理会抢算力）" else ""}")
-        // alpha.25：「为对方变声」移到高级区、与「接收」独立：开它只打开监听端（不注入别人的声音）
+        // alpha.25: "voice-convert for peer" moved to the advanced area, independent of "receive": turning it on only opens the listener (without injecting others' audio)
         if (on && !rxRun) { startReceive(user = false); return }
         val s = (server as? MmRx)?.c
         if (on) { if (s != null && !s.closed) { s.updateIntent(nodeIntent(s)); if (s.peerCaps?.vcReq == true) startVcNode(s) } }
@@ -1890,7 +1890,7 @@ object LinkHub {
         if (vcNode?.ses === s) return
         stopVcNode(tr("Switched to another requester"))
         val (cpu, temp, th) = sysLoad()
-        // alpha.25：本机也在变声时不再拒绝（用户决定「提示、不禁止」）：两路推理同时跑会抢算力，界面高级区有提示
+        // alpha.25: no longer refusing while this device is also voice-converting (the user's decision "hint, do not forbid"): two inference streams at once compete for compute, hinted in the advanced UI area
         if (MicInjector.liveOn && !linkRxActive) L.w("传音：为对方变声 本机实时变声也在运行：两路推理同时跑，可能卡顿（只提示，不拒绝）")
         val eng = runCatching { vcEngineFactory?.invoke() }.getOrNull()
         if (eng == null) {
@@ -1972,7 +1972,7 @@ object LinkHub {
         }
     }
 
-    /** 弱机：每秒刷新对方节点状态，每 10 s 写一行延迟统计 */
+    /** Weak device: refresh the peer node status every second, write one latency-statistics log line every 10 s */
     private var vcLastUi = 0L
     private var vcLastLog = 0L
     private fun vcStatTick(s: MmSession?, now0: Long) {
@@ -1992,27 +1992,27 @@ object LinkHub {
             vcLastLog = now0
             val rtt = s.rttMs.coerceAtLeast(0)
             val rxBuf = _state.value.rxBufMs
-            // 端到端估计：本机采集 10 + 上行 RTT/2 + 对方推理延迟（含块长）+ 对方回传缓冲 + 下行 RTT/2 + 本机接收 / 注入缓冲
+            // End-to-end estimate: local capture 10 + uplink RTT/2 + peer inference latency (including block length) + peer return buffer + downlink RTT/2 + local receive / injection buffer
             val e2e = 10 + rtt + v.inferMs + v.bufMs + rxBuf
             L.i("传音：代为变声 延迟 估计端到端 ${e2e}ms = 采集 10 + RTT $rtt + 对方推理 ${v.inferMs} + 对方回传缓冲 ${v.bufMs} + 本机接收缓冲 $rxBuf；" +
                 "对方状态=${v.state} 音色 ${v.voice} CPU ${v.cpuPct}% ${tempText(v.tempDeci, v.thermal)}；本机发 ${s.txPackets} 帧 收 ${s.rxPackets} 帧 丢 ${s.rxLost}")
-            // 第 6 轮：打点实测（请求方发出 → 请求方收到回传；不含本机采集 10 ms 与接收 / 注入缓冲）
+            // Round 6: measured by markers (requester sent -> requester received the return; excluding local capture 10 ms and the receive / injection buffer)
             L.i("传音：代为变声 实测 ${vcTiming.summary()}；到目标应用 ≈ 实测 + 采集 10 + 本机接收缓冲 $rxBuf；耳返 ${LinkMonitor.label()} ${LinkMonitor.latencyMs}ms")
         }
     }
 
-    // ================================================================= 第 6 轮：加密状态、端到端、耳返、节点门限与保活
+    // ================================================================= Round 6: encryption state, end-to-end, sidetone, node gates and keepalive
 
-    /** 隧道内不加密（prefs link_plain，默认关） */
+    /** No encryption inside tunnels (prefs link_plain, off by default) */
     fun plainOn() = prefs()?.getBoolean("link_plain", false) ?: false
     fun setPlain(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_plain", on)?.apply()
         upd { it.copy(plainOn = on) }
         L.i("传音：隧道内不加密 ${if (on) "开（只对经 VPN / tailnet 隧道的连接生效，双方都开才明文）" else "关"}（下次连接生效）")
     }
-    // ================================================================= 协议修订 2：远程切换音色（E8）、立体声发送（B9b）
+    // ================================================================= Protocol revision 2: remote voice switching (E8), stereo sending (B9b)
 
-    /** 立体声发送（实验，默认关）：只在发原始麦克风（没开变声、没请对方代为变声）且对方声明能收立体声时生效 */
+    /** Stereo sending (experimental, off by default): effective only when sending the raw microphone (voice conversion off, not asking the peer to voice-convert) and the peer declares stereo reception */
     fun stereoTxOn() = prefs()?.getBoolean("link_stereo_tx", false) ?: false
     fun setStereoTx(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_stereo_tx", on)?.apply()
@@ -2021,24 +2021,24 @@ object LinkHub {
     }
 
     /**
-     * 本机音色的提供者（MainViewModel 设置；LinkHub 不依赖模型代码）。所有方法可在任意线程调用、要快速返回。
-     * 没设置（界面还没建）时远程请求回「暂不可用」。
+     * Provider of this device's voices (set by MainViewModel; LinkHub does not depend on model code). All methods may be called from any thread and must return quickly.
+     * When unset (the UI is not built yet) a remote request replies "unavailable".
      */
     interface VoiceCtl {
-        /** 本机音色列表（显示顺序） */
+        /** This device's voice list (display order) */
         fun list(): List<MmVoiceItem>
-        /** 当前音色 id 与显示名 */
+        /** Current voice id and display name */
         fun current(): Pair<String, String>
-        /** 正在切换 / 测速 / 后台试线程（这三种情况本机切换会静默不做） */
+        /** Switching / speed-testing / background trial thread running (in these three cases a local switch silently does nothing) */
         fun busy(): Boolean
-        /** AI 实时变声在跑（切换是热切换） */
+        /** AI real-time voice conversion running (switching is a hot switch) */
         fun live(): Boolean
-        /** 切换到 [id]；结束后在任意线程回调结果码（MmVoiceInfo.R_OK / R_FAILED / R_BUSY） */
+        /** Switch to [id]; on completion the result code (MmVoiceInfo.R_OK / R_FAILED / R_BUSY) is called back on an arbitrary thread */
         fun switch(id: String, done: (Int) -> Unit)
     }
     @Volatile var voiceCtl: VoiceCtl? = null
 
-    /** 允许已配对设备切换本机音色（prefs link_voice_remote，默认关）：关时共享层直接回「拒绝」，也不给列表 */
+    /** Allow paired devices to switch this device's voice (prefs link_voice_remote, off by default): when off the shared layer replies "denied" directly and does not even provide the list */
     fun voiceRemoteOn() = prefs()?.getBoolean("link_voice_remote", false) ?: false
     fun setVoiceRemote(on: Boolean) {
         prefs()?.edit()?.putBoolean("link_voice_remote", on)?.apply()
@@ -2061,7 +2061,7 @@ object LinkHub {
         return MmVoiceInfo(kind, reqId, result, st, cur, curL, if (withList) runCatching { vc?.list() }.getOrNull().orEmpty() else emptyList())
     }
 
-    /** 共享层已判过「允许 + 每会话限速」；这里在后台线程按整机状态处理（列表读文件，切换要等引擎） */
+    /** The shared layer has already judged "allowed + per-session rate limit"; here, on a background thread, handle by whole-device state (reading the list from files, switching must wait for the engine) */
     private fun onVoiceReqIn(s: MmSession, req: MmVoiceReq) { Thread({ runCatching { handleVoiceReq(s, req) }.onFailure { L.w("传音：远程音色 处理请求出错：${it.message}") } }, "link-voice").start() }
 
     private fun onVoiceDeniedIn(s: MmSession, req: MmVoiceReq, result: Int) {
@@ -2104,14 +2104,14 @@ object LinkHub {
             L.i("传音：远程音色 ← 「$peer」切换到 ${req.id}：结果=${VoiceRemote.resultText(r)}（耗时 ${System.currentTimeMillis() - t0} ms，热切换=${if (hot) "是" else "否"}，为对方变声重启=${if (nodeRestart) "是" else "否"}）")
             if (r == MmVoiceInfo.R_OK) voiceToast(tr("\"{0}\" switched the voice to {1}", peer, label))
             else voiceToast(tr("\"{0}\" failed to switch the voice: {1}", peer, if (r == MmVoiceInfo.R_BUSY) tr("busy switching or benchmarking") else tr("kept the previous voice")))
-            // 「为对方变声」的引擎在创建时固定音色：换了音色就重启节点（重载模型，几秒无声；电脑端切换前会先确认）
+            // The "voice-convert for peer" engine pins its voice at creation: when the voice changes, restart the node (reload the model, a few seconds of silence; the PC side confirms before switching)
             if (nodeRestart) { val ns = node!!.ses; stopVcNode(tr("Voice changed")); if (!ns.closed && vcNodeOn() && ns.peerCaps?.vcReq == true) startVcNode(ns) }
-            // 切换结果（kind=1 推送，带结果码）发给所有认识音色消息的连接，包括发请求的这条
+            // Send the switch result (kind=1 push, with result code) to every connection that understands voice messages, including the requesting one
             pushVoiceInfo(force = true, result = r)
         }
     }
 
-    /** 本机音色变了（本机手动切换 / 远程切换完成 / 列表刷新）：主动推给声明了 CAP_VOICE 的连接。本机没允许时不推（不泄露音色名） */
+    /** This device's voice changed (local manual switch / remote switch completed / list refreshed): actively push to connections that declared CAP_VOICE. Not pushed when this device does not allow it (voice names must not leak) */
     fun onLocalVoiceChanged() { if (voiceRemoteOn() && voiceCtl != null) Thread({ runCatching { pushVoiceInfo() } }, "link-voice-push").start() }
 
     private fun pushVoiceInfo(force: Boolean = false, result: Int = MmVoiceInfo.R_OK) {
@@ -2120,7 +2120,7 @@ object LinkHub {
         if (ss.isEmpty()) return
         val info = voiceInfo(MmVoiceInfo.KIND_PUSH, 0, result, false)
         val send = synchronized(pushLock) {
-            // 列表刷新很频繁（refreshVoices）：当前音色没变、这些连接都推过了就不再推
+            // List refreshes are frequent (refreshVoices): if the current voice did not change and these connections were already pushed, do not push again
             val fresh = ss.filter { it !in pushedTo }
             val l = if (force || info.cur != lastPushedVoice) ss else fresh
             lastPushedVoice = info.cur; pushedTo.addAll(ss)
@@ -2132,9 +2132,9 @@ object LinkHub {
     private var lastPushedVoice = ""
     private val pushedTo = java.util.Collections.newSetFromMap(java.util.WeakHashMap<MmSession, Boolean>())
 
-    /** 耳返模式（prefs link_mon；没设过时跟随「实时耳返」开关：开 → 自动，关 → 关） */
+    /** Sidetone mode (prefs link_mon; when never set, follows the "real-time sidetone" switch: on -> auto, off -> off) */
     fun monMode(): Int = prefs()?.let { p -> if (p.contains("link_mon")) p.getInt("link_mon", 0).coerceIn(0, 2) else if (p.getBoolean("monitor", false)) LinkMonitor.MODE_AUTO else LinkMonitor.MODE_OFF } ?: 0
-    /** 耳返音量档（prefs link_mon_gain：0=原样 1=+6 dB 2=+12 dB 3=+18 dB） */
+    /** Sidetone volume tier (prefs link_mon_gain: 0=as-is, 1=+6 dB, 2=+12 dB, 3=+18 dB) */
     fun monGain(): Int = prefs()?.getInt("link_mon_gain", 0)?.coerceIn(0, 3) ?: 0
     fun setMonGain(g: Int) {
         prefs()?.edit()?.putInt("link_mon_gain", g)?.apply()
@@ -2155,7 +2155,7 @@ object LinkHub {
         upd { it.copy(vcNodeDn = dn, vcNodeGate = gate, vcNodeVp = vp) }
         vcNode?.let { applyNodeCfg(it) }
     }
-    /** 本机输入降噪设置（MainViewModel 提供，「跟随本机」用） */
+    /** This device's input-denoise setting (provided by MainViewModel, used by "follow local") */
     @Volatile var localDenoise: (() -> Boolean)? = null
 
     private fun applyNodeCfg(n: VcNode) {
@@ -2167,10 +2167,10 @@ object LinkHub {
         L.i("传音：为对方变声 推理前处理：$line")
     }
 
-    /** 加密状态说明 */
+    /** Encryption-state description */
     fun cryptoText(s: MmSession): String = if (s.plain) tr("Not encrypted (inside {0} tunnel)", s.tunnel) else tr("Encrypted")
 
-    /** 发送侧每秒：加密状态、端到端、耳返 */
+    /** Send side every second: encryption state, end-to-end, sidetone */
     private fun txUiTick(m: MmSession?, now: Long) {
         if (m == null) return
         val vc = vcReqNow && m.peerCaps?.vcNode == true
@@ -2190,8 +2190,8 @@ object LinkHub {
     @Volatile private var nodeWake: android.os.PowerManager.WakeLock? = null
     @Volatile private var nodeWifi: WifiManager.WifiLock? = null
     /**
-     * 强机保活（第 6 轮）：作为节点时另持一把 CPU 唤醒锁 + Wi-Fi 高性能锁（推理与回传不能被休眠打断），并刷新前台服务通知
-     * 「正在为 X 变声」；节点结束（断开、空闲超时、关开关）立即释放。
+     * Powerful-device keepalive (round 6): while acting as a node, additionally hold a CPU wake lock + Wi-Fi high-performance lock (inference and return must not be interrupted by sleep), and refresh the foreground-service notification
+     * "voice-converting for X"; released immediately when the node ends (disconnect, idle timeout, switch off).
      */
     private fun holdNode(on: Boolean, peer: String) {
         val c = app ?: return
@@ -2207,7 +2207,7 @@ object LinkHub {
             nodeWifi?.let { w -> runCatching { if (w.isHeld) w.release() } }; nodeWifi = null
             L.i("传音：为对方变声 保活锁已释放")
         }
-        LinkService.start(c)   // 刷新通知（正在为 X 变声 / 恢复普通）
+        LinkService.start(c)   // Refresh the notification (voice-converting for X / back to ordinary)
     }
 
     private fun tempText(tempDeci: Int, thermal: Int): String =
@@ -2215,7 +2215,7 @@ object LinkHub {
             (if (thermal >= 0) " · " + when (thermal) { 0 -> tr("thermal normal"); 1 -> tr("slightly warm"); 2 -> tr("thermal moderate"); 3 -> tr("thermal severe"); else -> tr("thermal critical") } else "")
 
     private var cpuT0 = 0L; private var wallT0 = 0L; private var cpuLast = 0
-    /** 本机负载：App 进程 CPU 占用（单核 = 100%）、电池温度 ×10、系统温控状态（API 29+，否则 −1） */
+    /** This device's load: app-process CPU usage (one core = 100%), battery temperature x10, system thermal state (API 29+, otherwise -1) */
     @Synchronized fun sysLoad(): Triple<Int, Int, Int> {
         val c = app ?: return Triple(0, -1000, -1)
         val cpu = android.os.Process.getElapsedCpuTime(); val wall = android.os.SystemClock.elapsedRealtime()
@@ -2226,13 +2226,13 @@ object LinkHub {
         val th = if (Build.VERSION.SDK_INT >= 29) runCatching { (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus }.getOrDefault(-1) else -1
         return Triple(cpuLast, temp, th)
     }
-    /** 强机界面：本机负载一行 */
+    /** Powerful-device UI: one line of this device's load */
     fun loadText(): String { val (cpu, t, th) = sysLoad(); return tr("This phone CPU {0}% · {1}", cpu, tempText(t, th)) }
 
-    /** 全部停止（App 退出、通知栏「停止」） */
+    /** Stop everything (app exit, "Stop" in the notification shade) */
     fun stopAll() { stopSend(); stopReceive(); stopDiscovery() }
 
-    /** 剪贴板文字里找 6 位配对码（允许「123 456」「123-456」写法）；找不到返回空 */
+    /** Find a 6-digit pairing code in clipboard text (allowing "123 456" / "123-456" spellings); empty when not found */
     fun findCode(text: CharSequence?): String {
         if (text.isNullOrEmpty() || text.length > 200) return ""
         return Regex("(?<!\\d)(\\d{3})[ -]?(\\d{3})(?!\\d)").find(text)?.let { it.groupValues[1] + it.groupValues[2] } ?: ""

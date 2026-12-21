@@ -10,35 +10,35 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 天玑 NPU（MediaTek NeuroPilot，经 LiteRT CompiledModel + litert-npu-runtime-mediatek）声码器。2.1.4-alpha.7 起，测试中。
+ * MediaTek NPU (MediaTek NeuroPilot, via LiteRT CompiledModel + litert-npu-runtime-mediatek) vocoder. Since 2.1.4-alpha.7, testing.
  *
- * 与骁龙 NPU 声码器（QnnVocoder）同一思路：用拆分产物里的 MMVOC16 权重在手机上直接写出 dec 图，NPU 以 fp16 执行，
- * 48k 重采样尾巴留在 CPU（perftest 实测带尾巴的图在天玑 NPU 上算错，2.6 dB）。区别：
- *  - 图直接写成 .tflite（手写 FlatBuffer），布局 NWC：z [1,1,T,C]，h<i> [1,1,L_i,s_i]（就是 har 原序，不用在 CPU 做多相重排），
- *    输出 y [1,1,T·upp,1]；只有 CONV_2D / TRANSPOSE_CONV / LEAKY_RELU / ADD / MUL / TANH，没有 TRANSPOSE、RESHAPE、SLICE。
- *    沙箱原型（onnx2tf 的同一模型 395 个算子 → 本写法 204 个）与 ORT CPU 对比 115.8 dB（丁真 40k）/ 110.6 dB（默认音色 48k）。
- *  - 不用下载组件：LiteRT 与联发科 dispatch / 编译插件随 App（Google Maven，Apache-2.0）；NeuronAdapter 用手机系统自带的。
- *  - 首次为某音色 + 块长在设备上编译（perftest 实测约 4 秒），编译缓存放 <拆分目录>/<stem>.mtk<T>_<版本>.cache/，之后约 0.1 秒加载。
- *  - 首次与 fp32 原生声码器比对（固定样本 + 滞回，阈值同 QnnVocoder），不通过就记结论不再试。
- * 只在「声码器」设为 NPU 时使用（自动模式不试，测试阶段不改天玑默认行为）。
+ * Same idea as the Snapdragon NPU vocoder (QnnVocoder): write the dec graph directly on-device from the MMVOC16 weights in the split artifact, run in fp16 on the NPU,
+ * the 48k resampling tail stays on CPU (perftest measured graphs with the tail computing wrong on the MediaTek NPU, 2.6 dB). Differences:
+ *  - The graph is written directly as .tflite (hand-written FlatBuffer), layout NWC: z [1,1,T,C], h<i> [1,1,L_i,s_i] (har in original order, no polyphase rearrangement on CPU),
+ *    output y [1,1,T*upp,1]; only CONV_2D / TRANSPOSE_CONV / LEAKY_RELU / ADD / MUL / TANH, no TRANSPOSE, RESHAPE, SLICE.
+ *    Sandbox prototype (the same model via onnx2tf: 395 ops -> this writing style: 204 ops) vs ORT CPU 115.8 dB (Dingzhen 40k) / 110.6 dB (default voice/timbre 48k).
+ *  - No component download: LiteRT and the MediaTek dispatch / compiler plugins ship with the app (Google Maven, Apache-2.0); NeuronAdapter uses the phone's built-in one.
+ *  - First compiled on-device per voice/timbre + block length (perftest measured about 4 seconds), compile cache placed at <split dir>/<stem>.mtk<T>_<version>.cache/, afterwards loading takes about 0.1 seconds.
+ *  - First compared against the fp32 native vocoder (fixed samples + hysteresis, threshold same as QnnVocoder), on failure record the conclusion and never retry.
+ * Used only when "vocoder" is set to NPU (auto mode does not try it, and the testing stage does not change MediaTek default behavior).
  */
 object MtkVocoder {
-    /** 进缓存文件名：图写法或 LiteRT 版本变了就重建 */
+    /** Cache file name infix: rebuilt when the graph writing style or LiteRT version changes */
     const val VERSION = "g1-lrt242"
     private const val RULE = 1
 
     private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     /**
-     * mtknpu8：天玑 NPU 进程内「读写闸」。推理（声码器 / HuBERT / 音高）拿读锁，可并行；从缓存加载新模型拿写锁，
-     * 期间不开始新的推理。MT6991 实测（12-12 23:34）：热切换时新音色在后台加载 NPU 声码器，与旧音色正在跑的 NPU 推理撞在一起，
-     * 旧音色那一块卡了 3002 ms、新模型准备也拖到 3443 ms（同一机器不撞时约 0.6 s），旧音色断流 + 积压 2.3 s。
-     * 首次编译（缓存为空）不拿写锁：编译要 4–16 s，拿锁会让旧音色整段停住；写锁最多等 [GATE_WAIT_MS]，等不到就不等。
+     * mtknpu8: in-process "read/write gate" for the MediaTek NPU. Inference (vocoder / HuBERT / pitch) takes a read lock and may run in parallel; loading a new model from cache takes the write lock,
+     * during which no new inference starts. MT6991 measured (12-12 23:34): during a hot voice/timbre switch the new voice/timbre's NPU vocoder loaded in the background and collided with the old voice/timbre's running NPU inference,
+     * the old voice/timbre's block stalled 3002 ms, new-model preparation dragged to 3443 ms (about 0.6 s without collision on the same machine), old voice/timbre stream break + 2.3 s backlog.
+     * First compile (empty cache) takes no write lock: compiling takes 4-16 s and holding the lock would stall the old voice/timbre entirely; the write lock waits at most [GATE_WAIT_MS], and does not wait if unavailable.
      */
     @PublishedApi internal val gate = java.util.concurrent.locks.ReentrantReadWriteLock(true)
     private const val GATE_WAIT_MS = 1500L
     internal inline fun <T> infer(block: () -> T): T { val l = gate.readLock(); l.lock(); try { return block() } finally { l.unlock() } }
-    /** 从缓存加载时拿写锁；返回是否拿到（拿到要 [unloadGate]） */
+    /** Take the write lock when loading from cache; returns whether taken (release with [unloadGate] when taken) */
     internal fun loadGate(fresh: Boolean, what: String): Boolean {
         if (fresh) return false
         val ok = runCatching { gate.writeLock().tryLock(GATE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }.getOrDefault(false)
@@ -49,7 +49,7 @@ object MtkVocoder {
     private val rejectSnr = ThreadLocal<Double?>()
     fun lastRejectSnr(): Double? = rejectSnr.get()
 
-    /** 天玑 + Android 12 及以上 + LiteRT 认为本机可用；结果缓存 */
+    /** MediaTek + Android 12 or later + LiteRT considers this device usable; result cached */
     val supported: Boolean by lazy {
         if (!CpuPin.mediaTek || android.os.Build.VERSION.SDK_INT < 31) return@lazy false
         val ok = runCatching { com.google.ai.edge.litert.NpuCompatibilityChecker.Mediatek.isDeviceSupported() }
@@ -61,12 +61,12 @@ object MtkVocoder {
 
     internal fun soc(): String = if (android.os.Build.VERSION.SDK_INT >= 31) "${android.os.Build.SOC_MANUFACTURER} ${android.os.Build.SOC_MODEL}" else android.os.Build.HARDWARE
 
-    /** App 的 native 库目录（LiteRT 在这里找联发科编译插件 / dispatch 库）；shell 进程里也能用 classLoader 找到 */
+    /** The app's native library directory (LiteRT looks up the MediaTek compiler plugin / dispatch libraries here); also findable via classLoader in the shell process */
     fun libDir(): String? = runCatching {
         (MtkVocoder::class.java.classLoader as? dalvik.system.BaseDexClassLoader)?.findLibrary("LiteRtDispatch_MediaTek")?.let { File(it).parent }
     }.getOrNull()
 
-    // ------------------------------------------------------------ TFLite 写出（手写 FlatBuffer，schema v3）
+    // ------------------------------------------------------------ TFLite writing (hand-written FlatBuffer, schema v3)
 
     private const val ADD = 0; private const val CONV_2D = 3; private const val MUL = 18; private const val TANH = 28
     private const val TRANSPOSE_CONV = 67; private const val LEAKY_RELU = 98
@@ -85,7 +85,7 @@ object MtkVocoder {
         fun len(x: Int) = ts[x].shape[2]
         fun ch(x: Int) = ts[x].shape[3]
 
-        /** CONV_2D（1D 卷积，SAME，stride 1）：w 按 [co][1][k][ci] 填 */
+        /** CONV_2D (1D convolution, SAME, stride 1): w filled as [co][1][k][ci] */
         fun conv(x: Int, co: Int, ci: Int, k: Int, dil: Int, bias: FloatArray?, p: String, wFill: (ByteBuffer) -> Unit): Int {
             val w = floats("${p}_w", intArrayOf(co, 1, k, ci), co * k * ci, wFill)
             val b = floats("${p}_b", intArrayOf(co), co) { bb -> for (i in 0 until co) bb.putFloat(bias?.get(i) ?: 0f) }
@@ -96,7 +96,7 @@ object MtkVocoder {
             return y
         }
 
-        /** 普通 Conv（ONNX 布局 [co][ci][k]）；只接受 SAME 等价的对称填充 */
+        /** Plain Conv (ONNX layout [co][ci][k]); only accepts symmetric padding equivalent to SAME */
         fun conv(x: Int, c: QnnVocoder.Conv, p: String): Int {
             val co = c.dims[0].toInt(); val ci = c.dims[1].toInt(); val k = c.k
             require(c.stride == 1 && (k - 1) * c.dil % 2 == 0 && c.pad == (k - 1) * c.dil / 2) { "$p：卷积填充 ${c.pad}（k=$k d=${c.dil}）不是 SAME" }
@@ -104,7 +104,7 @@ object MtkVocoder {
             return conv(x, co, ci, k, c.dil, c.b, p) { bb -> for (o in 0 until co) for (kk in 0 until k) for (i in 0 until ci) bb.putFloat(c.w[(o * ci + i) * k + kk]) }
         }
 
-        /** ConvTranspose（ONNX 布局 [ci][co][k]）→ TRANSPOSE_CONV SAME（要求 k - stride = 2·pad，输出 = 输入 × stride） */
+        /** ConvTranspose (ONNX layout [ci][co][k]) -> TRANSPOSE_CONV SAME (requires k - stride = 2*pad, output = input x stride) */
         fun tconv(x: Int, c: QnnVocoder.Conv, p: String): Int {
             val ci = c.dims[0].toInt(); val co = c.dims[1].toInt(); val k = c.k; val s = c.stride
             require(k - s == 2 * c.pad) { "$p：反卷积 k=$k stride=$s pad=${c.pad} 不是 SAME" }
@@ -143,7 +143,7 @@ object MtkVocoder {
         }
     }
 
-    /** 写 dec 图（不含 48k 尾巴）；返回 算子数 */
+    /** Write the dec graph (excluding the 48k tail); returns op count */
     fun writeTflite(sp: QnnVocoder.Spec, t: Int, hasCond: Boolean, out: File): Int {
         val g = G()
         val z = g.input("z", intArrayOf(1, 1, t, sp.cin))
@@ -157,7 +157,7 @@ object MtkVocoder {
             require(g.len(u) == len) { "up$i 输出长度 ${g.len(u)} ≠ $len" }
             val s = st.noiseS; val nk = st.noise.k; val nw = st.noise.w
             val h = g.input("h$i", intArrayOf(1, 1, len, s))
-            // 谐波源 noise_conv（单输入通道、kernel=2s、stride=s）的多相改写：W'[c][p][j] = W[c][(j-1)s+p+s/2]，这里按 [c][1][j][p] 填
+            // Polyphase rewrite of the harmonic-source noise_conv (single input channel, kernel=2s, stride=s): W'[c][p][j] = W[c][(j-1)s+p+s/2], filled here as [c][1][j][p]
             val nc = g.conv(h, co, s, 3, 1, st.noise.b, "noise$i") { bb ->
                 for (c in 0 until co) for (j in 0 until 3) for (p in 0 until s) {
                     val kk = (j - 1) * s + p + s / 2
@@ -192,8 +192,8 @@ object MtkVocoder {
     }
 
     /**
-     * 写 .tflite。图大（HuBERT 约 380 MB）时 FlatBuffer 不放 Java 堆：建在临时文件的内存映射上（shell 进程堆上限常只有 256–512 MB），
-     * 写完再拷到目标文件。
+     * Write .tflite. For large graphs (HuBERT about 380 MB) the FlatBuffer does not go on the Java heap: build it on a temp file's mmap (the shell process heap cap is often only 256-512 MB),
+     * copy to the target file when done.
      */
     internal fun write(g: G, y: Int, out: File, graphName: String = "micmask_dec") {
         val total = g.ts.sumOf { it.bytes.toLong() + 64 } + g.ts.size * 256L + g.ops.size * 256L + (8L shl 20)
@@ -215,7 +215,7 @@ object MtkVocoder {
     private fun writeInto(b: FlatBufferBuilder, g: G, y: Int, out: File, graphName: String) {
         fun ints(xs: IntArray): Int { b.startVector(4, xs.size, 4); for (i in xs.indices.reversed()) b.addInt(xs[i]); return b.endVector() }
         fun offs(xs: List<Int>): Int { b.startVector(4, xs.size, 4); for (i in xs.indices.reversed()) b.addOffset(xs[i]); return b.endVector() }
-        // buffers：0 号为空（规范要求）
+        // buffers: buffer 0 is empty (required by spec)
         val bufs = ArrayList<Int>()
         b.startTable(3); bufs += b.endTable()
         val tbuf = IntArray(g.ts.size)
@@ -257,9 +257,9 @@ object MtkVocoder {
         out.delete(); require(tmp.renameTo(out)) { "写 ${out.name} 失败" }
     }
 
-    // ------------------------------------------------------------ 运行
+    // ------------------------------------------------------------ Run
 
-    /** 只覆盖 getCacheDir 的 Context：Environment.create(context, …, enableCompilerCache=true) 只用它取缓存目录（perftest 同法） */
+    /** Overrides only the Context of getCacheDir: Environment.create(context, ..., enableCompilerCache=true) only uses it for the cache directory (same method as perftest) */
     private class CacheCtx(private val dir: File) : android.content.ContextWrapper(null) {
         override fun getCacheDir(): File = dir
     }
@@ -276,7 +276,7 @@ object MtkVocoder {
 
         init { require(ins.size == 1 + (if (hasCond) 1 else 0) + sp.stages.size) { "LiteRT 输入个数 ${ins.size} 不对" } }
 
-        /** 与 NeonVocoder.Dec.run 同样的接口：z[C*T] har[T*upp] cond[c0]? → 48k 波形 [T*480] */
+        /** Same interface as NeonVocoder.Dec.run: z[C*T] har[T*upp] cond[c0]? -> 48k waveform [T*480] */
         @Synchronized fun run(z: FloatArray, tt: Int, har: FloatArray, cond: FloatArray?): FloatArray {
             require(tt == t) { "块长 $tt 与 NPU 图 $t 不符" }
             val c = sp.cin
@@ -296,8 +296,8 @@ object MtkVocoder {
     }
 
     /**
-     * 为拆分产物准备天玑 NPU 声码器。t = 前半图 z 的帧数（块长相关）。
-     * 文件：<拆分目录>/<stem>.mtk<T>_<VERSION>.tflite / .cache/（编译缓存）/ .json（校验结论，不通过就不再试）。
+     * Prepare the MediaTek NPU vocoder for a split artifact. t = front-half graph z frame count (block-length dependent).
+     * Files: <split dir>/<stem>.mtk<T>_<VERSION>.tflite / .cache/ (compile cache) / .json (verification conclusion, never retry on failure).
      */
     fun open(split: NeonVocoder.Split, t: Int, samples: List<Triple<FloatArray, FloatArray, FloatArray?>>?,
              ref: ((FloatArray, Int, FloatArray, FloatArray?) -> FloatArray)?): Dec? {
@@ -309,23 +309,23 @@ object MtkVocoder {
         try { return openBody(split, t, samples, ref) } finally { crashExit(base) }
     }
 
-    // ------------------------------------------------------------ 崩溃保护
-    // alpha.7 真机（OPPO PKM110 / MT6897）：联发科 Neuron 编译器在 NeuronCompilation_finish 里段错误，整个注入进程崩溃，
-    // 结论还没写就死了，于是每次重启都再编译一次、再崩（21:25–21:27 连崩 4 次）。现在编译 / 试跑 / 校验前先写「进行中」标记，
-    // 正常结束（成功或 Java 层失败）删掉；下次打开时标记还在 = 上次在这一步进程死了。连续 2 次就判本机不可用，并在同目录记一个
-    // 本机崩溃文件，之后这个目录里的天玑 NPU（声码器 / HuBERT）都不再试，避免换个块长又崩一轮。
+    // ------------------------------------------------------------ Crash protection
+    // alpha.7 real device (OPPO PKM110 / MT6897): the MediaTek Neuron compiler segfaulted in NeuronCompilation_finish, the whole injection process crashed,
+    // dying before the conclusion was written, so every restart recompiled and recrashed (4 consecutive crashes 21:25-21:27). Now write an "in progress" marker before compiling / trial-running / verifying,
+    // delete it on normal completion (success or Java-layer failure); if the marker is still there next open = the process died at this step last time. 2 consecutive times judges this device unavailable, and records a
+    // this-device crash file in the same directory, after which the MediaTek NPU (vocoder / HuBERT) in this directory is never tried, avoiding a fresh crash round per block length.
     private const val CRASH_LIMIT = 2
     private fun crashFile(dir: File) = File(dir, ".mtk_npu_crash_$VERSION.json")
-    /** 本目录之前因进程崩溃判定过天玑 NPU 不可用：返回原因 */
+    /** This directory previously judged the MediaTek NPU unavailable due to a process crash: returns the reason */
     internal fun crashedHere(dir: File): String? = crashFile(dir).takeIf { it.isFile }?.let { f ->
         runCatching { org.json.JSONObject(f.readText()).optString("why") }.getOrDefault("?")
     }
-    /** 返回 false = 不要再试（已判定崩溃） */
+    /** Return false = do not retry (crash already judged) */
     internal fun crashEnter(base: File, meta: File, what: String): Boolean {
         val dir = base.parentFile ?: return true
         crashedHere(dir)?.let { L.w("$what：本机之前在天玑 NPU 编译 / 试跑时进程崩溃（$it），不再尝试，用 CPU；删除 ${crashFile(dir).name} 可重试"); return false }
         val mark = File(base.path + ".running")
-        // 标记内容「次数 pid」（mtknpu5 起带 pid，App 据上次退出原因按 pid 清除，见 clearStaleMarks）
+        // Marker content "count pid" (since mtknpu5 carries pid; the app clears by pid according to the last exit reason, see clearStaleMarks)
         val n = if (mark.isFile) runCatching { mark.readText().trim().split(' ')[0].toInt() }.getOrDefault(1) else 0
         if (n >= CRASH_LIMIT) {
             val why = "连续 $n 次在编译 / 试跑 ${base.name} 时进程退出（多半是联发科 Neuron 编译器崩溃）· ${soc()}"
@@ -341,10 +341,10 @@ object MtkVocoder {
     }
     internal fun crashExit(base: File) { File(base.path + ".running").delete(); synchronized(active) { active.remove(base.path) } }
 
-    // mtknpu5：用户退出 / 划掉后台 / 停止变声导致的进程结束不算崩溃。正在编译的标记记在 active 里，
-    // 主动退出（注入进程自清理 guardExit、App 进程正常结束）前调 [clearRunningMarks] 删掉；只有原生崩溃（SIGSEGV 等）才会把标记留下。
+    // mtknpu5: process exits from user exit / background swipe / stopping conversion do not count as crashes. In-progress compile markers are recorded in active,
+    // deleted by calling [clearRunningMarks] before proactive exits (the injection process's self-cleanup guardExit, normal app-process exit); only native crashes (SIGSEGV, etc.) leave markers behind.
     private val active = HashSet<String>()
-    /** 主动退出前调用：删掉本进程正在编译 / 试跑的「进行中」标记，返回删了几个 */
+    /** Called before a proactive exit: deletes this process's in-progress compile / trial-run markers, returns how many */
     fun clearRunningMarks(why: String): Int {
         val xs = synchronized(active) { active.toList().also { active.clear() } }
         for (p in xs) File("$p.running").delete()
@@ -352,8 +352,8 @@ object MtkVocoder {
         return xs.size
     }
     /**
-     * App 启动时：上次结束的 App 进程不是崩溃（用户结束 / 划掉后台 / 系统回收等）时，删掉那个 pid 写下的「进行中」标记。
-     * 按 pid 匹配，注入进程（shell）留下的标记不受影响（它自己的主动退出在 guardExit 里清）。
+     * At app startup: when the last ended app process was not a crash (user exit / background swipe / system reclaim, etc.), delete the "in progress" markers written by that pid.
+     * Matched by pid, markers left by the injection process (shell) are unaffected (its own proactive exit clears them in guardExit).
      */
     fun clearStaleMarks(dirs: List<File>, pids: Set<Int>, why: String): Int {
         if (pids.isEmpty()) return 0
@@ -365,7 +365,7 @@ object MtkVocoder {
         return c
     }
 
-    /** 先写 <名>.tmp 再改名：中途被杀只会留下 .tmp，下次重写 */
+    /** Write <name>.tmp first then rename: killed midway leaves only .tmp, rewritten next time */
     internal fun atomicWrite(out: File, write: (File) -> Unit) {
         val tmp = File(out.path + ".tmp"); tmp.delete()
         try { write(tmp) } catch (e: Throwable) { tmp.delete(); throw e }
@@ -373,8 +373,8 @@ object MtkVocoder {
     }
 
     /**
-     * 编译缓存完整性：编译 / 试跑成功后才在缓存旁写 <缓存>.ok。打开前缓存非空却没有 .ok = 上次编译到一半进程没了，
-     * 整个缓存删掉重编（以前会直接拿半截缓存去加载）。缓存为空时顺手删掉旧 .ok。
+     * Compile-cache integrity: write <cache>.ok beside the cache only after compile / trial run succeeds. A non-empty cache without .ok before opening = the process died mid-compile last time,
+     * delete the whole cache and recompile (previously a half cache was loaded directly). When the cache is empty, delete the stale .ok as well.
      */
     internal fun cacheGuard(cache: File, what: String) {
         val ok = File(cache.path + ".ok")
@@ -401,7 +401,7 @@ object MtkVocoder {
         val soc = soc()
         val hasCond = split.cond != null
         var writeMs = 0L
-        // 运行只要结构；权重只在写 tflite 时读（热切换省 Java 堆）
+        // Running needs structure only; weights are read only when writing tflite (saves Java heap on hot switches)
         var sp = QnnVocoder.parse(split.blob, weights = !tfl.isFile || tfl.length() == 0L)
         if (!tfl.isFile || tfl.length() == 0L) {
             val t0 = System.nanoTime()
@@ -416,7 +416,7 @@ object MtkVocoder {
                 return null
             }
             cache.deleteRecursively()
-            sp = QnnVocoder.parse(split.blob, weights = false)   // 写完就丢掉权重，Dec 只留结构
+            sp = QnnVocoder.parse(split.blob, weights = false)   // Discard weights right after writing; Dec keeps structure only
         }
         cacheGuard(cache, "天玑 NPU 声码器")
         cache.mkdirs()
@@ -436,7 +436,7 @@ object MtkVocoder {
         val dec = try { Dec(env, m, sp, t, hasCond, "") } catch (e: Throwable) {
             L.e("天玑 NPU 声码器：建输入输出缓冲失败", e); runCatching { m.close() }; runCatching { env.close() }; return null
         }
-        // 稳态单块耗时（3 次取中位）：明显偏慢多半是部分算子回落 CPU，写进日志方便看
+        // Steady-state per-block time (median of 3): markedly slow usually means some ops fell back to CPU, written to the log for visibility
         val runMs = samples?.firstOrNull()?.let { (z, har, cond) ->
             runCatching {
                 dec.run(z, t, har, cond)

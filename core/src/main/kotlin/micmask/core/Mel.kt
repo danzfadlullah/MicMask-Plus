@@ -9,18 +9,18 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * RMVPE 用的 log-mel 前端，严格对齐 librosa + torch.stft 的口径：
+ * Log-mel frontend for RMVPE, strictly matching librosa + torch.stft conventions:
  *
  *   MelSpectrogram(False, 128, 16000, 1024, 160, None, 30, 8000)
  *     -> librosa.filters.mel(sr=16000, n_fft=1024, n_mels=128,
  *                            fmin=30, fmax=8000, htk=True, norm='slaney')
- *     -> torch.stft(center=True, window=torch.hann_window(1024))  // periodic 汉宁窗
+ *     -> torch.stft(center=True, window=torch.hann_window(1024))  // periodic Hann window
  *     -> magnitude -> mel -> log(clamp(min=1e-5))
  *
- * 三个容易踩的坑：
- *  1. htk=True 用 HTK 梅尔刻度 2595*log10(1+f/700)，不是 Slaney 的
- *  2. norm='slaney' 会乘 2/(高频-低频) 的面积归一化
- *  3. torch.hann_window 默认 periodic=True（分母是 N 不是 N-1）
+ * Three easy pitfalls:
+ *  1. htk=True uses the HTK mel scale 2595*log10(1+f/700), not Slaney's
+ *  2. norm='slaney' multiplies by the area normalization 2/(high-low)
+ *  3. torch.hann_window defaults to periodic=True (denominator N, not N-1)
  */
 object Mel {
 
@@ -34,13 +34,13 @@ object Mel {
 
     private val BINS = N_FFT / 2 + 1   // 513
 
-    /** 稀疏三角滤波器组：每行只存非零区间 */
+    /** Sparse triangular filterbank: each row stores only its nonzero span */
     class Sparse(val start: IntArray, val weights: Array<DoubleArray>)
 
     val filterbank: Sparse by lazy { buildFilterbank() }
 
     private val hann: DoubleArray by lazy {
-        // torch.hann_window(1024) —— periodic=True
+        // torch.hann_window(1024) -- periodic=True
         DoubleArray(N_FFT) { 0.5 - 0.5 * cos(2.0 * PI * it / N_FFT) }
     }
 
@@ -84,20 +84,20 @@ object Mel {
         return Sparse(start, weights)
     }
 
-    /** reflect 填充（对齐 torch.stft 的 pad_mode="reflect"） */
+    /** Reflect padding (matching torch.stft's pad_mode="reflect") */
     private fun reflectPad(x: FloatArray, pad: Int): FloatArray {
         val n = x.size
         require(n > 1) { "音频太短" }
         val out = FloatArray(n + 2 * pad)
         x.copyInto(out, pad)
-        // 左
+        // Left
         for (i in 0 until pad) {
             var idx = pad - i
-            // reflect: 以样本 0 为轴
+            // reflect: mirror around sample 0
             while (idx >= n) idx = 2 * n - idx - 2
             out[pad - 1 - i] = x[idx]
         }
-        // 右
+        // Right
         for (i in 0 until pad) {
             var idx = n - 2 - i
             while (idx < 0) idx = -idx
@@ -121,7 +121,7 @@ object Mel {
         }
     }
 
-    /** 返回 (N_MELS, nFrames) 的 log-mel 谱 */
+    /** Returns the (N_MELS, nFrames) log-mel spectrogram */
     fun logMel(x16k: FloatArray): Array<FloatArray> = calculate(x16k, null, IntRange.EMPTY, 0)
 
     private fun calculate(x16k: FloatArray, previous: Array<FloatArray>?, shared: IntRange, shift: Int): Array<FloatArray> {

@@ -13,8 +13,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
 /**
- * 文件变声期间的前台服务（借鉴 mobile-rvc）：切到后台不被杀，通知栏显示分段进度，可点「取消」。
- * 进度由 MainViewModel 调 update() 刷新（限 4 次/秒）。
+ * Foreground service during file voice conversion (borrowed from mobile-rvc): not killed when backgrounded,
+ * shows segmented progress in the notification bar, with a tappable "Cancel".
+ * Progress is refreshed by MainViewModel calling update() (rate-limited to 4 times/second).
  */
 class FileVcService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -26,7 +27,7 @@ class FileVcService : Service() {
             ServiceCompat.startForeground(this, NID, note(applicationContext),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         }.onFailure { L.w("文件变声前台服务启动失败：${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
-        // round5：转换在 startForeground 之前就结束 / 失败 → 挂上前台后再停（不在前台之前 stopService，否则系统让 App 崩溃）
+        // round5: conversion finished / failed before startForeground -> stop only after foreground is attached (stopService before foreground would crash the App)
         if (gate.onForeground()) { L.i("文件变声前台服务：已提前结束，挂上前台后立即停止"); stopSelf() }
         return START_NOT_STICKY
     }
@@ -38,7 +39,7 @@ class FileVcService : Service() {
     }
 
     companion object {
-        /** round5：startForegroundService 与 startForeground / stopService 的配对（见 repo.FgStopGate） */
+        /** round5: pairing of startForegroundService with startForeground / stopService (see repo.FgStopGate) */
         private val gate = com.taocrypt.micmask.repo.FgStopGate()
         private const val NID = 7311
         private const val CH = "file_vc"

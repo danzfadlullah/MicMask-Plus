@@ -1,14 +1,14 @@
 package com.taocrypt.micmask
 
 /**
- * 本地音色过多时折叠（纯逻辑，便于单测）。
+ * Collapse when there are too many local voices (pure logic, easy to unit test).
  *
- * 阈值：超过 [FOLD_ABOVE] = 8 个才折叠，折叠后显示前 [SHOW] = 6 个 +「展开全部」。
- * - 一张音色卡片约 72 dp（含间距），手机一屏除去顶部状态卡和「本地音色」标题，大约放得下 6 张；
- *   再多就把下面的「导入模型」和「模型仓库」挤出首屏，所以折叠后留 6 个。
- * - 7、8 个时只多 1–2 张，折起来反而多点一下，不划算；所以 9 个起才折叠，且至少藏起 3 个。
- * - 选中的音色排在 6 个之后时，把它换到第 6 位一起显示（不改实际顺序），保证当前音色始终看得见。
- * - 置顶的音色本来就排在最前，自然在显示范围里。
+ * Threshold: fold only when there are more than [FOLD_ABOVE] = 8, showing the first [SHOW] = 6 plus "expand all".
+ * - One voice card is about 72 dp (including spacing); one phone screen holds about 6 after the top status card and the "Local voices" heading;
+ *   more would push "Import model" and "Model repository" below the first screen, so folding keeps 6.
+ * - At 7-8 voices there are only 1-2 extra cards, and folding would just cost an extra tap, so fold from 9 and hide at least 3.
+ * - If the selected voice ranks after the first 6, swap it into position 6 and show it together (actual order unchanged), so the current voice is always visible.
+ * - Pinned voices are already at the front, so they are naturally in the visible range.
  */
 object VoiceFold {
     const val FOLD_ABOVE = 8
@@ -16,7 +16,7 @@ object VoiceFold {
 
     fun folds(total: Int): Boolean = total > FOLD_ABOVE
 
-    /** 折叠时要显示的音色（顺序与 [all] 一致）；不折叠 / 已展开时返回 [all] */
+    /** Voices to show when folded (same order as [all]); returns [all] when not folded / expanded */
     fun <T> visible(all: List<T>, selected: T?, expanded: Boolean): List<T> {
         if (expanded || !folds(all.size)) return all
         val head = all.take(SHOW)
@@ -25,8 +25,8 @@ object VoiceFold {
     }
 
     /**
-     * 拖动排序：显示列表里的（原位置, 新位置）→ 完整列表里的（原位置, 新位置）；显示列表是完整列表的子序列。
-     * 往下拖到「补显示的选中音色」那一格时，落在它前面一个可见音色的位置（不会一下跳到很靠后的实际位置）。
+     * Drag reorder: (old position, new position) in the displayed list -> (old position, new position) in the full list; the displayed list is a subsequence of the full list.
+     * Dragging down onto the cell of the "injected selected voice" lands at the position of the visible voice just before it (won't jump to a much later actual position).
      */
     fun <T> fullMove(all: List<T>, shown: List<T>, from: Int, to: Int): Pair<Int, Int> {
         val f = shown.getOrNull(from)?.let { all.indexOf(it) } ?: return -1 to -1

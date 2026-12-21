@@ -17,14 +17,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 class MainActivity : ComponentActivity() {
 
     private var vmRef: MainViewModel? = null
-    /** uiround2：快捷设置磁贴请求开始变声（界面还没建好时先记下，ViewModel 就绪后执行） */
+    /** uiround2: quick-settings tile requested starting voice conversion (remember it before the UI exists, run it once the ViewModel is ready) */
     private var tileToggle = false
 
-    /** 首帧画完前一直保留启动页，避免露出空白窗口 */
+    /** Keep the splash screen until the first frame is drawn, to avoid showing a blank window */
     @Volatile private var firstFrame = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 上次启动崩溃 → 先去 :crash 进程的提示页（导出日志 / 安全模式 / 忽略），这里什么都不初始化
+        // Previous launch crashed -> go to the :crash process prompt page first (export log / safe mode / ignore); initialize nothing here
         if (CrashGuard.onLaunch(applicationContext)) {
             super.onCreate(savedInstanceState)
             CrashActivity.open(this, "prompt")
@@ -34,10 +34,10 @@ class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         val t0 = SystemClock.uptimeMillis()
-        // 首帧就绪或最多 0.8 秒后放行
+        // Proceed once the first frame is ready, or after at most 0.8 seconds
         splash.setKeepOnScreenCondition { !firstFrame && SystemClock.uptimeMillis() - t0 < 800 }
         splash.setOnExitAnimationListener { p ->
-            // 退场：背景和图标整体一起淡出（同 GitHub），图标不单独停留
+            // Exit: background and icon fade out together (like GitHub); the icon does not stay behind alone
             p.view.animate().alpha(0f).setDuration(180)
                 .setInterpolator(android.view.animation.AccelerateInterpolator())
                 .withEndAction { p.remove() }.start()
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         L.init(applicationContext)
         I18n.init(applicationContext)
         if (savedInstanceState == null) handleIntent(intent)
-        // 启动检查：开关关闭时也查，只为强制更新（Updater 内部只在强制时弹框）
+        // Launch check: also check when the switch is off, only for forced updates (Updater only pops up when forced)
         com.taocrypt.micmask.update.Updater.check(applicationContext, silent = true)
         setContent {
             val vm: MainViewModel = viewModel()
@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
             vmRef?.let { runTileToggle(it) }
         }
         if (i?.getBooleanExtra("open_update", false) == true) com.taocrypt.micmask.update.Updater.dialog.value = true
-        // 从 QQ/微信/文件管理器「分享」或「打开方式」进来（借鉴 mobile-rvc）：交给界面按扩展名分流
+        // Entered via "Share" or "Open with" from QQ/WeChat/a file manager (borrowed from mobile-rvc): let the UI dispatch by extension
         val uris = when (i?.action) {
             android.content.Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
             android.content.Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
             else -> emptyList()
         }
         if (uris.isNotEmpty()) {
-            // 第 6 轮：分享 / 打开方式选的是「导入到 MicMask 音效包」（activity-alias .SfxImport）→ 导入音效包。round10 已删除该别名（只剩「导入到 MicMask」），这里只为兼容旧快捷方式
+            // Round 6: the share/open-with target was "Import into MicMask sound pack" (activity-alias .SfxImport) -> import a sound pack. round10 removed that alias (only "Import into MicMask" remains); kept here only for old shortcuts
             val toSfx = i?.component?.className?.endsWith(".SfxImport") == true
             L.i("收到分享/打开 ${uris.size} 个文件 type=${i?.type}${if (toSfx) "（导入音效包）" else ""}")
             SharedIn.toSfx = toSfx; SharedIn.uris.value = uris; i?.action = null
@@ -87,8 +87,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 磁贴「实时变声」开始：App 在前台，按「开始」按钮同样的 toggleLive() 启动（前台才能启动麦克风前台服务）。
-     * 1.5 秒后若已在变声、且没有弹出缺模型 / 权限说明，就把 App 退到后台回到原来的应用；否则留在 App 里给用户看提示。
+     * Tile "live voice conversion" start: the app is in the foreground, start with toggleLive() just like the "Start" button (the mic foreground service can only start in the foreground).
+     * After 1.5 seconds, if conversion is running and no missing-model / permission explainer popped up, send the app to the background back to the previous app; otherwise stay in the app to show the prompt.
      */
     private fun runTileToggle(vm: MainViewModel) {
         if (!tileToggle) return
@@ -105,21 +105,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // 从系统授权页 / 无障碍设置返回时刷新状态
+    // Refresh status when returning from the system permission page / accessibility settings
     override fun onResume() {
         super.onResume()
         vmRef?.refreshQqWatchState()
         vmRef?.refreshInjectState()
         vmRef?.refreshFloatingState()
         vmRef?.refreshLiveFloat()
-        // 传音「自动连接」：回到前台时恢复接收 / 连上已配对的接收端（开关在传音页「高级」里，默认开）
+        // Audio relay "auto-connect": on returning to the foreground, restore receiving / connect to the paired receiver (switch under "Advanced" on the relay page, on by default)
         if (!CrashGuard.safeMode) com.taocrypt.micmask.link.LinkHub.onForeground()
     }
 }
 
-/** 外部分享/打开方式送进来的文件，界面取走后清空 */
+/** Files sent in via external share/open-with; cleared after the UI takes them */
 object SharedIn {
     val uris = kotlinx.coroutines.flow.MutableStateFlow<List<android.net.Uri>>(emptyList())
-    /** 这批文件是从「导入到 MicMask 音效包」分享 / 打开进来的 */
+    /** This batch of files was shared/opened in via "Import into MicMask sound pack" */
     @Volatile var toSfx = false
 }

@@ -39,8 +39,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * fork: 启动权限门 —— 未授权 Shizuku（且非 ROOT 可用）时全屏阻断，必须授权才能继续。
- * 取代旧版「无授权自动外放」；配合 Task 4b 删普通模式，这里是唯一的入口守卫。
+ * fork: startup permission gate — when Shizuku is not authorised (and ROOT is not usable), block fullscreen until authorised.
+ * Replaces the old "play out loud automatically when unauthorised"; with normal mode removed in Task 4b, this is the sole entry guard.
  * Pakai statusBarsPadding() + navigationBarsPadding() karena halaman ini tidak memakai ChromeTopBar.
  */
 @Composable
@@ -104,8 +104,8 @@ fun PermGatePage(vm: MainViewModel, st: UiState) {
 }
 
 /**
- * fork: 首次运行向导（全屏页，与主 UI 分离）—— 下载必需模型 → 自动测速并采用最优设置。
- * 模型已齐时直接从测速阶段开始（见 EssentialWizard.initialPhase）。
+ * fork: first-run wizard (fullscreen page, separate from the main UI) — download required models → auto-benchmark and adopt the best settings.
+ * When all models are already present, start directly at the benchmark phase (see EssentialWizard.initialPhase).
  * Teks dan aksi dipusatkan agar rapi di layar penuh; aman dari status bar via statusBarsPadding().
  */
 @Composable

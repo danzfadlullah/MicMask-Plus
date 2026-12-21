@@ -17,10 +17,10 @@ import com.taocrypt.micmask.R
 import com.taocrypt.micmask.tr
 
 /**
- * 模型/TTS/素材下载期间的前台服务：常驻进度通知 + 部分唤醒锁。
- * 小米 M332BF、2604FRK1EC、一加 PJD110 上切到后台下载就断（SocketException / 模型下载失败），
- * 推断是后台应用被限网/冻结；前台服务期间应用不算后台（alpha.7）。
- * 下载本身仍在 ViewModel 协程里，这里只负责「保活 + 显示进度」。
+ * Foreground service used during model/TTS/asset downloads: persistent progress notification + partial wake lock.
+ * On the Xiaomi M332BF, 2604FRK1EC, and OnePlus PJD110, switching to the background breaks downloads (SocketException / model download failed),
+ * presumably because background apps are network-throttled / frozen; while a foreground service runs the app does not count as background (alpha.7).
+ * The download itself still runs in a ViewModel coroutine; this service only handles "keep-alive + show progress".
  */
 class DownloadService : Service() {
     private var wake: PowerManager.WakeLock? = null
@@ -32,7 +32,7 @@ class DownloadService : Service() {
             ServiceCompat.startForeground(this, NID, note(applicationContext),
                 if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
         }.onFailure { L.w("下载前台服务启动失败：${it.message}"); gate.onDestroyed(); stopSelf(); return START_NOT_STICKY }
-        // round5：下载在 startForeground 之前就结束了（如没有启用仓库立刻失败）→ 现在已挂上前台，配对后再停
+        // round5: the download finished before startForeground (e.g. failed immediately with no repository enabled) -> now already foreground, stop after pairing
         if (gate.onForeground()) { L.i("下载前台服务：下载已提前结束，挂上前台后立即停止"); stopSelf(); return START_NOT_STICKY }
         if (wake == null) runCatching {
             wake = (getSystemService(POWER_SERVICE) as PowerManager)
@@ -56,7 +56,7 @@ class DownloadService : Service() {
         @Volatile private var sub = ""
         @Volatile private var lastNotify = 0L
         @Volatile private var running = false
-        /** round5：startForegroundService 与 startForeground / stopService 的配对（见 FgStopGate） */
+        /** round5: pairing of startForegroundService with startForeground / stopService (see FgStopGate) */
         private val gate = FgStopGate()
 
         private fun nm(ctx: Context): NotificationManager {
@@ -80,10 +80,10 @@ class DownloadService : Service() {
                 .apply { if (open != null) setContentIntent(open) }.build()
         }
 
-        /** 开始下载时调用（应用在前台时才能启动前台服务）；[topic] = DownloadNetHint.TOPIC_*（网络提示第 3 条资源下载页锚点；原为去腾讯频道搜什么） */
+        /** Called when a download starts (a foreground service can only be started while the app is in the foreground); [topic] = DownloadNetHint.TOPIC_* (network-hint item 3 resource download page anchor; originally what to search on the Tencent Channel) */
         fun start(ctx: Context, what: String, topic: Int = DownloadNetHint.TOPIC_GENERIC) {
             title = tr("Downloading {0}", what); pct = -1; sub = ""; running = true
-            DownloadNetHint.begin(topic)   // dl-net-hint：一次下载只弹一次网络说明
+            DownloadNetHint.begin(topic)   // dl-net-hint: show the network explanation only once per download
             gate.onStartRequested()
             runCatching {
                 val i = Intent(ctx, DownloadService::class.java)
@@ -91,9 +91,9 @@ class DownloadService : Service() {
             }.onFailure { L.w("下载前台服务启动失败：${it.message}"); gate.onDestroyed() }
         }
 
-        /** 进度 0..1；最多每 0.5 s 刷新一次通知 */
+        /** Progress 0..1; refresh the notification at most once every 0.5 s */
         fun progress(ctx: Context, p: Float, name: String) {
-            DownloadNetHint.item(name)   // round7：记下正在下的文件，网络 / 失败提示据此给基础或音色 tag
+            DownloadNetHint.item(name)   // round7: record the file being downloaded; network / failure hints use it to give the base or voice tag
             if (!running) return
             pct = (p * 100).toInt().coerceIn(0, 100); sub = name
             val now = System.currentTimeMillis()
@@ -104,8 +104,8 @@ class DownloadService : Service() {
 
         fun stop(ctx: Context) {
             running = false
-            // round5：服务还没 startForeground 时不能 stopService（系统会抛 ForegroundServiceDidNotStartInTimeException 让主线程崩溃）；
-            // 记下「待停」，onStartCommand 挂上前台后自己 stopSelf
+            // round5: stopService must not be called before the service has called startForeground (the system would throw ForegroundServiceDidNotStartInTimeException and crash the main thread);
+            // record a "pending stop"; onStartCommand stops itself once it has gone foreground
             if (gate.onStopRequested()) runCatching { ctx.stopService(Intent(ctx, DownloadService::class.java)) }
             else L.i("下载前台服务：还没进入前台，等它挂上前台后再停")
         }

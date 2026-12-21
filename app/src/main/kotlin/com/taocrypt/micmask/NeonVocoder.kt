@@ -12,24 +12,24 @@ import kotlin.math.log10
 import kotlin.math.sin
 
 /**
- * 原生 NEON fp16 声码器（NSF-HiFiGAN dec，内核移植自 nasuiyile/mobile-rvc，MIT）。
+ * Native NEON fp16 vocoder (NSF-HiFiGAN dec, kernels ported from nasuiyile/mobile-rvc, MIT).
  *
- * 拆分方式：ORT 跑流式合成器的前半（enc_p / flow / 正弦源，约占 1/10 算力），dec 交给 libmicmask_vocoder.so。
- * 拆分产物在手机上从音色自带的 ONNX 里提取，放在模型目录 .voccache/：
- *   <模型名>__<大小>_<修改时间>_f<格式>.pre.onnx   前半图（ORT 再按 OrtLoad 生成 .ort 缓存）
- *   <模型名>__<大小>_<修改时间>_f<格式>.mmvoc      dec 权重（fp16）+ 48k 重采样尾巴
- *   <模型名>__<大小>_<修改时间>_f<格式>.json       张量名、摘要、首次校验结果
- * 首次校验：原图追加 z/har 输出跑一次，原生结果与 ORT 原输出比 SNR，低于阈值就记为不可用（回退 ORT 整图）。
+ * Split approach: ORT runs the streaming synthesizer's front half (enc_p / flow / sine source, about 1/10 of compute), dec goes to libmicmask_vocoder.so.
+ * Split artifacts are extracted on-device from the ONNX shipped with a voice/timbre, placed in the model directory's .voccache/:
+ *   <model name>__<size>_<mtime>_f<format>.pre.onnx   front-half graph (ORT then generates a .ort cache via OrtLoad)
+ *   <model name>__<size>_<mtime>_f<format>.mmvoc      dec weights (fp16) + 48k resampling tail
+ *   <model name>__<size>_<mtime>_f<format>.json       tensor names, summary, first-verification result
+ * First verification: run the original graph with extra z/har outputs appended, compare the native result with ORT's original output by SNR, below threshold records unavailable (falls back to the ORT full graph).
  */
 object NeonVocoder {
     private const val DIR = ".voccache"
-    /** 校验阈值：原生 fp32 参考 vs ORT QDQ 实测 7–23 dB（QDQ 激活量化噪声），结构错时 ≤0 dB */
+    /** Verification threshold: native fp32 reference vs measured ORT QDQ 7-23 dB (QDQ activation quantization noise), <=0 dB on structural errors */
     private const val CHECK_SNR_DB = 3.0
 
     @Volatile private var lib: Boolean? = null
     @Volatile var loadError: String? = null; private set
 
-    /** so 能否加载（只有 arm64 包里有） */
+    /** Whether the so can load (only present in arm64 packages) */
     fun available(): Boolean {
         lib?.let { return it }
         synchronized(this) {
@@ -41,7 +41,7 @@ object NeonVocoder {
         }
     }
 
-    /** CPU 支持 ARMv8.2 fp16 运算（HWCAP asimdhp + fphp） */
+    /** Whether the CPU supports ARMv8.2 fp16 operations (HWCAP asimdhp + fphp) */
     fun fp16Supported(): Boolean = available() && runCatching { nFp16Supported() }.getOrDefault(false)
 
     @JvmStatic private external fun nFp16Supported(): Boolean
@@ -52,12 +52,12 @@ object NeonVocoder {
     @JvmStatic private external fun nRun(h: Long, z: FloatArray, t: Int, har: FloatArray, cond: FloatArray?, out: FloatArray, fused: Boolean): Int
     @JvmStatic private external fun nFree(h: Long)
 
-    /** 拆分产物 */
+    /** Split artifacts */
     class Split(val pre: File, val blob: File, val z: String, val har: String, val cond: String?, val summary: String, val meta: File)
 
     private fun stem(model: File) = "${model.nameWithoutExtension}__${model.length()}_${model.lastModified()}_f${VocoderSplit.FORMAT}"
 
-    /** 删掉本模型的旧拆分，以及原模型已不存在的拆分 */
+    /** Delete this model's old splits, and splits whose original model no longer exists */
     private fun cleanup(model: File, dir: File) = runCatching {
         val keep = stem(model)
         dir.listFiles()?.forEach { x ->
@@ -68,22 +68,22 @@ object NeonVocoder {
         }
     }
 
-    /** 删模型时调用 */
+    /** Called when deleting a model */
     fun dropCache(model: File) { File(model.parentFile, DIR).listFiles()?.filter { it.name.startsWith(model.nameWithoutExtension + "__") }?.forEach { it.deleteRecursively() } }
     fun size(modelDir: File) = File(modelDir, DIR).walkTopDown().filter { it.isFile }.sumOf { it.length() }
     fun clear(modelDir: File) = File(modelDir, DIR).deleteRecursively()
 
     /**
-     * 取（必要时生成）拆分产物。首次约 1–3 s（解析 + 写文件），之后直接用。
-     * 返回 null = 本模型不支持或首次校验没通过（原因写日志 / json）。
+     * Get (generate if needed) the split artifacts. First time about 1-3 s (parse + write files), afterwards used directly.
+     * Returns null = this model is unsupported or first verification failed (reason written to log / json).
      */
-    /** 本线程最近一次 [prepare] 是否因 Java 堆不够失败（热切换据此在旧音色释放后重试） */
+    /** Whether this thread's most recent [prepare] failed for insufficient Java heap (hot switches retry after the old voice/timbre is released based on this) */
     private val oomTl = ThreadLocal<Boolean>()
     var lastOom: Boolean
         get() = oomTl.get() == true
         set(v) = oomTl.set(v)
 
-    /** Java 堆用量，一行（OOM 日志用） */
+    /** Java heap usage, one line (for OOM logs) */
     fun heapLine(): String = Runtime.getRuntime().let { r -> "堆 ${(r.totalMemory() - r.freeMemory()) shr 20}/${r.maxMemory() shr 20} MB" }
 
     fun prepare(env: OrtEnvironment, model: File, threads: Int): Split? {
@@ -101,7 +101,7 @@ object NeonVocoder {
         if (!runCatching { dir.mkdirs(); dir.isDirectory && dir.canWrite() }.getOrDefault(false)) { L.w("声码器：${dir} 不可写"); return null }
         cleanup(model, dir)
         val t0 = System.nanoTime()
-        // blob 直接流式写盘（以前整份在堆里攒好再写，热切换时和旧音色一起撑爆 512 MB 堆，12-13 iQOO Neo9 Pro）
+        // Stream the blob straight to disk (previously the whole thing was accumulated on the heap then written, blowing the 512 MB heap together with the old voice/timbre during hot switches, 12-13 iQOO Neo9 Pro)
         val blobTmp = File(dir, "$s.mmvoc.tmp")
         val plan = try { VocoderSplit.plan(VocoderSplit.map(model), blobTmp) } catch (e: VocoderSplit.Unsupported) {
             blobTmp.delete()
@@ -116,13 +116,13 @@ object NeonVocoder {
         VocoderSplit.write(plan, pre, pruned = true)
         val tSplit = (System.nanoTime() - t0) / 1_000_000
         L.i("声码器拆分 ${model.name} 用时 ${tSplit}ms：${plan.summary}")
-        // 首次校验：原图 + 额外输出，同一次运行比原生与 ORT
+        // First verification: original graph + extra outputs, compare native vs ORT in the same run
         val check = File(dir, "$s.check.onnx")
         val snr = try {
             VocoderSplit.write(plan, check, pruned = false)
             selfCheck(env, check, blob, plan.z, plan.har, plan.cond, threads)
         } catch (e: Throwable) { L.e("声码器校验出错（下次加载再试）", e); null } finally { check.delete() }
-        if (snr == null || snr.isNaN()) { pre.delete(); blob.delete(); return null }   // 出错不记结论，下次重试
+        if (snr == null || snr.isNaN()) { pre.delete(); blob.delete(); return null }   // On error record no conclusion, retry next time
         val ok = snr >= CHECK_SNR_DB
         val why = "校验 SNR ${"%.1f".format(snr)} dB（阈值 $CHECK_SNR_DB）"
         L.i("声码器校验 ${model.name}：$why → ${if (ok) "通过" else "不通过，回退 ORT"}")
@@ -137,7 +137,7 @@ object NeonVocoder {
         meta.writeText(j.toString())
     }
 
-    /** 合成器测试输入：随机内容特征 + 起伏的 f0（含清音段） */
+    /** Synthesizer test input: random content features + undulating f0 (including unvoiced segments) */
     fun testInput(t: Int, emb: Int, seed: Int): Triple<FloatArray, LongArray, FloatArray> {
         val r = java.util.Random(seed.toLong())
         val ph = FloatArray(t * emb) { r.nextGaussian().toFloat() }
@@ -211,7 +211,7 @@ object NeonVocoder {
         val fp16 = nInfo(h, 3) == 1
         val preChannels = nInfo(h, 4)
         val desc: String = nDescribe(h)
-        /** z[C*T] har[T*upp] cond[c0]? → 48k 波形 [T*480]，结果由调用方持有。 */
+        /** z[C*T] har[T*upp] cond[c0]? -> 48k waveform [T*480], held by the caller. */
         @Synchronized fun run(z: FloatArray, t: Int, har: FloatArray, cond: FloatArray?): FloatArray {
             check(h != 0L) { "声码器已释放" }
             return layout.run({ useFused ->

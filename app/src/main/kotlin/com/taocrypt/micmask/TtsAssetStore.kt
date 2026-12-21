@@ -4,32 +4,32 @@ import android.content.Context
 import java.io.File
 
 /**
- * TTS 侧资源（模型 + 文本前端数据表 + 参考特征）的目录管理。
+ * Directory management for TTS-side resources (models + text-frontend data tables + reference features).
  *
- * ## 目录布局
+ * ## Directory layout
  *
  * ```
- * <ext>/tts/                     外部私有目录优先（adb push 方便）
- *   ├─ 模型
- *   │   bert.onnx                 288.2 MB
- *   │   t2s_prefill.onnx            0.2 MB
- *   │   t2s_decode.onnx             0.2 MB
- *   │   t2s_shared.data           145.3 MB   （prefill/decode 共享权重）
- *   │   t2s_encoder.onnx           10.5 MB
- *   │   t2s_step_embed.onnx         8.8 MB
- *   │   vits.onnx                 161.8 MB
- *   ├─ 文本前端（assets/，约 3.4 MB）
- *   │   symbols.txt / syl.txt / charmap.txt / poly.txt / phrases.txt
- *   │   p2s.txt / bert_vocab.txt
- *   └─ ref/
+ * <ext>/tts/                     external private dir preferred (easy adb push)
+ *   |- models
+ *   |   bert.onnx                 288.2 MB
+ *   |   t2s_prefill.onnx            0.2 MB
+ *   |   t2s_decode.onnx             0.2 MB
+ *   |   t2s_shared.data           145.3 MB   (weights shared by prefill/decode)
+ *   |   t2s_encoder.onnx           10.5 MB
+ *   |   t2s_step_embed.onnx         8.8 MB
+ *   |   vits.onnx                 161.8 MB
+ *   |- text frontend (assets/, about 3.4 MB)
+ *   |   symbols.txt / syl.txt / charmap.txt / poly.txt / phrases.txt
+ *   |   p2s.txt / bert_vocab.txt
+ *   `- ref/
  *       ref_joy.refbin / ref_sad.refbin / ref_angry.refbin / ref_calm.refbin
  * ```
  *
- * 内部私有目录是兜底（首次启动可从 assets 解包，避免外置存储不可用）。
+ * The internal private directory is the fallback (unpacked from assets on first launch, avoiding unavailable external storage).
  */
 object TtsAssetStore {
 
-    /** 模型清单：[文件名] -> 说明。用于 UI 展示与完整性校验 */
+    /** Model manifest: [file name] -> description. Used for UI display and integrity checks */
     val MODELS = linkedMapOf(
         "bert.onnx" to "文本理解（字级 RoBERTa，int8）",
         "t2s_encoder.onnx" to "序列编码器",
@@ -39,10 +39,10 @@ object TtsAssetStore {
         "vits.onnx" to "SoVITS 声码器",
     )
 
-    /** external data，prefill/decode 都要读它，单独列出来提示用户别漏 */
+    /** External data both prefill and decode read; listed separately so the user is reminded not to miss it */
     val SHARED_DATA = "t2s_shared.data"
 
-    /** 文本前端数据表 */
+    /** Text-frontend data tables */
     val ASSETS = listOf(
         "symbols.txt", "syl.txt", "charmap.txt", "poly.txt",
         "phrases.txt", "p2s.txt", "bert_vocab.txt",
@@ -55,19 +55,19 @@ object TtsAssetStore {
 
     fun candidateDirs(ctx: Context): List<File> = listOf(externalDir(ctx), internalDir(ctx))
 
-    /** 当前生效目录（优先外部；都为空则用外部并创建） */
+    /** Currently active directory (external preferred; if all empty, use external and create it) */
     fun dir(ctx: Context): File =
         candidateDirs(ctx).firstOrNull { d ->
             d.listFiles()?.any { it.isFile || it.name == "ref" } == true
-        } ?: Dirs.extOrInternal(externalDir(ctx), internalDir(ctx), "TTS")   // 外部建不出（被清理软件删掉等）改用内部
+        } ?: Dirs.extOrInternal(externalDir(ctx), internalDir(ctx), "TTS")   // external can't be created (deleted by a cleaner app etc.) -> use internal
 
     fun modelsDir(ctx: Context): File = dir(ctx)
 
-    /** 可删的大文件：六个模型 + 共享权重（文本前端和参考特征是 APK 自带的小文件，留着） */
+    /** Deletable large files: the six models + shared weights (text-frontend and reference features are small APK-bundled files, kept) */
     private fun bigFiles(ctx: Context): List<File> =
         candidateDirs(ctx).flatMap { d -> (MODELS.keys + SHARED_DATA).map { File(d, it) } }.filter { it.isFile }
     fun modelBytes(ctx: Context): Long = bigFiles(ctx).sumOf { it.length() }
-    /** 删除合成模型，返回释放的字节数 */
+    /** Delete the synthesis models; returns bytes freed */
     fun deleteModels(ctx: Context): Long {
         var b = 0L
         for (f in bigFiles(ctx)) { b += f.length(); OrtLoad.dropCache(f); f.delete() }
@@ -82,7 +82,7 @@ object TtsAssetStore {
     class Item(val name: String, val note: String, val present: Boolean, val bytes: Long)
 
     class Status(val items: List<Item>, val sharedDataPresent: Boolean) {
-        /** 六个模型 + 共享权重都齐才算可加载 */
+        /** Loadable only when all six models + shared weights are present */
         val ready: Boolean get() = items.all { it.present } && sharedDataPresent
 
         val missing: List<String>
@@ -103,19 +103,19 @@ object TtsAssetStore {
         return Status(items, sd != null)
     }
 
-    /** 文本前端数据表是否齐（缺了 G2P 会退化成全 UNK） */
+    /** Whether all text-frontend data tables are present (missing ones degrade G2P to all-UNK) */
     fun assetsReady(ctx: Context): Boolean =
         ASSETS.all { locate(ctx, it) != null }
 
-    /** 参考特征是否齐 */
+    /** Which reference features are present */
     fun refsReady(ctx: Context): List<String> =
         RefFeatureStore.EMOTIONS.filter { RefFeatureStore.exists(ctx, it) }
 
     /**
-     * 首次启动：把打包进 assets/ 的文本前端数据表解包到工作目录。
+     * First launch: unpack the text-frontend data tables bundled in assets/ into the working directory.
      *
-     * 只负责小文件（几 MB）。大模型走 [ensureExtractedFromAssets]，那里带进度回调。
-     * 注：参考特征 refbin 也由 [ensureExtractedFromAssets] 统一处理（要判魔数版本）。
+     * Small files only (a few MB). Large models go through [ensureExtractedFromAssets], which reports progress.
+     * Note: reference-feature refbin files are also handled centrally by [ensureExtractedFromAssets] (magic-version checked).
      */
     fun unpackTextAssets(ctx: Context): Int {
         val dst = dir(ctx)
@@ -135,9 +135,9 @@ object TtsAssetStore {
         return n
     }
 
-    // ---------------------------------------------------------------- 全量包自动导入
+    // ---------------------------------------------------------------- full-package auto import
 
-    /** assets 里是否带了 TTS 大模型（= 这是全量包） */
+    /** Whether assets bundle the large TTS models (= full package) */
     fun hasBundledModels(ctx: Context): Boolean = try {
         val have = ctx.assets.list("tts").orEmpty().toSet()
         MODELS.any { (name, _) -> name in have }
@@ -145,7 +145,7 @@ object TtsAssetStore {
         false
     }
 
-    /** assets 里实际存在的文件（tts/xxx、tts/ref/xxx），精简包里没有大模型和参考特征 */
+    /** Files actually present in assets (tts/xxx, tts/ref/xxx); slim packages have no large models or reference features */
     private fun bundledPaths(ctx: Context): Set<String> {
         val s = HashSet<String>()
         runCatching { ctx.assets.list("tts").orEmpty().forEach { s += "tts/$it" } }
@@ -154,14 +154,14 @@ object TtsAssetStore {
     }
 
     /**
-     * 把 APK 里的 TTS 资源释放到工作目录：六个模型 + t2s_shared.data +
-     * 文本前端数据表 + 4 条参考特征。
+     * Extract the APK's TTS resources to the working directory: the six models + t2s_shared.data +
+     * text-frontend data tables + 4 reference features.
      *
-     * 与 [unpackTextAssets] 的区别：这个函数**大小比对**做幂等
-     * （610 MB 的模型重传一次代价太大），并且会回调进度。
-     * refbin 额外用魔数判版本 —— v01 少了 phones 段会让 xy_pos 长度对不上基线。
+     * Difference from [unpackTextAssets]: this function is idempotent via **size comparison**
+     * (re-copying 610 MB of models costs too much), and it reports progress.
+     * refbin files additionally get a magic-version check -- v01 lacks the phones segment, which would break xy_pos length vs the baseline.
      *
-     * @return 实际复制的文件数
+     * @return number of files actually copied
      */
     fun ensureExtractedFromAssets(
         ctx: Context,
@@ -170,7 +170,7 @@ object TtsAssetStore {
         val dst = dir(ctx).also { it.mkdirs() }
         val rd = refDir(ctx)
 
-        // 组装任务表：(assets 路径, 目标文件, 是否用魔数判版本)
+        // Job table: (assets path, target file, magic-version checked?)
         val jobs = mutableListOf<Triple<String, File, Boolean>>()
         for ((name, _) in MODELS) jobs += Triple("tts/$name", File(dst, name), false)
         jobs += Triple("tts/$SHARED_DATA", File(dst, SHARED_DATA), false)
@@ -185,9 +185,9 @@ object TtsAssetStore {
         var absent = 0
         for ((assetPath, out, byMagic) in jobs) {
             done++
-            // 精简包不带大模型/参考特征：不存在就跳过，不再逐个报「导入失败」
+            // Slim packages carry no large models / reference features: skip absent ones instead of reporting "import failed" per file
             if (assetPath !in bundled) { absent++; onProgress?.invoke(done, jobs.size, out.name); continue }
-            // refbin 只认当前魔数：旧版 v01 缺 phones 段，必须覆盖重解
+            // refbin accepts only the current magic: legacy v01 lacks the phones segment and must be overwritten
             val upToDate = if (byMagic) {
                 out.exists() && out.length() > 64 && magicOf(out) == RefFeatureStore.MAGIC
             } else {
@@ -220,7 +220,7 @@ object TtsAssetStore {
         -1L
     }
 
-    /** 读文件前 8 字节魔数（失败返回空串） */
+    /** Read the first 8 bytes of a file as magic (empty string on failure) */
     private fun magicOf(f: File): String = runCatching {
         val b = ByteArray(8)
         f.inputStream().use { it.read(b) }

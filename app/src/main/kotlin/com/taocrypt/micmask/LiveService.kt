@@ -12,7 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import com.taocrypt.micmask.inject.MicInjector
 
-/** 前台服务：在 App 进程里跑流式 RVC，保证切到 QQ/微信后不被系统冻结。 */
+/** Foreground service: runs streaming RVC in the App process so switching to QQ/WeChat does not get it frozen by the system. */
 class LiveService : Service() {
 
     companion object {
@@ -20,8 +20,9 @@ class LiveService : Service() {
         private const val CH = "micmask_live"
 
         /**
-         * round7 N12：已 startForegroundService、服务还没走到 onStartCommand（没调 startForeground）。
-         * 这时 stopService 会让系统抛 ForegroundServiceDidNotStartInTimeException、App 闪退（一加 PJZ110：普通变声启动即失败后连点）。
+         * round7 N12: startForegroundService was called but the service has not reached onStartCommand yet (startForeground not called).
+         * Calling stopService then makes the system throw ForegroundServiceDidNotStartInTimeException and crash the App
+         * (OnePlus PJZ110: repeated taps after a normal voice conversion start failure).
          */
         @Volatile private var starting = false
         @Volatile private var pendingStop = false
@@ -33,31 +34,32 @@ class LiveService : Service() {
         }
 
         fun stop(ctx: Context) {
-            // 还没 startForeground：不能直接 stopService，记下来，等 onStartCommand 先 startForeground 再 stopSelf
+            // startForeground not yet called: cannot stopService directly; remember it and stopSelf after startForeground in onStartCommand
             if (starting) { pendingStop = true; pending = null; L.i("LiveService：启动中收到停止，等前台通知挂上后再停"); return }
             ctx.stopService(Intent(ctx, LiveService::class.java))
         }
 
-        /** 普通变声/声卡：只挂常驻通知（不在 App 进程里跑推理） */
+        /** Normal voice conversion / sound card: only a persistent notification (no inference in the App process) */
         fun notifyOnly(ctx: Context) {
             pending = null
             starting = true; pendingStop = false
             ctx.startForegroundService(Intent(ctx, LiveService::class.java))
         }
 
-        /** 通知栏「停止」回调（由 ViewModel 设置，走和 App 内一样的停止流程） */
+        /** Notification-bar "Stop" callback (set by the ViewModel, using the same stop flow as in-App) */
         @Volatile var onStop: (() -> Unit)? = null
         @Volatile var running = false; private set
 
-        /** 悬浮窗开关/模式变化后刷新通知文字与按钮 */
+        /** Refresh notification text and buttons after floating-window toggle / mode changes */
         fun refresh(ctx: Context) {
             if (!running) return
             scheduleNotify(ctx.applicationContext)
         }
 
         /**
-         * 防抖刷新：短时间内多次 notify 会被系统通知限流（约每秒 5 次）丢掉最后一次，
-         * 导致「开启/关闭悬浮窗」按钮停在旧状态。300 ms 后发一次，1200 ms 再补一次。
+         * Debounced refresh: repeated notify calls within a short window lose the last one to system
+         * notification rate limiting (about 5/second), leaving the "enable/disable floating window" button
+         * stuck on its old state. Send once after 300 ms, then again at 1200 ms.
          */
         private val ui by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
         private var appCtx: Context? = null
@@ -101,7 +103,7 @@ class LiveService : Service() {
         I18n.init(applicationContext)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, tr("Live Voice Changing"), NotificationManager.IMPORTANCE_LOW))
-        // round7 N12：第一件事先挂前台通知（startForegroundService 之后必须尽快 startForeground，否则闪退）
+        // round7 N12: attach the foreground notification first thing (must startForeground promptly after startForegroundService, otherwise crash)
         runCatching { goForeground() }.onFailure { L.w("LiveService：挂前台通知失败：${it.message}") }
         starting = false
         if (pendingStop) {
@@ -129,7 +131,7 @@ class LiveService : Service() {
             }
         }
         running = true
-        // 悬浮窗可能先于/后于通知创建：延迟补刷一次，按钮文字以 LiveFloatService.running 为准
+        // The floating window may be created before or after the notification: refresh once more after a delay; button text follows LiveFloatService.running
         scheduleNotify(applicationContext)
 
         val p = pending ?: return START_NOT_STICKY
@@ -142,8 +144,8 @@ class LiveService : Service() {
 
     private fun goForeground() {
         val n = build(this)
-        // 系统权限模式：真麦在 App 进程里录，切到后台要靠 microphone 类型的前台服务才不被系统静音（Android 11+）。
-        // 其他模式仍只用 mediaPlayback（录音在 shell 进程），这里不进
+        // System permission mode: the real mic is recorded in the App process; a microphone-type foreground service is needed in the background to avoid system muting (Android 11+).
+        // Other modes still use only mediaPlayback (recording is in the shell process) and do not enter here
         if (Build.VERSION.SDK_INT >= 30 && MicInjector.privMode && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) }
                 .onFailure { L.w("系统权限模式：麦克风前台服务启动失败（${it.message}），退回媒体播放类型，切后台后录音可能被静音"); startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
@@ -160,7 +162,7 @@ class LiveService : Service() {
                 val names = ModelStore.liveNames(applicationContext)
                 val err = MicInjector.sendLiveModels(applicationContext, names)
                 if (err != null) throw IllegalStateException(tr("Failed to transfer models: {0}", err))
-                // 推理放在 shell 进程里跑：App 切到后台会被系统降频/冻结（日志里出现过 11~28 s 停顿），shell 进程不会
+                // Run inference in the shell process: when the App is backgrounded the system throttles/freezes it (11-28 s stalls seen in logs); the shell process is spared
                 MicInjector.startLive(applicationContext, target, semis,
                     source, external = true,
                     primeMs = 380, rvcInShell = true) { msg ->

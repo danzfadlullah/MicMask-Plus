@@ -66,10 +66,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.DecimalFormat
 
-/** 赞赏墙：读 Beacon 赞助接口（/v1/<app>/sponsors），失败时用 GitHub 上的 sponsors.json；格式相同。 */
+/** Sponsor wall: read the Beacon sponsor API (/v1/<app>/sponsors); on failure fall back to sponsors.json on GitHub; same format. */
 internal data class SponsorPlan(val id: String, val title: String, val price: Double, val desc: String)
 
-/** 缓存名单里的档位（Beacon 接口才有 plans；没有时返回空，由调用方用默认档位） */
+/** Tier in the cached list (only the Beacon API has plans; return empty when absent so the caller uses the default tier) */
 internal fun cachedPlans(ctx: Context): List<SponsorPlan> = runCatching {
     val arr = JSONObject(Prefs.main(ctx).getString(KEY, null) ?: return emptyList()).optJSONArray("plans") ?: return emptyList()
     (0 until arr.length()).map { i -> arr.getJSONObject(i).let { SponsorPlan(it.optString("id"), it.optString("title"), it.optDouble("price", 0.0), it.optString("desc")) } }
@@ -78,12 +78,12 @@ internal fun cachedPlans(ctx: Context): List<SponsorPlan> = runCatching {
 
 private data class Sponsor(val name: String, val avatar: String, val amount: Double, val remark: String, val expire: Long, val since: Long = 0, val last: Long = 0,
                            val contributor: Boolean = false, val commits: Int = 0) {
-    /** 旧名单没有 expire 字段时当作在期 */
+    /** When an old list has no expire field, treat it as current */
     val active: Boolean get() = expire <= 0 || expire * 1000 > System.currentTimeMillis()
 }
 private data class SponsorDoc(val count: Int, val total: Double, val list: List<Sponsor>, val contributors: List<Sponsor> = emptyList())
 
-/** 头像：avatar 优先；没有时填了 QQ 号就用 QQ 官方头像接口 */
+/** Avatar: prefer avatar; if absent but a QQ number is given, use QQ's official avatar API */
 private fun avatarOf(o: JSONObject): String = o.optString("avatar").ifBlank {
     o.optString("qq").filter { it.isDigit() }.takeIf { it.length in 5..12 }?.let { "https://q1.qlogo.cn/g?b=qq&nk=$it&s=100" } ?: ""
 }
@@ -99,7 +99,7 @@ private fun parse(text: String): SponsorDoc? = runCatching {
             contributor = o.optString("kind") == "contributor")
     }
     val list = all.filterNot { it.contributor }
-    // 贡献者：sponsors 里 kind=contributor 的（后台手动加）+ contributors 数组（后台从 GitHub 拉取并缓存），按名字去重
+    // Contributors: entries in sponsors with kind=contributor (added manually in the backend) + the contributors array (fetched from GitHub in the backend and cached), deduplicated by name
     val ca = j.optJSONArray("contributors")
     val cons = (all.filter { it.contributor } + (0 until (ca?.length() ?: 0)).map { i ->
         val o = ca!!.getJSONObject(i)
@@ -117,7 +117,7 @@ private fun get(url: String, limit: Int = 2 shl 20): ByteArray? = runCatching {
     if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }.takeIf { it.size <= limit }
 }.getOrNull()
 
-/** Beacon SDK 的赞赏墙 → 本地缓存格式（与 GitHub sponsors.json 同构，parse 可读） */
+/** Beacon SDK sponsor wall → local cache format (isomorphic to GitHub sponsors.json; parse can read it) */
 private fun wallJson(w: com.taocrypt.beacon.SponsorWall): String {
     val j = JSONObject().put("count", w.count).put("total", w.total)
     j.put("plans", org.json.JSONArray().apply { w.plans.forEach { put(JSONObject().put("id", it.id).put("title", it.title).put("price", it.price).put("desc", it.desc)) } })
@@ -133,7 +133,7 @@ private fun wallJson(w: com.taocrypt.beacon.SponsorWall): String {
 }
 
 private suspend fun loadSponsors(ctx: Context): SponsorDoc? {
-    // Beacon SDK 优先（实时），GitHub Action 生成的 sponsors.json 兜底
+    // Beacon SDK first (real-time), falling back to the GitHub Action-generated sponsors.json
     if (com.taocrypt.micmask.BeaconHub.enabled) {
         val w = kotlinx.coroutines.suspendCancellableCoroutine<com.taocrypt.beacon.SponsorWall?> { c -> com.taocrypt.beacon.Beacon.fetchSponsors { if (c.isActive) c.resumeWith(Result.success(it)) } }
         if (w != null) {
@@ -171,7 +171,7 @@ private suspend fun loadAvatar(url: String): ImageBitmap? {
 }
 
 
-/** 预览用示例名单（只在本机显示，不联网、不写缓存）：赞赏墙卡片长按切换 */
+/** Sample list for preview (displayed locally only, no network, no cache write): long-press the sponsor-wall card to toggle */
 private fun demoDoc(): SponsorDoc {
     val now = System.currentTimeMillis() / 1000
     val names = listOf("小鹿乱撞", "夜猫子阿杰", "Kirito", "柠檬不酸", "momo", "一只咸鱼", "星河长明", "阿乌", "Lumi", "南瓜粥",
@@ -187,16 +187,16 @@ private fun demoDoc(): SponsorDoc {
     return SponsorDoc(list.size, list.sumOf { it.amount }, list, cons)
 }
 
-/** 秒级时间戳 → 日期；0 表示旧名单没有该字段 */
+/** Second-level timestamp → date; 0 means an old list lacks this field */
 private fun day(sec: Long, pat: String = "yyyy-MM-dd") = if (sec <= 0) "" else java.text.SimpleDateFormat(pat, java.util.Locale.getDefault()).format(java.util.Date(sec * 1000))
-/** 按爱发电档位（累计金额）分色：1月¥5 / 3月¥15 / 半年¥28.2 / 1年¥54 / 2年¥103.2 / 3年¥151.2 */
+/** Colours by Afdian tier (cumulative amount): 1 month ¥5 / 3 months ¥15 / 6 months ¥28.2 / 1 year ¥54 / 2 years ¥103.2 / 3 years ¥151.2 */
 private fun tierColor(amount: Double): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when {
-    amount >= 151.2 -> 0xFFE0A030   // 3 年：金
-    amount >= 103.2 -> 0xFFE0607A   // 2 年：玫红
-    amount >= 54.0 -> 0xFF9A6CE0    // 1 年：紫
-    amount >= 28.2 -> 0xFF4C8DF0    // 半年：蓝
-    amount >= 15.0 -> 0xFF2FB39A    // 3 个月：青
-    else -> 0xFF8A94A6              // 1 个月：灰蓝
+    amount >= 151.2 -> 0xFFE0A030   // 3 years: gold
+    amount >= 103.2 -> 0xFFE0607A   // 2 years: rose
+    amount >= 54.0 -> 0xFF9A6CE0    // 1 year: purple
+    amount >= 28.2 -> 0xFF4C8DF0    // 6 months: blue
+    amount >= 15.0 -> 0xFF2FB39A    // 3 months: teal
+    else -> 0xFF8A94A6              // 1 month: slate blue-grey
 })
 private fun yuan(v: Double) = "¥" + DecimalFormat("#,##0.##").format(v)
 
@@ -220,7 +220,7 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
         val d = if (demo) demoDoc() else doc
         if (demo) Text(tr("Sample data for preview · long-press to exit"), fontSize = 12.sp, color = MiuixTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-        var tab by remember { mutableStateOf(0) }   // 0 赞助者 1 贡献者
+        var tab by remember { mutableStateOf(0) }   // 0 sponsors 1 contributors
         if (d != null && d.contributors.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(tr("Sponsors"), tr("Contributors")).forEachIndexed { i, t ->
                 val on = (if (d.contributors.isEmpty()) 0 else tab) == i
@@ -246,11 +246,11 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
         }
         Text(tr("{0} sponsors · {1} in total, thank you!", d.count, yuan(d.total)), fontSize = 13.sp, color = summary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp))
-        // 完整名单：在期的在上，过期的进「历史赞助」，各自按金额从高到低
+        // Full list: current sponsors first, expired ones go to "Past sponsors", each sorted by amount descending
         val cur = d.list.filter { it.active }.sortedByDescending { it.amount }
         val past = d.list.filterNot { it.active }.sortedByDescending { it.amount }
-        // 弹幕：只放在期赞助者，三条轨道不同速度向左循环，底色按赞助档位区分
-        // 弹幕顺序：最近赞助的在前（按最近一次赞助日期从新到旧）
+        // Danmaku: current sponsors only, three lanes scrolling left at different speeds; background colour by sponsor tier
+        // Danmaku order: most recent sponsors first (by most recent sponsorship date, newest to oldest)
         if (cur.isNotEmpty()) Danmaku(cur.sortedByDescending { if (it.last > 0) it.last else it.since })
         else Text(tr("No active sponsorships right now"), fontSize = 13.sp, color = summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
         Collapsible(tr("{0} current · {1} past", cur.size, past.size)) {
@@ -277,9 +277,9 @@ fun SponsorWall(header: @Composable () -> Unit = {}) {
 private fun Danmaku(list: List<Sponsor>) {
     val lanes = 3
     val byLane = List(lanes) { l -> list.filterIndexed { i, _ -> i % lanes == l } }.filter { it.isNotEmpty() }
-    // 长按任意轨道：按住期间全部 5 倍速；点一条弹幕：只有这一条停住，再点或 5 秒后继续
+    // Long-press any lane: everything at 5x while held; tap a danmaku: only that one pauses, tap again or wait 5 seconds to resume
     var fast by remember { mutableStateOf(false) }
-    // 每条轨道当前滞留几条；只要有一条滞留，其他弹幕全部盖上灰色遮罩
+    // How many items are currently held on each lane; while any item is held, all other danmaku get a grey overlay
     val held = remember { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
     val dim = held.values.sum() > 0
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,7 +290,7 @@ private fun Danmaku(list: List<Sponsor>) {
     }
 }
 
-/** 一条弹幕：x 为左边缘（px），w 为测得宽度，paused 时原地滞留 */
+/** One danmaku item: x is the left edge (px), w is the measured width; when paused it stays in place */
 private class Bullet(val id: Long, val s: Sponsor, x0: Float) {
     var x by mutableStateOf(x0)
     var w = 0
@@ -313,9 +313,9 @@ private fun DanmakuLane(items: List<Sponsor>, speedDp: Float, lead: androidx.com
     val maskC = MiuixTheme.colorScheme.surface
     LaunchedEffect(items) {
         bullets.clear()
-        var next = 0          // 下一条要发的名单下标（循环）
+        var next = 0          // Index into the list for the next item to emit (cyclic)
         var seq = 0L
-        var tail: Float? = leadPx   // 下一条的起点，跟着轨道一起左移；null = 最新一条还没测出宽度
+        var tail: Float? = leadPx   // Start position of the next item, moving left with the lane; null = the newest item's width is not yet measured
         var last = 0L
         var heldNow = 0
         while (true) {
@@ -334,7 +334,7 @@ private fun DanmakuLane(items: List<Sponsor>, speedDp: Float, lead: androidx.com
                 if (tail == null) {
                     val nb = bullets.lastOrNull()
                     if (nb == null) tail = laneW.toFloat()
-                    // 条数少时拉开间距，不要紧挨着滚：每条之间至少留出 轨道宽 / 条数 的一半
+                    // When there are few items, spread them out instead of scrolling tightly: at least half of (lane width / count) between items
                     else if (nb.w > 0) tail = maxOf(nb.x, -1e6f) + nb.w + maxOf(gapPx, if (items.size < 4) laneW * 0.5f / items.size else 0f)
                 } else tail = tail!! - dx
                 val tl = tail
@@ -351,7 +351,7 @@ private fun DanmakuLane(items: List<Sponsor>, speedDp: Float, lead: androidx.com
         .pointerInput(Unit) {
             detectTapGestures(
                 onTap = { p ->
-                    // 只停被点到的那一条（滞留的优先，它画在最上层）
+                    // Pause only the tapped item (held items take priority; they are drawn on top)
                     val hit = bullets.lastOrNull { it.paused && p.x >= it.x && p.x <= it.x + it.w }
                         ?: bullets.lastOrNull { p.x >= it.x && p.x <= it.x + it.w }
                     if (hit != null) { hit.paused = !hit.paused; hit.pauseAt = System.currentTimeMillis() }
@@ -368,12 +368,12 @@ private fun DanmakuLane(items: List<Sponsor>, speedDp: Float, lead: androidx.com
                     .onSizeChanged { b.w = it.width }) { DanmakuChip(b.s, held = b.paused) }
             }
         }
-        // 灰度遮罩：盖在流动弹幕上、滞留弹幕下
+        // Greyscale overlay: above flowing danmaku, below held danmaku
         if (maskA > 0f) Box(Modifier.matchParentSize().zIndex(0.5f).background(maskC.copy(alpha = maskA)))
     }
 }
 
-/** 留言超过 12 字时弹幕改双行 */
+/** When a message exceeds 12 characters, the danmaku switches to two lines */
 private fun twoLine(s: Sponsor) = s.remark.trim().length > 12
 
 @Composable
@@ -385,7 +385,7 @@ private fun DanmakuChip(s: Sponsor, held: Boolean = false) {
     val tc = if (s.contributor) cs.primary else tierColor(s.amount)
     val bg = androidx.compose.ui.graphics.lerp(cs.surface, tc, if (dark) 0.26f else 0.16f)
     val fg = androidx.compose.ui.graphics.lerp(tc, if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black, if (dark) 0.2f else 0.2f)
-    // 滞留时突出：略放大、档位色描边、底色加深
+    // Emphasise while held: slightly enlarged, tier-coloured outline, darker background
     val k by androidx.compose.animation.core.animateFloatAsState(if (held) 1f else 0f, label = "held")
     val two = twoLine(s)
     val shape = RoundedCornerShape(if (two) 22.dp else 50.dp)
@@ -410,7 +410,7 @@ private fun DanmakuChip(s: Sponsor, held: Boolean = false) {
         }
         if (two) Column {
             Row(verticalAlignment = Alignment.CenterVertically) { head() }
-            // 长留言换到第二行，最多 30 字，宽度不超过 260dp
+            // Long messages wrap to the second line, at most 30 characters, width capped at 260dp
             Text(s.remark.take(30), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = cs.onSurfaceVariantSummary, modifier = Modifier.widthIn(max = 260.dp))
         } else {
@@ -441,7 +441,7 @@ private fun SponsorRow(rank: Int, s: Sponsor) {
                 day(s.last, "yy-MM-dd").takeIf { it.isNotEmpty() && s.last != s.since }?.let { tr("Latest {0}", it) },
                 day(s.expire, "yy-MM-dd").takeIf { it.isNotEmpty() && s.active }?.let { tr("Until {0}", it) },
             )
-            // 日期一行放不下时可左右滑动
+            // The date can scroll horizontally when it does not fit on one line
             if (dates.isNotEmpty()) Text(dates.joinToString(" · "), fontSize = 11.sp, color = summary, maxLines = 1, softWrap = false,
                 modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()))
         }

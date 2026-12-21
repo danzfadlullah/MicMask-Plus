@@ -21,16 +21,16 @@ import com.taocrypt.micmask.R
 import com.taocrypt.micmask.tr
 
 /**
- * 传音前台服务：网络收发在 App 进程里，切到 QQ/微信/游戏后要靠它不被系统冻结。
- * 类型 mediaPlayback（接收外放 / 注入）+ microphone（未开变声时 App 自己录原始麦克风发送，有录音权限才加）；
- * 都被拒时退 dataSync（只保活网络收发）。
+ * Link foreground service: network send/receive runs in the app process and relies on this service to avoid being frozen by the system after switching to QQ/WeChat/games.
+ * Types mediaPlayback (receive playback / injection) + microphone (when voice conversion is off, the app records the raw microphone itself to send; added only with recording permission);
+ * when both are denied, fall back to dataSync (keeps network send/receive alive only).
  *
- * alpha.31（修 ForegroundServiceDidNotStartInTimeException，用户日志 crash-1104：自动连接 7 ms 就失败 → 前台服务还没
- * startForeground 就被 stopService，40 秒崩 6 次）：
- * - onCreate / onStartCommand 的每条路径第一件事都是 [ensureForeground]（含 stop 动作、重复 start、参数异常）；
- * - startForeground 自身抛异常：逐级降类型，全失败记日志后 stopSelf，不崩；
- * - 启停经 [LinkFgGate]（主线程）：已在前台只发普通 intent 刷新、还没到前台时不 stopService（等它到前台后自己停）、
- *   刚到前台就要停推迟 1.5 s、连续短命退避 1 s…30 s，不再反复 startForegroundService。
+ * alpha.31 (fixes ForegroundServiceDidNotStartInTimeException, user log crash-1104: auto-connect failed after 7 ms -> the foreground service had not yet
+ * called startForeground when stopService arrived, crashing 6 times in 40 seconds):
+ * - The first thing on every path in onCreate / onStartCommand is [ensureForeground] (including stop actions, repeated starts, and bad arguments);
+ * - startForeground itself throwing: degrade the type step by step; if all fail, log and stopSelf, do not crash;
+ * - Start/stop goes through [LinkFgGate] (main thread): already in the foreground -> send only a normal intent to refresh; not yet in the foreground -> do not stopService (wait until it reaches the foreground, then it stops itself),
+ *   stopping right after reaching the foreground is deferred by 1.5 s, consecutively short-lived runs back off 1 s...30 s, and startForegroundService is no longer called repeatedly.
  */
 class LinkService : Service() {
     companion object {
@@ -38,7 +38,7 @@ class LinkService : Service() {
         private const val NID = 43
         private const val ACTION_REFRESH = "refresh"
         private val main by lazy { Handler(Looper.getMainLooper()) }
-        /** 只在主线程读写 */
+        /** Read/written on the main thread only */
         private val gate = LinkFgGate()
         private var app: Context? = null
         private val timer = Runnable { app?.let { act(it, gate.onTimer(SystemClock.uptimeMillis())) } }
@@ -51,7 +51,7 @@ class LinkService : Service() {
             when (a) {
                 LinkFgGate.Action.START_FG -> runCatching { c.startForegroundService(Intent(c, LinkService::class.java)) }
                     .onFailure { gate.onForegroundFailed(SystemClock.uptimeMillis()); L.w("传音：前台服务启动失败 ${it.message}") }
-                // 已在前台：普通 intent 只刷新通知（有前台服务时 App 不算后台，startService 允许）
+                // Already in the foreground: a normal intent only refreshes the notification (with a foreground service the app is not background, so startService is allowed)
                 LinkFgGate.Action.REFRESH -> runCatching { c.startService(Intent(c, LinkService::class.java).setAction(ACTION_REFRESH)) }
                     .onFailure { L.w("传音：刷新前台通知失败 ${it.message}") }
                 LinkFgGate.Action.STOP -> runCatching { c.stopService(Intent(c, LinkService::class.java)) }
@@ -71,7 +71,7 @@ class LinkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        // 第一件事：进前台（不管随后 onStartCommand 带什么）
+        // First thing: enter the foreground (whatever onStartCommand brings next)
         ensureForeground("onCreate")
     }
 
@@ -83,17 +83,17 @@ class LinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 第一件事：进前台。重复 start / stop 动作 / 参数异常（intent 为 null）都一样先进前台，再做别的
+        // First thing: enter the foreground. Repeated starts / stop actions / bad arguments (null intent) all enter the foreground first, then do anything else
         if (!ensureForeground("onStartCommand")) return START_NOT_STICKY
         runCatching {
             if (intent?.action == "stop") { LinkHub.stopSend(); LinkHub.stopReceive(); stopSelf(); return START_NOT_STICKY }
         }.onFailure { L.w("传音：停止收发失败 ${it.message}"); stopSelf(); return START_NOT_STICKY }
-        // 闸门说已不需要（启动请求发出后连接已失败 / 已关闭）：进前台之后再停，系统不会判超时
+        // The gate says it is no longer needed (the connection already failed / closed after the start request was issued): stop after entering the foreground, so the system will not declare a timeout
         if (!gate.want) { L.i("传音：前台服务启动时收发已结束，立即停止"); stopSelf() }
         return START_NOT_STICKY
     }
 
-    /** 进前台：通知或类型出错逐级降级；全部失败记日志、stopSelf，返回 false（不抛出、不崩） */
+    /** Enter the foreground: degrade step by step on notification/type errors; if all fail, log, stopSelf, and return false (no throw, no crash) */
     private fun ensureForeground(from: String): Boolean {
         runCatching { L.init(applicationContext); I18n.init(applicationContext) }
         val n = runCatching { buildNotification() }.getOrElse { e ->
@@ -110,13 +110,13 @@ class LinkService : Service() {
         }
         if (type != lastType) { lastType = type; L.i("传音：前台服务 $type（$from）") }
         if (gate.onForegroundUp(now) == LinkFgGate.Action.STOP_SELF && from == "onCreate") {
-            // onStartCommand 紧接着会再判一次并 stopSelf，这里只记一笔
+            // onStartCommand immediately re-checks and stopSelfs; here we only log a note
             L.i("传音：前台服务到前台时收发已结束，将立即停止")
         }
         return true
     }
 
-    /** 依次尝试 mediaPlayback|microphone（有录音权限）→ mediaPlayback → dataSync；Android 10 以前不带类型。返回实际类型，全失败 null */
+    /** Try mediaPlayback|microphone (with recording permission) -> mediaPlayback -> dataSync in order; no type before Android 10. Returns the actual type, null if all fail */
     private fun startWithFallback(n: Notification): String? {
         if (Build.VERSION.SDK_INT < 29) return runCatching { startForeground(NID, n); "legacy" }
             .getOrElse { L.w("传音：前台服务启动失败：${it.message}"); null }
@@ -152,7 +152,7 @@ class LinkService : Service() {
         val stop = PendingIntent.getService(this, 21, Intent(this, LinkService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val st = LinkHub.state.value
         val what = listOfNotNull(if (st.txOn) tr("Sending") else null, if (st.rxOn) tr("Receiving") else null).joinToString(" · ").ifEmpty { tr("Link") }
-        // 第 6 轮：作为推理节点时通知写明「正在为 X 变声」（类型仍是 mediaPlayback：节点把变声结果作为音频流实时回传）
+        // Round 6: when acting as an inference node, the notification states "voice-converting for X" (type is still mediaPlayback: the node streams the converted result back as an audio stream in real time)
         val node = st.vcServing.isNotEmpty() && st.vcNode
         val crypto = listOf(st.txCrypto, st.rxCrypto).firstOrNull { it.isNotEmpty() }
         return Notification.Builder(this, CH)

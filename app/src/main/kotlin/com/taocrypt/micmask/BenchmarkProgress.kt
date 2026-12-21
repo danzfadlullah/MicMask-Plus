@@ -67,7 +67,7 @@ object BenchmarkProgress {
 /**
  * fork (Task 20): probe jalur vokoder wizard — parse hasil MicInjector.liveBench per jalur
  * (1=ORT, 2=NEON, 3=NPU). Format balasan shell: "<ringkasan §kind;hubNpu;fail?>",
- * ringkasan memuat "特征 Xms · 合成 Yms". Jalur split (NEON/NPU) yang gagal dibangun
+ * ringkasan memuat "feature Xms · synthesis Yms". Jalur split (NEON/NPU) yang gagal dibangun
  * engine akan jatuh ke ORT di ringkasan, jadi ketersediaan dibuktikan dari kind-nya.
  */
 object WizardPathProbe {
@@ -91,7 +91,7 @@ object WizardPathProbe {
     }
 
     /**
-     * Rekomendasi label saja: jalur tersedia dengan合成 tercepat, dengan aturan yang sama
+     * Rekomendasi label saja: jalur tersedia dengan synthesis tercepat, dengan aturan yang sama
      * seperti pemilihan engine saat load (jalur split harus >5% lebih cepat dari ORT,
      * kalau tidak ORT yang direkomendasikan). 0 = tidak ada jalur yang tersedia.
      */

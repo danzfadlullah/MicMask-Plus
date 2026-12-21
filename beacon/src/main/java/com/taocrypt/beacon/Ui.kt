@@ -17,7 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** 系统原生弹窗；需要自定义样式时直接用 Beacon.pendingNotices() / Beacon.update() 自己画 */
+/** System-native dialogs; for custom styling use Beacon.pendingNotices() / Beacon.update() and draw it yourself */
 internal object Ui {
     fun openUrl(ctx: Context, url: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -38,7 +38,7 @@ internal object Ui {
         Beacon.markNoticeShown(n)
     }
 
-    /** 阻断公告：不能关闭；按钮链接可打开，之后弹窗重新出现；「退出」结束 App */
+    /** Blocking notice: cannot be dismissed; button links can be opened, after which the dialog reappears; "Exit" ends the app */
     private fun showBlock(activity: Activity, n: Notice) {
         val b = AlertDialog.Builder(activity).setTitle(title(n)).setView(content(activity, n.body, n.image)).setCancelable(false)
         n.buttons.firstOrNull { it.url != null }?.let { x -> b.setNegativeButton(x.text) { _, _ -> Beacon.reportNoticeClick(n, x.text); openUrl(activity, x.url!!) } }
@@ -48,7 +48,7 @@ internal object Ui {
         Beacon.markNoticeShown(n)
     }
 
-    /** 强制阅读：不能关闭，倒计时结束后点「我已阅读」才消失 */
+    /** Forced reading: cannot be dismissed; disappears only after tapping "I have read it" once the countdown ends */
     private fun showAck(activity: Activity, n: Notice, rest: List<Notice>) {
         val ok = n.buttons.firstOrNull()?.text ?: "我已阅读"
         val b = AlertDialog.Builder(activity).setTitle(title(n)).setView(content(activity, n.body, n.image)).setCancelable(false)
@@ -75,7 +75,7 @@ internal object Ui {
         }
     }
 
-    /** 轮播图弹窗：显示弹窗内容，按钮（按钮文案，默认「前往」）跳转链接 */
+    /** Banner popup: shows the popup content; the button (button text, default "Go") navigates to the link */
     fun showBannerPopup(activity: Activity, b: Banner) {
         if (activity.isFinishing) return
         val d = AlertDialog.Builder(activity).setTitle(b.title.ifBlank { null }).setView(content(activity, b.popup, null))
@@ -88,7 +88,7 @@ internal object Ui {
 
     private val KIND = mapOf("important" to ("重要公告" to 0xFF2F6FEB.toInt()), "risk" to ("风险提醒" to 0xFFD1242F.toInt()), "event" to ("活动通知" to 0xFFBF8700.toInt()))
 
-    /** 非普通公告在标题前加彩色类型标签 */
+    /** Prefix non-normal notices with a colored type label before the title */
     private fun title(n: Notice): CharSequence {
         val k = KIND[n.kind] ?: return n.title
         return SpannableStringBuilder().apply {
@@ -98,7 +98,7 @@ internal object Ui {
         }
     }
 
-    /** 头图（可空，异步加载，失败则隐藏）+ 正文 */
+    /** Header image (nullable, loaded async, hidden on failure) + body text */
     private fun content(ctx: Context, md: String, image: String?): View {
         val text = body(ctx, md)
         if (image.isNullOrBlank()) return text
@@ -138,7 +138,7 @@ internal object Ui {
         if (u.force) d.setCanceledOnTouchOutside(false)
     }
 
-    /** 极简 Markdown：段落、换行、- 列表、**粗体**、[文字](链接) */
+    /** Minimal Markdown: paragraphs, line breaks, - lists, **bold**, [text](link) */
     private fun body(ctx: Context, md: String): TextView {
         val esc = md.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         val html = esc.lines().joinToString("<br>") { line ->

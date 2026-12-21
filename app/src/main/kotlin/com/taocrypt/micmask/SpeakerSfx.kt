@@ -7,21 +7,21 @@ import android.os.Build
 import java.io.File
 
 /**
- * 外放模式（没有 Shizuku 时的回退）下的语音包播放：素材直接从扬声器放出来，由目标 App 的麦克风收回去。
- * 变声在外放模式下走录播（见 MainViewModel.clipStop），不在这里。
+ * Sound-pack playback in speaker mode (the fallback without Shizuku): clips play straight out of the speaker and are picked up by the target App's mic.
+ * Voice changing in speaker mode uses record-and-play (see MainViewModel.clipStop), not this.
  */
 object SpeakerSfx {
     private const val SR = 48000
     private const val HOP = SR / 100
 
-    // 语音包
+    // Sound pack
     @Volatile private var sfx: ShortArray? = null
     @Volatile private var sfxPos = 0
     @Volatile private var sfxGain = 1f
     @Volatile private var sfxLoop = false
     @Volatile private var sfxTrack: Thread? = null
 
-    /** 外放播放语音包素材（48k mono s16le） */
+    /** Play a sound-pack clip out of the speaker (48k mono s16le) */
     fun playSfx(f: File, gain: Float, loop: Boolean): Int {
         val b = runCatching { f.readBytes() }.getOrNull() ?: return -1
         val a = ShortArray(b.size / 2) { i -> ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort() }

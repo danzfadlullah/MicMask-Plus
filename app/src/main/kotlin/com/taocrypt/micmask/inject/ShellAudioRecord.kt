@@ -1,22 +1,22 @@
 /*
  * MicMask — GPL-3.0-or-later
  *
- * shell 进程里创建 AudioRecord 的兜底路径。
+ * Fallback path for creating an AudioRecord in the shell process.
  *
- * 部分国产 ROM（已知 vivo FuntouchOS/OriginOS）改了 AudioRecord 的构造/Builder，
- * 要求真实 App 环境里的 Context，在 app_process(shell) 里直接 build() 会抛 NPE 或初始化失败。
- * 兜底做法：用私有构造 AudioRecord(long) 造一个空对象，再按原构造的步骤用反射填字段，
- * 最后直接调 JNI 方法 native_setup，跳过 ROM 改过的 Java 层逻辑。
+ * Some domestic ROMs (known: vivo FuntouchOS/OriginOS) changed AudioRecord's constructor/Builder,
+ * requiring a Context from a real App environment; calling build() directly in app_process(shell) throws an NPE or fails to initialize.
+ * Fallback approach: create an empty object via the private AudioRecord(long) constructor, then fill in fields by reflection following the original constructor's steps,
+ * and finally call the JNI method native_setup directly, skipping the ROM-modified Java-layer logic.
  *
- * 思路参考（未复制代码）：
- *  - scrcpy Workarounds.createAudioRecord（Apache-2.0，https://github.com/Genymobile/scrcpy）
- *  - ShizuCallRecorder ShellWorkarounds（GPL-3.0，https://github.com/kitsumed/ShizuCallRecorder）
- * native_setup 签名随版本变化（AOSP AudioRecord.java）：
- *  - API 30：…, int[] session, String opPackageName, long
- *  - API 31–33：…, int[] session, Parcel attributionSource, long, int maxSharedAudioHistoryMs
- *  - API 34–36：再多一个 int halInputFlags
- *  - API 37：channelMask/channelIndexMask 合并为 AudioFormat.ChannelMasks 对象（未在真机验证）
- * 这里不按 SDK 写死，而是读出本机实际的 native_setup 参数表按类型逐个填，ROM 多/少参数时也能对上或明确报错。
+ * Approach references (no code copied):
+ *  - scrcpy Workarounds.createAudioRecord (Apache-2.0, https://github.com/Genymobile/scrcpy)
+ *  - ShizuCallRecorder ShellWorkarounds (GPL-3.0, https://github.com/kitsumed/ShizuCallRecorder)
+ * The native_setup signature varies by version (AOSP AudioRecord.java):
+ *  - API 30: …, int[] session, String opPackageName, long
+ *  - API 31–33: …, int[] session, Parcel attributionSource, long, int maxSharedAudioHistoryMs
+ *  - API 34–36: one more int, halInputFlags
+ *  - API 37: channelMask/channelIndexMask merged into an AudioFormat.ChannelMasks object (not verified on a real device)
+ * Instead of hardcoding per SDK, read this device's actual native_setup parameter table and fill it in type by type, so extra/missing ROM parameters either line up or fail with a clear error.
  */
 package com.taocrypt.micmask.inject
 
@@ -31,27 +31,27 @@ import android.os.Parcel
 import java.lang.ref.WeakReference
 
 object ShellAudioRecord {
-    /** 录音身份 uid：root（uid 0）下默认伪装成 shell(2000)。uid 0 的录音会被系统当系统级优先，
-     *  realme/天玑 实测目标应用（TT）因此一直被静音。设 MICMASK_ROOT_ID=root 可保留 uid 0 对比。 */
+    /** Recording identity uid: under root (uid 0), masquerade as shell(2000) by default. Recordings from uid 0 are treated by the system as system-priority,
+     *  and on realme/Dimensity devices the target app (TT) was measured to stay silenced as a result. Set MICMASK_ROOT_ID=root to keep uid 0 for comparison. */
     @JvmField val REC_UID: Int = android.os.Process.myUid().let { u ->
         if (u == 0 && System.getenv("MICMASK_ROOT_ID") != "root") 2000 else u
     }
 
-    /** 系统权限模式（注入服务在 App 进程里）：录音归属用 App 自己的包名；shell/root 进程里为 null，仍用 com.android.shell */
+    /** System-permission mode (injection service in the App process): recordings are attributed to the App's own package name; null in shell/root processes, still using com.android.shell */
     @Volatile @JvmField var pkgOverride: String? = null
 
-    /** 进程内供音（2.1.1-alpha.16）+ priv-app 宿主：真麦先按隐私敏感录（不被目标应用的录音静音），被静音时注入服务改回 false 重建 */
+    /** In-process audio feeding (2.1.1-alpha.16) + priv-app host: record from the real mic as privacy-sensitive first (not silenced by the target app's recording), and when silenced the injection service sets this back to false and rebuilds */
     @Volatile @JvmField var privacySensitive: Boolean = false
 
-    /** 最近一次创建走的路径：builder / builder-mic / native_setup/apiNN/Np / 失败 */
+    /** Path taken by the most recent creation: builder / builder-mic / native_setup/apiNN/Np / failure */
     @Volatile var lastPath: String = ""
         private set
 
     class Result(val rec: AudioRecord?, val path: String, val error: String)
 
     /**
-     * 先走常规 Builder；失败（抛异常或未初始化）或 force=true 时走 native_setup 兜底。
-     * 返回的 rec 为 null 表示两条路都失败，error 里带两边的原因。
+     * Try the regular Builder first; on failure (exception thrown or uninitialized) or when force=true, fall back to native_setup.
+     * A null returned rec means both paths failed; error carries the reason from each side.
      */
     @Suppress("MissingPermission")
     fun create(source: Int, sampleRate: Int, bufBytes: Int, ctx: Context?, force: Boolean, log: (Char, String) -> Unit): Result {
@@ -63,8 +63,8 @@ object ShellAudioRecord {
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()
                 val b = AudioRecord.Builder().setAudioSource(source).setAudioFormat(fmt).setBufferSizeInBytes(bufBytes)
                 if (Build.VERSION.SDK_INT >= 31 && ctx != null) runCatching { b.setContext(ctx) }
-                // VOICE_COMMUNICATION / CAMCORDER 默认是「隐私敏感」录音：两路隐私敏感录音并存时系统只给最新启动的一方，
-                // 微信/QQ 通话一开就把我们静音（2.0.0 小米 Android 16 用户日志 observed）。声明非隐私敏感以允许并发录音。
+                // VOICE_COMMUNICATION / CAMCORDER are privacy-sensitive recordings by default: when two privacy-sensitive recordings coexist the system only serves the most recently started one,
+                // so starting a WeChat/QQ call silences us (observed in 2.0.0 Xiaomi Android 16 user logs). Declare non-privacy-sensitive to allow concurrent recording.
                 if (Build.VERSION.SDK_INT >= 30) runCatching { b.setPrivacySensitive(privacySensitive) }
                 b.build()
             }
@@ -116,7 +116,7 @@ object ShellAudioRecord {
         setup.isAccessible = true
         val pt = setup.parameterTypes
 
-        // mChannelMask 在 API 37 起是 ChannelMasks 对象；老版本是 int，另有 mChannelCount
+        // From API 37, mChannelMask is a ChannelMasks object; in older versions it is an int, and there is also mChannelCount
         var channelMasksObj: Any? = null
         val cmType = pt.firstOrNull { !it.isPrimitive && it.name.endsWith("ChannelMasks") }
         if (cmType != null) {
@@ -132,7 +132,7 @@ object ShellAudioRecord {
         val srArr = intArrayOf(sampleRate)
         val session = intArrayOf(AudioManager.AUDIO_SESSION_ID_GENERATE)
         val fmt = runCatching { rec.audioFormat }.getOrDefault(encoding)
-        // session 之前的 int：老版本依次是 channelMask, channelIndexMask, audioFormat, bufSize；ChannelMasks 版本只剩 audioFormat, bufSize
+        // The ints before session: older versions are channelMask, channelIndexMask, audioFormat, bufSize in that order; the ChannelMasks version keeps only audioFormat, bufSize
         val preInts = ArrayDeque(if (cmType != null) listOf(fmt, bufBytes) else listOf(chMask, 0, fmt, bufBytes))
 
         var scoped: AutoCloseable? = null
@@ -174,7 +174,7 @@ object ShellAudioRecord {
     private const val SHELL_PKG = "com.android.shell"
 
     @android.annotation.SuppressLint("NewApi")
-    /** AttributionSource(uid=2000, com.android.shell).asScopedParcelState()，调用方负责 close */
+    /** AttributionSource(uid=2000, com.android.shell).asScopedParcelState(); the caller is responsible for closing it */
     private fun attributionParcelState(): AutoCloseable {
         val src = android.content.AttributionSource.Builder(REC_UID).setPackageName(pkgOverride ?: SHELL_PKG).build()
         return android.content.AttributionSource::class.java.getDeclaredMethod("asScopedParcelState")

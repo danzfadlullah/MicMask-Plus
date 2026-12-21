@@ -25,9 +25,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
- * 「悬浮窗录音」按钮（feat/meanvc2 P3，可复用）：选录音源（麦克风 / 其他 App 正在播放的声音）→ 补齐权限（麦克风、悬浮窗、录屏授权）→
- * 打开 [QuickRecService] 悬浮窗。录完由 MainViewModel 按 [target] 处理（提取音色 / 添加音效 / 导入本地音频）。
- * [precheck] 返回 false 时不打开（例如还没下载编码器，由调用方弹自己的提示）；[live] 实时变声中不能录麦克风（被注入占用）。
+ * "Floating-window recording" button (feat/meanvc2 P3, reusable): pick a recording source (microphone / audio another app is playing) → complete permissions (microphone, floating window, screen-capture consent) →
+ * open the [QuickRecService] floating window. After recording, MainViewModel handles it per [target] (extract voice / add sound effect / import local audio).
+ * If [precheck] returns false, do not open (e.g. the encoder is not downloaded yet; the caller shows its own prompt); during real-time voice changing ([live]) the microphone cannot be recorded (busy with injection).
  */
 @Composable
 internal fun QuickRecButton(vm: MainViewModel, target: String, modifier: Modifier = Modifier, enabled: Boolean = true, live: Boolean = false,
@@ -55,7 +55,7 @@ internal fun QuickRecButton(vm: MainViewModel, target: String, modifier: Modifie
         choose = false
         if (src == 0 && live) { vm.toast(tr("Real-time voice changing is using the microphone; stop it first, or record other apps' audio instead")); return }
         pendingSrc = src
-        // 录其他 App 的声音同样需要 RECORD_AUDIO
+        // Recording another app's audio also requires RECORD_AUDIO
         if (vm.hasMicPermission()) go(src) else perm.launch(android.Manifest.permission.RECORD_AUDIO)
     }
     TextButton(tr("Floating recorder"), onClick = {

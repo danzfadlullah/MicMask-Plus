@@ -5,13 +5,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
- * 外观设置里与「界面外壳」有关的几项（存 prefs "ui"，在 V2App 的 UiPrefs 里读写）。
- * @param topBar 模糊顶栏（默认开）
- * @param navStyle 底栏样式：[NAV_SOFT] 柔光玻璃 / [NAV_LIQUID] 液态玻璃（uiround2：原「柔光玻璃」「液态玻璃」两个开关与「高斯模糊」合并为一个下拉；
- *   默认液态玻璃可用时选液态玻璃，不可用时只能柔光玻璃）
- * @param rail 宽屏时用左侧侧栏代替底栏（默认开）
- * @param blurOff 当前是否因省电模式关闭模糊（外观「省电模式时关闭模糊」开着且系统处于省电模式）：顶栏 / 底栏 / 侧栏 / 下拉面板退回半透明纯色，液态玻璃退回柔光样式的纯色底栏
- * @param squircle 连续曲率圆角（默认开）
+ * Appearance settings related to the "UI shell" (stored in prefs "ui", read/written in V2App's UiPrefs).
+ * @param topBar Blurred top bar (on by default)
+ * @param navStyle Bottom bar style: [NAV_SOFT] soft glass / [NAV_LIQUID] liquid glass (uiround2: the former separate
+ *   "soft glass" / "liquid glass" toggles and "Gaussian blur" are merged into one dropdown; by default liquid glass
+ *   is chosen when available, soft glass only when it is not)
+ * @param rail Use the left sidebar instead of the bottom bar on wide screens (on by default)
+ * @param blurOff Whether blur is currently off due to power saving mode (Appearance "Turn off blur in power saving
+ *   mode" is on and the system is in power saving mode): the top bar / bottom bar / sidebar / dropdown panel fall
+ *   back to a semi-transparent solid color, and liquid glass falls back to the solid-color soft-glass bottom bar
+ * @param squircle Continuous-curvature rounded corners (on by default)
  */
 @Immutable
 data class ChromeStyle(
@@ -21,22 +24,22 @@ data class ChromeStyle(
     val blurOff: Boolean = false,
     val squircle: Boolean = true,
 ) {
-    /** 实际是否用柔光玻璃底栏（液态玻璃不可用或省电关模糊时自动回退） */
+    /** Whether the soft-glass bottom bar is actually used (falls back automatically when liquid glass is unavailable or blur is off due to power saving) */
     val useSoftGlass: Boolean get() = navStyle != NAV_LIQUID || !ChromeCaps.liquidGlass || blurOff
 
     companion object {
         const val NAV_SOFT = 0
         const val NAV_LIQUID = 1
-        /** 没选过时的默认底栏：液态玻璃可用（Android 13+）就用液态玻璃，否则柔光玻璃 */
+        /** Default bottom bar when nothing has been chosen: liquid glass when available (Android 13+), soft glass otherwise */
         val defaultNav: Int get() = if (ChromeCaps.liquidGlass) NAV_LIQUID else NAV_SOFT
     }
 }
 
 object ChromeCaps {
-    /** 液态玻璃底栏（miuix-blur 的 RuntimeShader 背景采样）需要 Android 13（API 33）及以上 */
+    /** Liquid-glass bottom bar (miuix-blur RuntimeShader background sampling) requires Android 13 (API 33) or later */
     val liquidGlass: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    /** 柔光玻璃与模糊顶栏的实时模糊（haze 走 RenderEffect）需要 Android 12（API 31）及以上；更低版本是半透明底色 */
+    /** Real-time blur for soft glass and the blurred top bar (haze via RenderEffect) requires Android 12 (API 31) or later; below that it is a semi-transparent background color */
     val realBlur: Boolean get() = Build.VERSION.SDK_INT >= 31
 }
 

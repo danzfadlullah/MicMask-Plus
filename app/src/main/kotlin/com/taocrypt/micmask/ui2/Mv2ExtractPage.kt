@@ -44,10 +44,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
- * 变声页「更多 → 提取声纹」（feat/meanvc2 P2）：录 5–10 秒或选音频 → 16 kHz 单声道、裁首尾静音 → 说话人编码器出 256 维声纹 →
- * 命名保存为声纹音色（<音色>_mv2.emb），在音色列表里选它即走 MeanVC2 实时变声。
- * 首次使用弹窗：编码器大小（取自仓库 hashes.json）、CC BY-SA 3.0 署名、必须勾选「已取得声音本人同意」。
- * 实时变声进行中不能提取（编码器约 400 MB 内存、抢 CPU）。
+ * Voice-changer page "More → Extract voiceprint" (feat/meanvc2 P2): record 5–10 seconds or pick audio → 16 kHz mono, trim leading/trailing silence → speaker encoder produces a 256-dim voiceprint →
+ * save it under a name as a voiceprint voice (<voice>_mv2.emb); selecting it in the voice list uses MeanVC2 real-time voice changing.
+ * First-use dialog: encoder size (from the repo's hashes.json), CC BY-SA 3.0 attribution, and the "I obtained the voice owner's consent" checkbox must be ticked.
+ * Extraction is not allowed while real-time voice changing is running (the encoder uses ~400 MB of memory and competes for CPU).
  */
 @Composable
 internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
@@ -58,7 +58,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     val msg by vm.mvxMsg.collectAsStateWithLifecycle()
     val busy = stage != null
     val recording = recMs >= 0
-    // 下载完 / 删除后刷新
+    // Refresh after download / deletion
     val encReady = remember(stage, msg) { vm.mvxEncoderReady() }
     var ask by remember { mutableStateOf(!vm.mvxConsented() || !vm.mvxEncoderReady()) }
     var delAsk by remember { mutableStateOf(false) }
@@ -71,9 +71,9 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     var audioNoPick by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.mvxPickFile(uri) else audioNoPick = true }
     if (audioNoPick) NoPickDialog(tr("No audio to extract a voice from?"), com.taocrypt.micmask.repo.ResourcePage.MV2_VOICE) { audioNoPick = false }
-    // round5：MeanVC2 模型 / 说话人编码器手动导入（文件或 zip，可多选；按内置 size + sha256 校验）
+    // round5: manual import of the MeanVC2 model / speaker encoder (files or zip, multi-select; verified against the built-in size + sha256)
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.mv2ImportFiles(uris) }
-    /** 编码器手动导入：先走同一个许可 / 本人同意弹窗 */
+    /** Manual encoder import: go through the same license / owner-consent dialog first */
     var importAsk by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = 12.dp, bottom = 24.dp)) {
@@ -107,7 +107,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
                             }
                         }, enabled = !busy && !live, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                     }
-                    // P3：悬浮窗快捷录音（可切到别的 App 录它正在播放的声音），录完自动回来提取
+                    // P3: floating-window quick recording (switch to another app and record what it is playing), then return automatically to extract
                     QuickRecButton(vm, com.taocrypt.micmask.QuickRec.TARGET_MV2, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && !live,
                         precheck = { if (!encReady || !vm.mvxConsented()) { ask = true; false } else true })
                 }
@@ -132,7 +132,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
                     Spacer(Modifier.height(8.dp))
                     TextField(value = name, onValueChange = { name = it.take(40) }, label = tr("Voice name"), singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    // P3 试听：内置男声约 6 秒用这个声纹转换后播放（模型不在先下载）；实时变声中禁用
+                    // P3 preview: convert the built-in ~6 s male voice with this voiceprint and play it (download the model first if missing); disabled during real-time voice changing
                     val prev by vm.mvxPreview.collectAsStateWithLifecycle()
                     TextButton(when (prev) { 1 -> tr("Generating preview…"); 2 -> tr("Stop preview"); else -> tr("Preview") }, onClick = { vm.mvxPreviewToggle() },
                         enabled = prev != 1 && !live && !busy, modifier = Modifier.fillMaxWidth())
@@ -165,7 +165,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
                 }
             }
         }
-        // MeanVC2 实时套装（约 70 MB）：下载 / 删除（带二次确认）。原在「设置 → 实验：MeanVC2 测速」，测速删除后挪到这里
+        // MeanVC2 real-time bundle (~70 MB): download / delete (with confirmation). Previously under "Settings → Experimental: MeanVC2 benchmark"; moved here after the benchmark was removed
         val prevNow by vm.mvxPreview.collectAsStateWithLifecycle()
         val mdlReady = remember(stage, msg, prevNow, mdlTick) { vm.mv2ModelReady() }
         val mdlSize = remember(stage, msg, prevNow, mdlTick) { com.taocrypt.micmask.SizeFmt.of(vm.mv2ModelBytes()) }
@@ -187,7 +187,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     }
     if (ask && !busy) Mv2EncoderDialog(vm, encReady, onDismiss = { ask = false })
     if (importAsk && !busy) Mv2EncoderDialog(vm, encReady, onDismiss = { importAsk = false }, onImport = { importPicker.launch(arrayOf("*/*")) })
-    // P3：删除编码器二次确认（再提取要重新下载约 369 MB）
+    // P3: confirm before deleting the encoder (extracting again requires re-downloading ~369 MB)
     if (delAsk) WindowDialog(show = true, title = tr("Delete the speaker encoder?"),
         summary = tr("Extracting a voice afterwards will need to download about {0} MB again. Saved voices are not affected.", vm.mvxEncoderMb().takeIf { it > 0 } ?: 369), onDismissRequest = { delAsk = false }) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,7 +196,7 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
                 colors = ButtonDefaults.textButtonColorsPrimary())
         }
     }
-    // MeanVC2 模型删除二次确认（删后 MeanVC2 音色实时变声 / 试听要重新下载）
+    // Confirm before deleting the MeanVC2 model (after deletion, MeanVC2 voices' real-time changing / preview requires re-downloading)
     if (mdlDelAsk) WindowDialog(show = true, title = tr("Delete MeanVC2 models?"),
         summary = tr("After deleting, you'll need to download them again on this page (about {0}) before live voice changing or previewing with MeanVC2 voices. Saved voices are not affected.", com.taocrypt.micmask.SizeFmt.of(vm.mv2ModelBytes())),
         onDismissRequest = { mdlDelAsk = false }) {
@@ -208,13 +208,13 @@ internal fun Mv2ExtractPage(vm: MainViewModel, st: UiState) {
     }
 }
 
-/** 首次使用弹窗：编码器实际大小（hashes.json）、许可署名（按官方仓库 meanvc2/NOTICE 与 speaker/LICENSE）、本人同意勾选 */
+/** First-use dialog: actual encoder size (hashes.json), license attribution (per the official repo's meanvc2/NOTICE and speaker/LICENSE), owner-consent checkbox */
 @Composable
 internal fun Mv2EncoderDialog(vm: MainViewModel, have: Boolean, onDismiss: () -> Unit, onImport: (() -> Unit)? = null) {
     var agree by remember { mutableStateOf(false) }
     var size by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(have) {
-        // round5：手动导入不需要仓库，大小用内置的官方文件大小
+        // round5: manual import needs no repository; use the built-in official file size
         if (onImport != null && !have) size = tr("{0} MB ({1} bytes)", "%.0f".format(com.taocrypt.micmask.Mv2Import.SPEAKER.size / 1048576.0), "%,d".format(java.util.Locale.ROOT, com.taocrypt.micmask.Mv2Import.SPEAKER.size))
         else if (have) size = tr("{0} MB (downloaded)", vm.mvxEncoderMb())
         else {

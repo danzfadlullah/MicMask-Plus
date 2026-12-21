@@ -10,15 +10,15 @@ internal object RvcHubertV1 {
     private const val SOURCE_SIZE = 123262434L
     private const val HEAD_SIZE = 101674419L
     private var verified = ""
-    /** 本进程里已失败过的源（身份串）：不再重复读 123 MB 算 sha、不再重复生成 */
+    /** Sources already failed in this process (identity string): never re-read 123 MB for sha, never regenerate */
     private val failed = HashSet<String>()
 
     /**
-     * 返回校验过的 feat9 派生模型；拿不到返回 null，调用方用完整 HuBERT（RVC_HUBERT fallback=full）。
-     * sidefx 修正：
-     * - 校验结果记在 .ortcache/hubert-feat9-v1.ok（源与派生文件的路径 / 大小 / 修改时间），之后的进程不再每次对 224 MB 算 sha256；
-     * - 生成失败记在 .ortcache/hubert-feat9-v1.failed（源身份），同一个源不再反复生成；源文件换了（大小或时间变了）才重试；
-     * - 剩余空间不足 2 × 派生大小时不生成（不记失败，空间够了再试）。
+     * Return the verified feat9-derived model; null when unavailable, callers use the full HuBERT (RVC_HUBERT fallback=full).
+     * sidefx fixes:
+     * - Verification result recorded in .ortcache/hubert-feat9-v1.ok (source and derived file paths / sizes / mtimes), so later processes no longer sha256 224 MB every time;
+     * - Generation failures recorded in .ortcache/hubert-feat9-v1.failed (source identity), the same source is never regenerated repeatedly; retry only when the source file changes (size or time);
+     * - When free space is below 2 x derived size, do not generate (no failure recorded, retry when space suffices).
      */
     @Synchronized fun model(source: File): File? {
         if (source.length() != SOURCE_SIZE) return null

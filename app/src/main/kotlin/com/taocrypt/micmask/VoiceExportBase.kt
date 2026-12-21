@@ -1,10 +1,10 @@
 package com.taocrypt.micmask
 
 /**
- * round7（第 5 项）：导出音色勾「同时打包基础模型」时打包哪些基础文件（纯逻辑，不调 tr()，单测 VoiceExportBaseTest）。
- * 音高算法是 RMVPE：HuBERT + RMVPE。是 FCPE：HuBERT + FCPE + RMVPE——RMVPE 保留，因为导入方判断「还缺基础模型」仍要求 RMVPE，
- * FCPE 缺失 / 加载失败时引擎也退回 RMVPE；只打 FCPE 会让对方导入后弹「还缺基础模型」。本机没有 FCPE 文件时照旧只打 HuBERT + RMVPE（[Pick.fcpeMissing] = true，调用方写日志）。
- * 文件名由调用方传入（ModelStore.HUBERT / RMVPE / FCPE），本机没有的基础文件不打包（与原来一样）。
+ * round7 (item 5): which base files to pack when "also pack base models" is checked on voice export (pure logic, no tr() call, test VoiceExportBaseTest).
+ * F0 algorithm RMVPE: HuBERT + RMVPE. FCPE: HuBERT + FCPE + RMVPE -- RMVPE is kept because the importer still requires RMVPE for its "base models still missing" check,
+ * and the engine also falls back to RMVPE when FCPE is missing / fails to load; packing FCPE alone would make the other side show "base models still missing" after import. When this device has no FCPE file, pack only HuBERT + RMVPE as before ([Pick.fcpeMissing] = true, caller logs it).
+ * File names are passed in by the caller (ModelStore.HUBERT / RMVPE / FCPE); base files missing on this device are not packed (same as before).
  */
 object VoiceExportBase {
     data class Pick(val names: List<String>, val fcpeMissing: Boolean)

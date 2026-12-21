@@ -8,13 +8,13 @@ import java.io.File
 import java.util.zip.ZipInputStream
 
 /**
- * 手机上把 RVC .pth 转成 MicMask 流式模型（标准档 0.35 s + 省电档 0.55 s）。
- * 模板包 assets/pthkit.zip：<v1|v2>_<32|40|48>k_L<35|55>_{f32,qdq}.onnx + .plan，cal.bin 为 8 段校准特征。
- * 只支持带音高（f0=1）的 v1/v2 推理模型；不含 index 检索。
+ * On-device conversion of RVC .pth to MicMask streaming models (standard tier 0.35 s + power-saving tier 0.55 s).
+ * Template package assets/pthkit.zip: <v1|v2>_<32|40|48>k_L<35|55>_{f32,qdq}.onnx + .plan, cal.bin holds 8 calibration-feature segments.
+ * Only v1/v2 inference models with pitch (f0=1) are supported; no index retrieval included.
  */
 object PthConvert {
 
-    /** @return 音色 id（生成标准档+省电档两个文件） */
+    /** @return voice/timbre id (generates standard-tier + power-saving-tier files) */
     fun run(ctx: Context, uri: Uri, displayName: String, progress: (String) -> Unit): String =
         PthInstall.convertOnce(uri.toString(), displayName) { convert(ctx, uri, displayName, progress) }
 
@@ -70,17 +70,17 @@ object PthConvert {
     }
 }
 
-/** RVC .index → <音色>_stream_index.bin */
+/** RVC .index -> <voice>_stream_index.bin */
 object IndexConvert {
-    /** AI 页「高级」检索条数上限的取值：1 万（默认，与旧版一致）/ 3 万 / 全部 */
+    /** Values for the AI-page "advanced" retrieval-count cap: 10k (default, same as old versions) / 30k / all */
     const val CAP_KEY = "ai_index_cap"
     const val CAP_DEFAULT = 10000
     val CAPS = intArrayOf(10000, 30000, Int.MAX_VALUE)
     fun cap(ctx: Context): Int = Prefs.main(ctx).getInt(CAP_KEY, CAP_DEFAULT).let { if (it in CAPS) it else CAP_DEFAULT }
 
-    /** 保留向量 kept×d×4 最多占本进程 Java 堆上限的 40%；不压到 1 万以下（旧版默认值，原本就能跑） */
+    /** Retained vectors kept x d x 4 occupy at most 40% of this process's Java heap cap; never below 10k (the old-version default, which ran fine) */
     fun memBudget(): Long = (Runtime.getRuntime().maxMemory() * 0.4).toLong().coerceAtLeast(CAP_DEFAULT * 768L * 4)
-    /** 按内存估算 v2（768 维）最多能留多少条，给界面提示用 */
+    /** Estimate by memory how many v2 (768-dim) entries can be kept at most, for UI hints */
     fun maxKeepV2(): Int = micmask.core.FaissImport.maxKeep(768, memBudget())
 
     fun run(ctx: Context, uri: Uri, vid: String): micmask.core.FaissImport.Info {
@@ -97,7 +97,7 @@ object IndexConvert {
         return inf
     }
 
-    /** 给 .index 找音色：同批导入的 .pth 只有一个就用它；否则找文件名里包含的音色名（取最长） */
+    /** Find a voice/timbre for a .index: if exactly one .pth was imported in the same batch use it; otherwise find the voice/timbre name contained in the file name (longest match) */
     fun pickVoice(ctx: Context, fileName: String, batch: List<String>): String? {
         if (batch.size == 1) return batch[0]
         val n = fileName.lowercase()

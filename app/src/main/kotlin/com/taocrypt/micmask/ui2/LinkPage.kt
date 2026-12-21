@@ -93,11 +93,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 /*
- * 「传音」页（2.1.1-alpha.13 起重排）：发送 / 接收 / 高级 三组。
- *  - 正文 15–16 sp、说明 13–14 sp；长说明收进「高级 › 使用说明」弹窗。
- *  - 状态行：彩色圆点（灰 未连接 / 橙 连接中·重连中，闪烁 / 绿 已连接 / 红 出错）+ 标签（UDP/TCP · 编码 · 延迟 · 丢包）。
- *  - 设备：已保存设备（按设备 ID 认，可重命名/删除）+ 附近设备（mDNS），点一下直接连接，缺配对码才弹输入框；手填地址兜底。
- *  - 自动连接（默认开）：打开 App 时恢复接收、连上配对过的设备，断线退避重连；逻辑在 LinkHub。
+ * "Link" page (rearranged from 2.1.1-alpha.13): three groups — Send / Receive / Advanced.
+ *  - Body text 15–16 sp, descriptions 13–14 sp; long descriptions folded into the "Advanced › Instructions" dialog.
+ *  - Status row: colored dot (gray not connected / orange connecting·reconnecting, blinking / green connected / red error) + labels (UDP/TCP · codec · latency · packet loss).
+ *  - Devices: saved devices (identified by device ID, renameable/deletable) + nearby devices (mDNS), tap to connect directly, pairing-code field only pops up when missing; manual address entry as fallback.
+ *  - Auto-connect (on by default): on App open, restore receiving and connect paired devices, reconnect with backoff after disconnects; logic in LinkHub.
  */
 
 private val LinkPad = PaddingValues(horizontal = 12.dp)
@@ -105,18 +105,18 @@ private val Green = Color(0xFF2FB45A)
 private val Amber = Color(0xFFF29A0C)
 
 internal fun LazyListScope.linkPage(vm: MainViewModel, st: UiState) {
-    // alpha.25：回到 alpha.17 的布局——「发送」「接收」两张卡，可以同时开（去掉 alpha.19 的四选一模式）；「为对方变声」移到高级区
+    // alpha.25: back to the alpha.17 layout — two cards, "Send" and "Receive", both can be on at once (removed alpha.19 four-way mode); "Voice conversion for the other party" moved to the advanced section
     item(key = "link_send_t") { SmallTitle(tr("Send")) }
     item(key = "link_send") { LinkSendCard(st) }
     item(key = "link_recv_t") { SmallTitle(tr("Receive")) }
     item(key = "link_recv") { LinkRecvCard(st) }
     item(key = "link_adv") { LinkAdvanced(st) }
-    // 远程连接（Tailscale，实验）只在传音页（2.1.1-alpha.17 从设置挪来；第 6 轮删掉设置里的跳转）
+    // Remote connection (Tailscale, experimental) only on the link page (moved from Settings in 2.1.1-alpha.17; round 6 removed the jump from Settings)
     item(key = "link_ts") { LinkTailscaleSection() }
     item(key = "link_end") { Spacer(Modifier.height(24.dp)) }
 }
 
-// ------------------------------------------------------------------ 小部件
+// ------------------------------------------------------------------ Widgets
 
 private fun toast(ctx: Context, msg: String) = android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
 
@@ -127,20 +127,20 @@ private fun copyText(ctx: Context, text: String, done: String) {
     }
 }
 
-/** 剪贴板里的 6 位配对码（没有返回空）。只在用户打开输入框 / 点粘贴时读 */
+/** 6-digit pairing code on the clipboard (returns empty if none). Only read when the user opens the input field / taps Paste */
 private fun clipCode(ctx: Context): String = runCatching {
     val c = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
     LinkHub.findCode(c?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx))
 }.getOrDefault("")
 
-/** 状态行里的一个标签；icon 为可选的前置矢量图标（与文字同色），目前只有加密状态用 */
+/** A label in the status row; icon is an optional leading vector icon (same color as the text), currently only used for the encryption status */
 private data class Chip(val text: String, val icon: ImageVector? = null)
 
-/** 加密状态标签：「已加密」配锁图标，其他（如「未加密（… 隧道内）」）配警告图标；不用表情符号 */
+/** Encryption status label: "Encrypted" with a lock icon, others (such as "Not encrypted (… in tunnel)") with a warning icon; no emoji */
 private fun cryptoChip(crypto: String): Chip =
     if (crypto == tr("Encrypted")) Chip(tr("Encrypted"), Icons.Outlined.Lock) else Chip(crypto, Icons.Outlined.WarningAmber)
 
-/** 状态：0 空闲 / 1 进行中（闪烁）/ 2 正常 / 3 出错 */
+/** Status: 0 idle / 1 in progress (blinking) / 2 normal / 3 error */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusLine(state: Int, text: String, chips: List<Chip> = emptyList(), detail: String = "") {
@@ -198,7 +198,7 @@ private fun latencyChips(ls: LinkState): List<Chip> = buildList {
     if (ls.txTransport.isNotEmpty()) add(Chip(ls.txTransport))
     if (ls.txCodec.isNotEmpty() && ls.txCodec != "?") add(Chip(ls.txCodec))
     if (ls.txCrypto.isNotEmpty()) add(cryptoChip(ls.txCrypto))
-    // 第 6 轮：有端到端实测（代为变声打点 / 监听流往返）时优先显示它
+    // Round 6: when there is an end-to-end measurement (voice-conversion-for-the-other-party timing / listen-stream round trip), show it preferentially
     val lat = if (ls.e2eMs >= 0) ls.e2eMs else if (ls.txPeerLatency >= 0) ls.txPeerLatency else if (ls.txRtt >= 0) ls.txRtt / 2 + 10 else -1
     add(Chip(if (lat >= 0) tr("End-to-end {0} ms", lat) else tr("Latency —")))
     if (ls.txPeerLoss >= 0f) add(Chip(tr("Loss {0}%", "%.1f".format(ls.txPeerLoss * 100))))
@@ -207,7 +207,7 @@ private fun latencyChips(ls: LinkState): List<Chip> = buildList {
 
 private data class PendingConn(val host: String, val port: Int, val label: String, val id: String)
 
-// ------------------------------------------------------------------ 发送
+// ------------------------------------------------------------------ Send
 
 @Composable
 private fun LinkSendCard(st: UiState) {
@@ -242,12 +242,12 @@ private fun LinkSendCard(st: UiState) {
 
     val tsu by LinkTailscale.state.collectAsStateWithLifecycle()
     Card(Modifier.fillMaxWidth().padding(LinkPad)) {
-        // alpha.25：代为变声改为自动（本机「接收」开着、对方开着「为对方变声」时才请求），这里只显示状态
+        // alpha.25: voice conversion for the other party is now automatic (only requested when this device "Receive" is on and the other party has "Voice conversion for the other party" on); only the status is shown here
         val vcReq = mm && ls.vcRemote
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (vcReq) Text(tr("The other device is changing your voice (your raw voice goes out; the changed voice coming back is injected into the target app here)") + if (ls.vcPeer.isNotEmpty()) "\n" + ls.vcPeer else "", fontSize = 14.sp, color = primary)
             if (ls.modeNote.isNotEmpty()) Text(ls.modeNote, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
-            // 状态
+            // Status
             when {
                 ls.txPhase == 2 -> StatusLine(if (ls.vcRemote && ls.vcPeerMissing) 3 else 2, tr("Connected to {0}", ls.txTarget), latencyChips(ls),
                     listOfNotNull(if (ls.txSource.isNotEmpty()) tr("Source: {0}", ls.txSource) else null, ls.vcSegLine.ifEmpty { null },
@@ -259,7 +259,7 @@ private fun LinkSendCard(st: UiState) {
                     detail = if (mm) tr("Send what the other party hears to a PC or another phone") else tr("Send to MicYou desktop or another phone (unencrypted)"))
             }
 
-            // 已保存设备
+            // Saved devices
             val saved = ls.saved.filter { it.proto == ls.proto }
             if (saved.isNotEmpty()) {
                 SectionLabel(tr("Saved devices"))
@@ -276,13 +276,13 @@ private fun LinkSendCard(st: UiState) {
                 }
             }
 
-            // 附近设备
+            // Nearby devices
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel(tr("Nearby devices"), Modifier.weight(1f))
                 Text(if (ls.discovering) tr("Searching…") else tr("Search"), fontSize = 15.sp, color = if (ls.discovering || ls.txOn) summary else primary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ls.discovering && !ls.txOn) { LinkHub.discoverFor(20_000) }.padding(horizontal = 8.dp, vertical = 4.dp))
             }
-            // 按 mDNS 能力位过滤：列出能接收或能「为对方变声」的设备
+            // Filter by mDNS capability bits: list devices able to receive or do voice conversion for the other party
             val nearby = ls.devices.filter { LinkHub.savedFor(it) == null && LinkHub.deviceFits(it) }
             if (nearby.isEmpty()) Text(when {
                 ls.discovering -> if (mm) tr("Looking for MicMask PCs or phones with Receive on…") else tr("Looking for MicYou desktop or phones with Receive on…")
@@ -296,7 +296,7 @@ private fun LinkSendCard(st: UiState) {
                     onClick = { connectTo(d.host, d.port, d.name, "", LinkHub.codeFor(d)) })
             }
 
-            // 远程连接（Tailscale，实验）：tailnet 里没有组播，搜不到 mDNS，改从节点的 peers 列表选
+            // Remote connection (Tailscale, experimental): no multicast in the tailnet, mDNS cannot be found, so select from the node peers list instead
             if (mm && tsu.phase == LinkTailscale.RUNNING) {
                 SectionLabel(tr("Devices in Tailscale"))
                 val peers = tsu.peers.filter { it.ips.isNotEmpty() }
@@ -310,7 +310,7 @@ private fun LinkSendCard(st: UiState) {
                 }
             }
 
-            // 手动连接（自有协议可扫码）
+            // Manual connection (own protocol can scan QR codes)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel(tr("Manual connection"), Modifier.weight(1f))
                 if (mm) Text(tr("Scan"), fontSize = 15.sp, color = if (ls.txOn) summary else primary,
@@ -392,17 +392,17 @@ private fun SavedEditDialog(d: SavedDevice, onDismiss: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ 接收
+// ------------------------------------------------------------------ Receive
 
 
-/** 网卡类型（不含接口名），给地址分块的标题用 */
+/** NIC type (without interface name), used for address-block titles */
 private fun addrKind(a: MmNet.LocalAddr): String = when (a.kind) {
     "wifi" -> "Wi-Fi"; "hotspot" -> tr("Hotspot"); "usb" -> "USB"; "ethernet" -> tr("Ethernet"); "cellular" -> tr("Mobile data")
     "vpn" -> if (a.vpn.isNotEmpty()) "VPN · ${a.vpn}" else "VPN"
     else -> tr("Other")
 } + if (a.v6) " · IPv6" else ""
 
-/** 本机地址的一个分块：圆角浅底，标题行（类型 · 接口名），地址行（IP:端口，等宽），右侧复制按钮；点整块也复制 */
+/** One block of this device addresses: rounded light background, title row (type · interface name), address row (IP:port, monospace), copy button on the right; tapping the whole block also copies */
 @Composable
 private fun AddrBlock(a: MmNet.LocalAddr, port: Int) {
     val ctx = LocalContext.current
@@ -436,14 +436,14 @@ private fun LinkRecvCard(st: UiState) {
     Card(Modifier.fillMaxWidth().padding(LinkPad)) {
         SwitchPreference(checked = ls.rxWant, onCheckedChange = { LinkHub.setReceive(it) }, title = tr("Receive"),
             summary = if (st.speakerMode) tr("Normal mode can only play on the speaker, not inject into apps") else tr("Received audio replaces your mic in the target app"))
-        // alpha.25：「为对方变声」开关在高级区；开着时监听端也在运行，这里只显示一行状态
+        // alpha.25: the "Voice conversion for the other party" switch is in the advanced section; when on, the listening end also runs, so only one status line is shown here
         if (mm && ls.vcNode) Text(when {
                 ls.vcServing.isNotEmpty() -> tr("Changing voice for \"{0}\" · {1}", ls.vcServing, ls.vcNodeLine.ifEmpty { tr("Running") })
                 ls.rxWant -> tr("\"Change voice for others\" is on (Advanced): waiting for a request")
                 else -> tr("\"Change voice for others\" is on (Advanced): this phone is listening but won't inject what it receives; pairing code and addresses below")
             }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), fontSize = 14.sp, color = primary)
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // rxUsb = USB 接收（端口被电脑版 USB 映射占着，经本机连 127.0.0.1 的发送连接接收），按「接收开着」显示
+            // rxUsb = USB receiving (port occupied by the desktop USB mapping; receives through this device send connection to 127.0.0.1), shown as "Receive on"
             val rxLive = ls.rxOn || ls.rxUsb
             if (rxLive && ls.rxWant) {
                 if (ls.rxPeer != null) StatusLine(2, tr("Connected to {0}", ls.rxPeer!!), buildList {
@@ -456,7 +456,7 @@ private fun LinkRecvCard(st: UiState) {
                 else if (ls.rxUsb) StatusLine(1, tr("USB receive: waiting for audio from the PC…"), detail = ls.rxStatus)
                 else StatusLine(1, tr("Waiting for a sender…"), detail = ls.rxStatus.takeIf { it.isNotEmpty() && !it.startsWith(tr("Waiting for a sender…")) } ?: "")
             } else if (!rxLive && ls.rxStatus.isNotEmpty() && ls.rxStatus != tr("Off")) StatusLine(3, ls.rxStatus)
-            // 12-09：mDNS 广播没生效 / 本机开着热点 → 提示电脑扫码或手填本机 IP（已连上时不显示）
+            // 12-09: mDNS broadcast did not take effect / this device has a hotspot on → prompt to scan QR or manually enter this device IP on the computer (not shown once connected)
             if (rxLive && ls.rxPeer == null && ls.rxNetHint.isNotEmpty()) Text(ls.rxNetHint, fontSize = 14.sp, color = primary)
             if (rxLive && ls.rxWant && st.liveOn && !ls.rxInjecting) Text(tr("Voice changer is running: received audio plays on the speaker instead (switches back to injection after you stop the voice changer)"), fontSize = 14.sp, color = primary)
             if (rxLive && ls.rxWant && ls.txOn && ls.biDir) Text(tr("Two-way turns on this phone's mic; some apps may be muted by the system"), fontSize = 14.sp, color = primary)
@@ -492,7 +492,7 @@ private fun LinkRecvCard(st: UiState) {
                 SectionLabel(tr("This device's addresses"))
                 if (ls.addrs.isEmpty()) Text(tr("No network: connect to Wi-Fi, a hotspot or a VPN"), fontSize = 14.sp, color = summary)
                 val port = if (mm) MmLink.DEFAULT_PORT else MicYou.DEFAULT_PORT
-                // 每个地址一个圆角分块：上行网卡类型 + 名称，下行 IP:端口（等宽），右侧复制
+                // One rounded block per address: NIC type + name on top, IP:port (monospace) below, copy on the right
                 ls.addrs.forEach { a -> AddrBlock(a, port) }
                 Text(if (mm) tr("Port {0} (TCP/UDP) · Name \"{1}\" · Tap an address to copy", MmLink.DEFAULT_PORT, ls.name)
                      else tr("Port {0} (TCP) / {1} (UDP) · Name \"{2}\"", MicYou.DEFAULT_PORT, MicYou.DEFAULT_PORT + 1, ls.name), fontSize = 13.sp, color = summary)
@@ -501,12 +501,12 @@ private fun LinkRecvCard(st: UiState) {
     }
 }
 
-// ------------------------------------------------------------------ 远程连接（Tailscale，实验）
+// ------------------------------------------------------------------ Remote connection (Tailscale, experimental)
 
 @Composable
 private fun LinkTailscaleSection() {
     val ts by LinkTailscale.state.collectAsStateWithLifecycle()
-    // round10：每次进入页面默认收起（不跨页面保留展开状态）
+    // round10: collapsed by default every time the page is entered (expanded state is not kept across pages)
     var open by remember { mutableStateOf(false) }
     val summary = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Column {
@@ -521,12 +521,12 @@ private fun LinkTailscaleSection() {
     }
 }
 
-// ------------------------------------------------------------------ 高级
+// ------------------------------------------------------------------ Advanced
 
 @Composable
 private fun LinkAdvanced(st: UiState) {
     val ls by LinkHub.state.collectAsStateWithLifecycle()
-    // round10：每次进入页面默认收起（不跨页面保留展开状态）
+    // round10: collapsed by default every time the page is entered (expanded state is not kept across pages)
     var open by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
@@ -562,11 +562,11 @@ private fun LinkAdvanced(st: UiState) {
                     summary = tr("Turn up if the audio sent back is too quiet. Only affects what you hear in the monitor, not what goes into the target app or to the other side; a soft limiter prevents clipping"),
                     onSelectedIndexChange = { LinkHub.setMonGain(it) })
             }
-            // 协议修订 2（B9b）：立体声发送（默认关；alpha.10 去掉「实验」并移到传音耳返 / 耳返音量下面）
+            // Protocol revision 2 (B9b): stereo sending (off by default; alpha.10 removed "Experimental" and moved it below link monitor-back / monitor-back volume)
             if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.stereoTx, onCheckedChange = { LinkHub.setStereoTx(it) }, title = tr("Stereo send"),
                 summary = tr("Sends two channels only when sending the raw mic (voice changer off) and the other side supports stereo (new PC version). Good for recording music or ambience; older versions and phones automatically get mono. Many phone mics are mono, so turning this on may not give a stereo effect"))
             val ctxA = LocalContext.current
-            // round8：从系统授权页回来（ON_RESUME）时重新检查，已允许就直接打开，不用再点一次
+            // round8: when returning from the system authorization page (ON_RESUME), re-check; open directly if already allowed, no need to tap again
             var overlayPending by remember { mutableStateOf(false) }
             val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
             androidx.compose.runtime.DisposableEffect(lifeOwner) {
@@ -588,7 +588,7 @@ private fun LinkAdvanced(st: UiState) {
                         .onFailure { com.taocrypt.micmask.L.w("打开悬浮窗授权页失败：${it.message}") }
                 } else { LinkHub.setOverlay(on); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
             }, title = tr("Performance overlay"), summary = tr("A small pill just below the status bar: end-to-end latency, jitter / buffer, loss, bitrate, peer inference time, CPU. Tap to switch full / compact; long-press, then drag to move"))
-            // round10：隧道内不加密排在最后（顺序：自动连接 → 本机名称 → 传输协议 → 编码偏好 → 传音耳返 → 立体声发送 → 性能悬浮窗 → 隧道内不加密）
+            // round10: unencrypted-in-tunnel is placed last (order: auto-connect → local name → transport protocol → codec preference → link monitor-back → stereo sending → performance floating window → unencrypted-in-tunnel)
             if (ls.proto == LinkHub.PROTO_MM) {
                 var warnPlain by remember { mutableStateOf(false) }
                 SwitchPreference(checked = ls.plainOn, onCheckedChange = { if (it) warnPlain = true else LinkHub.setPlain(false) }, title = tr("No encryption inside tunnels"),
@@ -601,10 +601,10 @@ private fun LinkAdvanced(st: UiState) {
                     }
                 }
             }
-            // 协议修订 2（E8）：允许已配对设备切换本机音色（默认关）
+            // Protocol revision 2 (E8): allow paired devices to switch this device voice (off by default)
             if (ls.proto == LinkHub.PROTO_MM) SwitchPreference(checked = ls.voiceRemote, onCheckedChange = { LinkHub.setVoiceRemote(it) }, title = tr("Let paired devices switch this phone's voice"),
                 summary = tr("When on, a PC connected with the pairing code can see this phone's voice list and switch the current voice (encrypted connections only; this phone shows a notice every time). Off by default"))
-            // alpha.25：「为对方变声」从模式选择移到高级区，与「发送」「接收」独立
+            // alpha.25: "Voice conversion for the other party" moved from mode selection to the advanced section, independent of "Send" and "Receive"
             if (ls.proto == LinkHub.PROTO_MM) {
                 var load by remember { mutableStateOf("") }
                 LaunchedEffect(ls.vcNode) { while (ls.vcNode) { load = LinkHub.loadText(); kotlinx.coroutines.delay(2000) } }
@@ -615,7 +615,7 @@ private fun LinkAdvanced(st: UiState) {
                         else -> tr("Waiting for a request") + (if (ls.vcNodeLine.isNotEmpty()) " · " + ls.vcNodeLine else "") + (if (load.isNotEmpty()) " · $load" else "")
                     } + if (ls.vcNode && st.liveOn) "\n" + tr("⚠ Voice changing is also running here: two inference jobs compete for CPU and may stutter") else "")
                 if (ls.vcNode) {
-                    // 第 6 轮：推理前处理（沿用本机的降噪 / 静音门限 / 声纹门限）
+                    // Round 6: pre-inference processing (reuse this device denoise / silence threshold / voiceprint threshold)
                     GlassDropdownPreference(items = listOf(tr("Follow this phone's setting"), tr("On"), tr("Off")), selectedIndex = ls.vcNodeDn, title = tr("Denoise peer's voice"),
                         summary = tr("Denoise before inference (this phone's input denoiser) so the peer's background noise is not voice-changed"), onSelectedIndexChange = { LinkHub.setVcNodeCfg(dn = it) })
                     SwitchPreference(checked = ls.vcNodeGate, onCheckedChange = { LinkHub.setVcNodeCfg(gate = it) }, title = tr("Skip inference when the peer is silent"),
@@ -631,7 +631,7 @@ private fun LinkAdvanced(st: UiState) {
     }
     if (rename) DeviceNameDialog { rename = false }
     if (help) WindowDialog(show = true, title = tr("How to use"), onDismissRequest = { help = false }) {
-        // 说明很长：正文放进限高的滚动区（不定高，最多屏高 55%），「知道了」固定在下面，不会被弹窗裁掉
+        // Long description: body goes into a height-limited scroll area (no fixed height, at most 55% of screen height), "Got it" fixed below so it is not cropped by the dialog
         val maxH = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.55f).dp
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(modifier = Modifier.fillMaxWidth().heightIn(max = maxH).verticalScroll(rememberScrollState()), text = (if (ls.proto == LinkHub.PROTO_MM) listOf(
@@ -658,7 +658,7 @@ private fun LinkAdvanced(st: UiState) {
     }
 }
 
-/* phone15：设置 › 其他 › 设备名称 入口已删除，改名只在传音页「高级 › 本机名称」（同一个对话框，功能不变） */
+/* phone15: Settings › Other › Device name entry removed; renaming is now only in the link page "Advanced › Local name" (same dialog, unchanged functionality) */
 
 @Composable
 private fun DeviceNameDialog(onDismiss: () -> Unit) {
@@ -685,9 +685,9 @@ private fun DeviceNameDialog(onDismiss: () -> Unit) {
 
 
 
-// ------------------------------------------------------------------ 传音 › 远程连接（Tailscale，实验）（第 5 轮，同电脑版；alpha.17 起从设置挪到传音页）
+// ------------------------------------------------------------------ Link › Remote connection (Tailscale, experimental) (round 5, same as desktop version; moved from Settings to the link page in alpha.17)
 
-/** 设置页：开关 → 首次说明（条款 / 隐私 / 商标）→ 下载插件（进度）→ 浏览器登录 → 显示 tailnet 地址；登出并删除插件 */
+/** Settings page: toggle → first-time notes (terms / privacy / trademark) → download plugin (progress) → browser login → show tailnet address; log out and delete the plugin */
 @Composable
 internal fun TailscaleSetting() {
     val ctx = LocalContext.current

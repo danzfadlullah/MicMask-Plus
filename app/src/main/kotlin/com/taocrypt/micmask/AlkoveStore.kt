@@ -11,23 +11,23 @@ import android.media.MediaRecorder
 import java.io.File
 
 /**
- * 声纹聚焦（Alkove Focus，App 进程侧）：模型按需下载、Timbre 学习声纹、声纹 JSON 存取。
- * 设计参考了用户转来的 Alkove 接入提案（alkove-micmask.patch），按本仓库现状重写。
+ * Voiceprint focus (Alkove Focus, app-process side): on-demand model downloads, Timbre voiceprint learning, and voiceprint JSON storage.
+ * The design follows the user's Alkove integration proposal (alkove-micmask.patch), rewritten for this repository as it stands.
  *
- *  - 模型：只下 Focus / Cue / Timbre 三个 .alk（共约 4.5 MB），不进仓库、不进 APK。
- *    Cue 是 ai.alkove.Live 构造时 models.need("focus","cue") 必需的，Timbre 是 Focus 用声纹 / 远端识别必需的。
- *    地址钉在 SDK 0.5.0 内置清单（crates/core/models.json）的 revision 上，不用 main；sha256 与官方 HF 仓库
- *    alkove-*.json 清单一致。按 hf-mirror.com → huggingface.co 顺序试（ModelRepo.downloadDirect，校验大小 + sha256），
- *    存 ModelStore.internalDir，原文件名。实时变声开始时随其它模型经 TX_LIVE_MODELS 交给 shell（ModelStore.liveNames）。
- *  - 声纹：机身麦 48 kHz 录音 → Alkove Resampler 降到 16 kHz → 每 1.5 s 一窗喂 VoiceprintLearner，
- *    攒够 4 个相互一致的有声窗（约 6 s 语音）即完成，最长录 [ENROLL_MAX_S] 秒。不保存录音，
- *    只存 Voiceprint.toJson() 到 App 私有目录，经 tune Parcel 末尾交给 shell 持久化。
- *  - 升级 SDK 时：把下面 [MODELS] 换成新版本 models.json 的值（版本不符时 Models.load 会报 models.hash）。
+ *  - Models: download only the three .alk files (Focus / Cue / Timbre, about 4.5 MB in total); they are not committed to the repo or bundled in the APK.
+ *    Cue is required by models.need("focus","cue") when ai.alkove.Live is constructed, and Timbre is required for Focus voiceprints / far-field recognition.
+ *    URLs are pinned to the revision in the SDK 0.5.0 built-in manifest (crates/core/models.json) rather than main; sha256 matches the official HF repo's
+ *    alkove-*.json manifest. Try hf-mirror.com then huggingface.co in order (ModelRepo.downloadDirect, verifying size + sha256),
+ *    and store under the original file names in ModelStore.internalDir. When real-time voice conversion starts, they are handed to the shell with the other models via TX_LIVE_MODELS (ModelStore.liveNames).
+ *  - Voiceprint: record from the built-in mic at 48 kHz -> Alkove Resampler down to 16 kHz -> feed VoiceprintLearner one 1.5 s window at a time,
+ *    completing once 4 mutually consistent voiced windows are collected (about 6 s of speech), recording for at most [ENROLL_MAX_S] seconds. The recording itself is not saved;
+ *    only Voiceprint.toJson() is stored in the app's private directory and passed to the shell for persistence at the tail of the tune Parcel.
+ *  - When upgrading the SDK: replace [MODELS] below with the new version's models.json values (Models.load reports models.hash on a version mismatch).
  */
 object AlkoveStore {
     class Spec(val key: String, val repo: String, val file: String, val size: Long, val sha256: String, val revision: String)
 
-    /** ai.alkove:alkove:0.5.0 的模型清单（与 libalkove.so 内嵌清单、HF 仓库 alkove-*.json 核对一致） */
+    /** Model manifest for ai.alkove:alkove:0.5.0 (cross-checked against the manifest embedded in libalkove.so and the HF repo's alkove-*.json) */
     val MODELS = listOf(
         Spec("focus", "alkove-focus-1", "alkove-focus-1.alk", 2_320_032L,
             "25028c1f9faf765ccab4076716b5e8a8e756cd7662babd2bc078951982df5ce4", "69075e56ca39f9bc09bcf41c3f79288a2d753989"),
@@ -39,17 +39,17 @@ object AlkoveStore {
     val FILES: List<String> get() = MODELS.map { it.file }
     val TOTAL_BYTES: Long get() = MODELS.sumOf { it.size }
 
-    /** 同一文件的下载地址，按顺序试：国内优先 hf-mirror，固定 revision */
+    /** Download URLs for the same file, tried in order: hf-mirror first, at a fixed revision */
     fun urls(s: Spec) = listOf(
         "https://hf-mirror.com/alkove-ai/${s.repo}/resolve/${s.revision}/${s.file}",
         "https://huggingface.co/alkove-ai/${s.repo}/resolve/${s.revision}/${s.file}",
     )
 
-    // ---------------------------------------------------------------- 模型
+    // ---------------------------------------------------------------- Models
     fun modelFile(ctx: Context, s: Spec): File? = ModelStore.locate(ctx, s.file)?.takeIf { it.length() == s.size }
     fun modelsReady(ctx: Context) = MODELS.all { modelFile(ctx, it) != null }
 
-    /** 下载缺的模型（依次试镜像，sha256 校验）；[progress] 为三者合计进度。失败抛异常，消息给用户看 */
+    /** Download missing models (mirrors tried in order, sha256 verified); [progress] is the combined progress of all three. Throws on failure with a user-facing message */
     fun download(ctx: Context, progress: (Float) -> Unit) {
         val total = TOTAL_BYTES.toFloat()
         var before = 0L
@@ -64,7 +64,7 @@ object AlkoveStore {
         progress(1f)
     }
 
-    /** SDK 内嵌清单与上面钉的值不一致（升级了 SDK 没改这里）就记一条警告；读不到原生库时跳过 */
+    /** Warn when the SDK's embedded manifest disagrees with the pinned values above (SDK upgraded but this file not updated); skip when the native library cannot be read */
     private fun checkManifest() = runCatching {
         @Suppress("UNCHECKED_CAST")
         val m = Models.MANIFEST["models"] as? Map<String, Any?> ?: return@runCatching
@@ -74,10 +74,10 @@ object AlkoveStore {
         }
     }.onFailure { L.w("Alkove 清单核对跳过：${it.message}") }
 
-    // ---------------------------------------------------------------- 声纹存取
+    // ---------------------------------------------------------------- Voiceprint storage
     fun printFile(ctx: Context) = File(File(ctx.filesDir, "voiceprint"), "alkove-voiceprint.json")
     fun loadPrint(ctx: Context): String? = printFile(ctx).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() }?.takeIf { it.isNotBlank() }
-    /** 注册时间（null = 未注册） */
+    /** Enrollment time (null = not enrolled) */
     fun printTime(ctx: Context): Long? = printFile(ctx).takeIf { it.isFile && it.length() > 0 }?.lastModified()
     fun deletePrint(ctx: Context) { printFile(ctx).delete() }
     private fun savePrint(ctx: Context, json: String) {
@@ -87,19 +87,19 @@ object AlkoveStore {
         f.delete(); if (!tmp.renameTo(f)) throw java.io.IOException(tr("Rename failed: {0}", f.name))
     }
 
-    // ---------------------------------------------------------------- 学习声纹（Timbre）
+    // ---------------------------------------------------------------- Learning a voiceprint (Timbre)
     const val ENROLL_S = 8
     const val ENROLL_MAX_S = 16
     private const val SR = 48000
     private const val SR16 = 16000
-    /** VoiceprintLearner.offer 不跨调用拼窗：每次正好给一个 1.5 s 窗 */
+    /** VoiceprintLearner.offer does not stitch windows across calls: feed it exactly one 1.5 s window each time */
     private const val WIN16 = SR16 * 3 / 2
 
     class Result(val accepted: Int, val rejected: Int, val seconds: Int)
 
     /**
-     * 录音并学习声纹，阻塞；[cancel] 返回 true 时提前结束并抛异常。[tick] 回调已录秒数、学习进度 0..1、当前电平 dBFS。
-     * 学够即停（通常约 [ENROLL_S] 秒），最长 [ENROLL_MAX_S] 秒仍不够则抛异常。调用方需已拿到 RECORD_AUDIO 权限。
+     * Record and learn a voiceprint; blocks. If [cancel] returns true, stop early and throw. [tick] reports recorded seconds, learning progress 0..1, and current level in dBFS.
+     * Stops as soon as enough is learned (usually about [ENROLL_S] seconds); throws if still insufficient after [ENROLL_MAX_S] seconds. The caller must already hold RECORD_AUDIO permission.
      */
     @SuppressLint("MissingPermission")
     fun enroll(ctx: Context, cancel: () -> Boolean, tick: (Int, Float, Float) -> Unit): Result {

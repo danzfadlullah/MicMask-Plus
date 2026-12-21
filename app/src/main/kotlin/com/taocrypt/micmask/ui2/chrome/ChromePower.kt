@@ -1,6 +1,8 @@
-// MicMask：系统省电模式感知 + 系统「动画时长缩放」读取（外观「省电模式时关闭模糊」、展开 / 收起动画共用）。
-// 思路参考 katiusu/NetPilot（Apache-2.0）的 core/PowerSaveWatcher.kt：进程内只注册一次 ACTION_POWER_SAVE_MODE_CHANGED，
-// 各处读同一份状态。本文件为 MicMask 自写（改为 StateFlow，Compose 可直接订阅），GPL-3.0。
+// MicMask: system power-saving mode awareness + reading the system "animation duration scale" (shared by the
+// Appearance "turn off blur in power saving mode" setting and the expand/collapse animations).
+// Approach follows katiusu/NetPilot (Apache-2.0) core/PowerSaveWatcher.kt: ACTION_POWER_SAVE_MODE_CHANGED is
+// registered only once per process, and all callers read the same state. This file is original MicMask code
+// (changed to StateFlow so Compose can subscribe directly), GPL-3.0.
 package com.taocrypt.micmask.ui2.chrome
 
 import android.content.BroadcastReceiver
@@ -18,13 +20,13 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** 系统省电模式（PowerManager.isPowerSaveMode）。读不到时按「没开」处理：宁可多一点功耗，也不误降画质 */
+/** System power-saving mode (PowerManager.isPowerSaveMode). Treated as off when it cannot be read: slightly higher power use is preferable to wrongly degrading quality */
 object PowerSave {
     private val _on = MutableStateFlow(false)
     val on: StateFlow<Boolean> = _on
     @Volatile private var registered = false
 
-    /** 幂等：第一次调用时读一次当前值并注册广播 */
+    /** Idempotent: on first call, reads the current value once and registers the broadcast */
     fun install(ctx: Context) {
         val app = ctx.applicationContext
         _on.value = read(app)
@@ -49,7 +51,7 @@ object PowerSave {
     }.getOrDefault(false)
 }
 
-/** 当前是否处于系统省电模式（随系统切换实时更新） */
+/** Whether system power-saving mode is currently on (updates live with system changes) */
 @Composable
 fun rememberPowerSave(): Boolean {
     val ctx = LocalContext.current
@@ -58,12 +60,12 @@ fun rememberPowerSave(): Boolean {
     return on
 }
 
-/** 系统开发者选项「动画程序时长缩放」，「移除动画」= 0 */
+/** System developer option "Animator duration scale"; "Remove animations" = 0 */
 fun animatorScale(ctx: Context): Float = runCatching {
     Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 }.getOrDefault(1f)
 
-/** 系统是否关闭了动画（时长缩放为 0）。Compose 动画本身也跟随这个缩放，这里用来直接跳过展开 / 收起的过渡 */
+/** Whether the system has animations disabled (duration scale is 0). Compose animations follow this scale too; here it is used to skip expand/collapse transitions directly */
 @Composable
 fun rememberAnimationsOff(): Boolean {
     val ctx = LocalContext.current

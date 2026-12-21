@@ -3,29 +3,29 @@ package com.taocrypt.micmask.inject
 import kotlin.math.*
 
 /**
- * 轻量效果链（48k 单声道，逐样本，手机上每 10 ms 一块约 0.1 ms 级）。
- * 顺序：噪声门 → 低切 → 三段 EQ → 激励/失真 → 压限 → 合唱/叠声 → 回声 → 混响 → 输出增益/限幅。
- * 参数用一个 FloatArray 传（Binder 简单），索引见 P_*。所有值都是「界面值」，这里换算。
+ * Lightweight effect chain (48k mono, sample-by-sample, roughly 0.1 ms per 10 ms block on a phone).
+ * Order: noise gate → high-pass → three-band EQ → excitation/distortion → compression/limiting → chorus/doubling → echo → reverb → output gain/limiting.
+ * Parameters are passed in one FloatArray (simple over Binder); see P_* for indices. All values are "UI values" and converted here.
  */
 class FxChain(private val sr: Int = 48000) {
     companion object {
-        const val P_GATE = 0      // 噪声门阈值 dB，-80(关)..-30
-        const val P_LOWCUT = 1    // 低切 Hz，20(关)..400
-        const val P_LOW = 2       // 低频 dB ±12（120 Hz 搁架）
-        const val P_MID = 3       // 中频 dB ±12（1.5 kHz 峰值）
-        const val P_HIGH = 4      // 高频 dB ±12（6 kHz 搁架）
-        const val P_DRIVE = 5     // 激励/失真 0..1
-        const val P_COMP = 6      // 压缩 0..1
-        const val P_CHORUS = 7    // 合唱/叠声 0..1
-        const val P_ECHO = 8      // 回声混合 0..1
-        const val P_ECHO_MS = 9   // 回声时间 60..600 ms
-        const val P_ECHO_FB = 10  // 回声反馈 0..0.85
-        const val P_REVERB = 11   // 混响混合 0..1
-        const val P_ROOM = 12     // 房间大小 0..1
-        const val P_OUT = 13      // 输出增益 dB -24..+24（预设 + 用户增益）
-        const val P_DUCK = 14     // 低音炮/低频增强 0..1（club）
-        const val P_CRUSH = 15    // 全损：降采样+降位深 0..1
-        const val P_PREAMP = 16   // 爆音：前级增益 dB 0..36，之后硬削波
+        const val P_GATE = 0      // Noise-gate threshold dB, -80(off)..-30
+        const val P_LOWCUT = 1    // High-pass Hz, 20(off)..400
+        const val P_LOW = 2       // Low band dB ±12 (120 Hz shelf)
+        const val P_MID = 3       // Mid band dB ±12 (1.5 kHz peak)
+        const val P_HIGH = 4      // High band dB ±12 (6 kHz shelf)
+        const val P_DRIVE = 5     // Excitation/distortion 0..1
+        const val P_COMP = 6      // Compression 0..1
+        const val P_CHORUS = 7    // Chorus/doubling 0..1
+        const val P_ECHO = 8      // Echo mix 0..1
+        const val P_ECHO_MS = 9   // Echo time 60..600 ms
+        const val P_ECHO_FB = 10  // Echo feedback 0..0.85
+        const val P_REVERB = 11   // Reverb mix 0..1
+        const val P_ROOM = 12     // Room size 0..1
+        const val P_OUT = 13      // Output gain dB -24..+24 (preset + user gain)
+        const val P_DUCK = 14     // Sub/bass boost 0..1 (club)
+        const val P_CRUSH = 15    // Full degradation: downsampling + bit-depth reduction 0..1
+        const val P_PREAMP = 16   // Crunch: pre-gain dB 0..36, then hard clipping
         const val N = 17
         fun neutral() = FloatArray(N).also {
             it[P_GATE] = -80f; it[P_LOWCUT] = 20f; it[P_ECHO_MS] = 250f; it[P_ECHO_FB] = 0.35f; it[P_ROOM] = 0.5f
@@ -63,22 +63,22 @@ class FxChain(private val sr: Int = 48000) {
         q.b0 = (b0 / a0).toFloat(); q.b1 = (b1 / a0).toFloat(); q.b2 = (b2 / a0).toFloat(); q.a1 = (a1 / a0).toFloat(); q.a2 = (a2 / a0).toFloat()
     }
 
-    // ---- 动态 ----
+    // ---- dynamics ----
     private var gateEnv = 0f; private var gateG = 1f; private var compEnv = 0f
     private val atk = exp(-1f / (0.003f * sr)); private val rel = exp(-1f / (0.12f * sr))
 
-    // ---- 合唱 ----
+    // ---- chorus ----
     private val chBuf = FloatArray(sr / 20); private var chW = 0; private var chPh = 0f
-    // ---- 回声 ----
+    // ---- echo ----
     private val ecBuf = FloatArray(sr * 7 / 10); private var ecW = 0
-    // ---- 混响（Freeverb 简化：4 梳 + 2 全通）----
+    // ---- reverb (simplified Freeverb: 4 combs + 2 allpasses) ----
     private val combL = intArrayOf(1557, 1617, 1491, 1422).map { it * sr / 44100 }
     private val combs = combL.map { FloatArray(it) }; private val combI = IntArray(4); private val combLp = FloatArray(4)
     private val apL = intArrayOf(556, 341).map { it * sr / 44100 }
     private val aps = apL.map { FloatArray(it) }; private val apI = IntArray(2)
     private val preBuf = FloatArray(sr / 50); private var preW = 0
 
-    // 换算后的系数
+    // Converted coefficients
     private var gateTh = 0f; private var gateOn = false; private var lcOn = false; private var drive = 0f; private var comp = 0f
     private var chorus = 0f; private var echo = 0f; private var ecLen = 1; private var ecFb = 0f; private var rev = 0f; private var fb = 0.84f; private var damp = 0.2f
     private var outG = 1f; private var subAmt = 0f; private var active = false
@@ -96,15 +96,15 @@ class FxChain(private val sr: Int = 48000) {
         outG = 10f.pow(n[P_OUT].coerceIn(-24f, 24f) / 20f); subAmt = n[P_DUCK].coerceIn(0f, 1f); setLp(sub, 110f)
         preG = 10f.pow(n[P_PREAMP].coerceIn(0f, 36f) / 20f)
         crush = n[P_CRUSH].coerceIn(0f, 1f)
-        crStep = 1f + crush * 7f                       // 48k → 最低约 6k
+        crStep = 1f + crush * 7f                       // 48k → about 6k minimum
         crQ = 2f.pow(16f - crush * 12f)                // 16bit → 4bit
-        setLp(bandLp, 7000f - 4000f * crush)           // 全损时顺带收窄频带（廉价麦/手机外放感）
+        setLp(bandLp, 7000f - 4000f * crush)           // Full degradation also narrows the bandwidth (cheap microphone / phone loudspeaker feel)
         active = !isNeutral(n)
     }
 
     init { apply(p) }
 
-    /** 原地处理一块 float（-1..1） */
+    /** Process one float block (-1..1) in place */
     fun process(x: FloatArray, n: Int) {
         pending?.let { pending = null; apply(it) }
         if (!active) return
@@ -120,7 +120,7 @@ class FxChain(private val sr: Int = 48000) {
             if (p[P_MID] != 0f) s = mid.run(s)
             if (p[P_HIGH] != 0f) s = hi.run(s)
             if (subAmt > 0f) s += sub.run(s) * subAmt * 2.5f
-            if (preG > 1.01f) {                       // 爆音：硬削波
+            if (preG > 1.01f) {                       // Crunch: hard clipping
                 s *= preG; s = if (s > 0.9f) 0.9f else if (s < -0.9f) -0.9f else s
             }
             if (crush > 0f) {
@@ -132,7 +132,7 @@ class FxChain(private val sr: Int = 48000) {
                 val a = abs(s); compEnv = if (a > compEnv) atk * compEnv + (1 - atk) * a else rel * compEnv + (1 - rel) * a
                 val th = 10f.pow((-6f - 24f * comp) / 20f); val ratio = 1f + 7f * comp
                 if (compEnv > th) s *= (th * (compEnv / th).pow(1f / ratio)) / compEnv
-                s *= 1f + comp * 1.5f // 补偿
+                s *= 1f + comp * 1.5f // Compensation
             }
             if (chorus > 0f) {
                 chBuf[chW] = s
@@ -158,8 +158,8 @@ class FxChain(private val sr: Int = 48000) {
                 s = s * (1f - rev * 0.35f) + acc * rev * 0.9f
             }
             s *= outG
-            // 快速起音峰值限幅（约 0.5 ms 起音 / 80 ms 释放，天花板 0.9）：大增益时先把包络压住，
-            // 再过平滑软限幅；不再在 0.98 处从线性跳到 tanh（原写法 0.98→0.75 的跳变会出咔嗒）
+            // Fast-attack peak limiting (about 0.5 ms attack / 80 ms release, ceiling 0.9): at high gain, hold the envelope down first,
+            // then pass through smooth soft limiting; no longer jumping from linear to tanh at 0.98 (the old 0.98→0.75 jump caused clicks)
             val a = abs(s)
             limEnv = if (a > limEnv) a + (limEnv - a) * limAtk else a + (limEnv - a) * limRel
             val tg = if (limEnv > LIM_CEIL) LIM_CEIL / limEnv else 1f
@@ -168,11 +168,11 @@ class FxChain(private val sr: Int = 48000) {
         }
     }
 
-    // ---- 输出限幅 ----
+    // ---- output limiting ----
     private var limEnv = 0f; private var limG = 1f
     private val limAtk = exp(-1f / (0.0005f * sr)); private val limRel = exp(-1f / (0.08f * sr))
     private val LIM_CEIL = 0.9f
-    /** 平滑软限幅：|s|≤0.8 线性；以上用 tanh 连续过渡（拐点处值与斜率都连续），渐近 1.0 */
+    /** Smooth soft limiting: linear for |s|≤0.8; above that a continuous tanh transition (value and slope both continuous at the knee), asymptotically approaching 1.0 */
     private fun softClip(s: Float): Float {
         val a = abs(s); if (a <= 0.8f) return s
         val y = 0.8f + 0.2f * tanh((a - 0.8f) / 0.2f)

@@ -8,10 +8,10 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
 /**
- * 模型加载：首次把 .onnx 优化后另存为 .ort（ORT 格式），之后 mmap 直接加载。
- * mmap 的好处：权重直接用文件映射页，不再整份读进内存再解析，切音色/重开实时更快、占用更少。
- * 缓存放在模型同目录的 .ortcache/，文件名带原模型大小+修改时间+ORT 版本，任何一项变了都会重新生成；
- * mmap 加载失败自动删缓存回退原 .onnx。
+ * Model loading: first optimize the .onnx and save it separately as .ort (ORT format), afterwards mmap-load it directly.
+ * mmap benefit: weights use file-mapped pages directly instead of being read wholly into memory then parsed, so voice/timbre switching and realtime reopening are faster and use less memory.
+ * Cache lives in the model directory's .ortcache/, file names carry the original model's size + mtime + ORT version, any change regenerates;
+ * mmap load failure auto-deletes the cache and falls back to the original .onnx.
  */
 object OrtLoad {
     private const val DIR = ".ortcache"
@@ -38,12 +38,12 @@ object OrtLoad {
     private fun ver() = runCatching { OrtEnvironment.getEnvironment().version }.getOrDefault("x").replace(Regex("[^0-9A-Za-z.]"), "")
     private fun cacheOf(f: File) = File(File(f.parentFile, DIR), "${f.name}.${f.length()}.${f.lastModified()}.v${ver()}.ort")
 
-    /** 删掉某个模型的全部 .ort 缓存（删模型时调用，不然缓存会孤零零留着占空间） */
+    /** Delete all .ort caches of a model (called when deleting a model, otherwise caches linger occupying space) */
     fun dropCache(f: File) {
         File(f.parentFile, DIR).listFiles()?.filter { it.name.startsWith(f.name + ".") }?.forEach { it.delete() }
     }
 
-    /** mk 每次都要返回一个新的 SessionOptions（这里会往里加配置项） */
+    /** mk must return a fresh SessionOptions each time (configuration is added here) */
     fun create(env: OrtEnvironment, f: File, mk: () -> OrtSession.SessionOptions): OrtSession {
         val c = cacheOf(f)
         if (c.isFile && c.length() > 0) {
@@ -58,7 +58,7 @@ object OrtLoad {
             }.onFailure { L.e("ort 缓存加载失败，删除并回退 onnx：${c.name}", it); c.delete() }.getOrNull()
             if (s != null) { L.i("ort mmap 加载 ${f.name} 用时 ${(System.nanoTime() - t) / 1_000_000}ms"); return s }
         }
-        // 首次：正常加载，顺便另存 .ort
+        // First time: load normally, and save .ort as a side effect
         val t = System.nanoTime()
         val dir = c.parentFile
         val tmp = File(dir, c.name + ".tmp")
@@ -74,9 +74,9 @@ object OrtLoad {
             }
         }.getOrElse {
             tmp.delete()
-            // round7 N14：文件本身坏了（截断 / 不是 ONNX）：不再打误导的「另存失败」再重试一遍，直接报可读的「模型文件损坏」
+            // round7 N14: the file itself is corrupt (truncated / not ONNX): no longer misleadingly reports "save failed" and retries, directly report the readable "model file corrupted"
             if (corrupt(it)) { L.e("ort 模型文件损坏：${f.name}（${f.length() shr 20}MB）", it); throw IllegalStateException(corruptMsg(f.name), it) }
-            // 另存失败不应影响使用：不带另存再加载一次
+            // Save failure must not affect use: load again without saving
             L.e("ort 另存失败，直接加载 ${f.name}", it)
             return try {
                 create(env, f.absolutePath, mk)
@@ -93,10 +93,10 @@ object OrtLoad {
     /** Only a parse failure identifies a corrupt model. An INVALID_GRAPH can be a missing operator. */
     fun corrupt(t: Throwable): Boolean = generateSequence(t) { it.cause }.any { e ->
         val m = e.message.orEmpty(); m.contains("INVALID_PROTOBUF") || m.contains("Protobuf parsing failed") }
-    /** 统一的损坏提示（App 侧按「模型文件损坏：」前缀识别文件名） */
+    /** Unified corruption prompt (the app side identifies file names by the "model file corrupted:" prefix) */
     fun corruptMsg(name: String) = "模型文件损坏：$name，请删除后从模型仓库重新下载"
 
-    /** 删掉本模型的旧缓存，以及原模型已不存在的缓存 */
+    /** Delete this model's old caches, and caches whose original model no longer exists */
     private fun cleanup(f: File, dir: File) = runCatching {
         val keepName = cacheOf(f).name
         dir.listFiles()?.forEach { x ->
@@ -106,7 +106,7 @@ object OrtLoad {
         }
     }
 
-    /** 所有缓存占用（字节），给设置页显示/清理用 */
+    /** Total cache footprint (bytes), for the Settings page display/cleanup */
     fun size(modelDir: File) = File(modelDir, DIR).listFiles()?.sumOf { it.length() } ?: 0L
     fun clear(modelDir: File) = File(modelDir, DIR).deleteRecursively()
 }

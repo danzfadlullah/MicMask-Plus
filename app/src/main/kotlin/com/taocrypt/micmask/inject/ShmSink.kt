@@ -1,10 +1,10 @@
 /*
  * MicMask — GPL-3.0-or-later
  *
- * 「进程内供音（模块）」写入端：注入服务把变声后的 48 kHz 单声道 s16 写进 /dev/micmask/pcm，
- * 目标应用进程里的 Zygisk 后端在录音读取时直接取用（不注册 AudioPolicy、不建注入轨道）。
- * 共享内存布局见 tools/magisk-module/native/micmask_shm.h；JNI 在 libmicmask_vocoder（app/src/main/cpp/shm/jni_shm.cpp）。
- * App 侧（检测模块、写白名单）也用这里的常量与 [writeTargets]。
+ * Write side of "in-process audio feeding (module)": the injection service writes voice-changed 48 kHz mono s16 into /dev/micmask/pcm,
+ * where the Zygisk backend inside the target app process picks it up directly on recording reads (no AudioPolicy registration, no injection track).
+ * See tools/magisk-module/native/micmask_shm.h for the shared-memory layout; the JNI side is in libmicmask_vocoder (app/src/main/cpp/shm/jni_shm.cpp).
+ * The App side (module detection, whitelist writing) also uses the constants here and [writeTargets].
  */
 package com.taocrypt.micmask.inject
 
@@ -16,7 +16,7 @@ object ShmSink {
     const val STAT = "$DIR/stat"
     const val TARGETS = "$DIR/targets.txt"
     const val STATUS = "$DIR/status"
-    /** 与 micmask_shm.h 的 sizeof(MmPcm) 一致 */
+    /** Matches sizeof(MmPcm) in micmask_shm.h */
     const val PCM_SIZE = 192128L
     const val TARGET_MS = 40
 
@@ -27,7 +27,7 @@ object ShmSink {
         lib?.let { return it }
         synchronized(this) {
             lib?.let { return it }
-            // 注入服务在 shell 进程里时 loadLibrary 按 APK 的原生库目录找（与 NeonVocoder 相同）
+            // When the injection service runs in the shell process, loadLibrary looks in the APK's native library directory (same as NeonVocoder)
             val ok = runCatching { System.loadLibrary("micmask_vocoder"); true }
                 .onFailure { loadError = it.toString() }.getOrDefault(false)
             lib = ok
@@ -35,19 +35,19 @@ object ShmSink {
         }
     }
 
-    /** 共享通道文件是否在（模块已装且重启过） */
+    /** Whether the shared-channel file is present (module installed and device restarted) */
     fun present(): Boolean = runCatching { File(PCM).let { it.exists() && it.length() == PCM_SIZE } }.getOrDefault(false)
 
-    /** 模块 post-fs-data 写的状态（selinux=fail 表示标签没打上） */
+    /** Status written by the module's post-fs-data (selinux=fail means the label was not applied) */
     fun status(): String = runCatching { File(STATUS).readText().trim() }.getOrDefault("")
-    /** round11：status 里的模块 versionCode（2.1.1-alpha.23 起的模块才写 module_code；旧模块 → null） */
+    /** round11: the module versionCode in status (only modules from 2.1.1-alpha.23 on write module_code; older modules → null) */
     fun moduleCode(): Int? = status().lineSequence().firstOrNull { it.startsWith("module_code=") }?.substringAfter('=')?.trim()?.toIntOrNull()
-    /** status 里的模块版本名（module=…） */
+    /** The module version name in status (module=…) */
     fun moduleName(): String = status().lineSequence().firstOrNull { it.startsWith("module=") }?.substringAfter('=')?.trim().orEmpty()
-    /** round11：共享统计头「version|build」（旧模块 build=0）；读不到为空 */
+    /** round11: the shared stats header "version|build" (older modules have build=0); empty when unreadable */
     fun statHdr(): String = if (!available()) "" else runCatching { nStatHdr() }.getOrDefault("")
 
-    /** 打开写入端；成功返回 null */
+    /** Open the write side; returns null on success */
     fun open(targetMs: Int = TARGET_MS): String? {
         if (!available()) return "原生库加载失败：${loadError ?: "?"}"
         if (!File(PCM).exists()) return "$PCM 不存在（模块未安装或未重启）"
@@ -60,7 +60,7 @@ object ShmSink {
     fun beat() { if (lib == true) runCatching { nBeat() } }
     fun target(ms: Int) { if (lib == true) runCatching { nTarget(ms) } }
 
-    /** 一个读取端（目标应用进程）的状态 */
+    /** State of one read side (a target app process) */
     class Consumer(val pkg: String, val pid: Int, val uid: Int, val hookMask: Int, val stage: Int, val error: Int,
                    val lastReadAgoMs: Long, val reads: Long, val underrunMs: Long, val skippedMs: Long, val passthru: Long,
                    val rate: Int, val channels: Int, val alive: Boolean, val smoothed: Long = 0) {
@@ -88,12 +88,12 @@ object ShmSink {
         }.toList()
     }
 
-    /** 白名单规范化：去重、只留合法包名，一行一个 */
+    /** Whitelist normalization: deduplicate, keep only valid package names, one per line */
     fun normalize(pkgs: Collection<String>): String = pkgs.map { it.trim() }
         .filter { it.length in 3..220 && it.contains('.') && it.all { c -> c.isLetterOrDigit() || c == '.' || c == '_' } }
         .distinct().sorted().let { l -> if (l.isEmpty()) "" else l.joinToString("\n", postfix = "\n") }
 
-    /** 写白名单（App 进程直接写 / 注入服务写）；成功返回 null */
+    /** Write the whitelist (directly from the App process / from the injection service); returns null on success */
     fun writeTargets(text: String): String? = runCatching {
         val f = File(TARGETS)
         if (!f.exists()) return "$TARGETS 不存在（模块未安装或未重启）"

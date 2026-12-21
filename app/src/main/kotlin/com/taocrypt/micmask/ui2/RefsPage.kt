@@ -20,13 +20,13 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 关于 → 参考项目：按功能分组列出，点击打开项目主页。 */
+/** About → Reference projects: grouped by feature; tap to open the project homepage. */
 @Composable
 fun RefsPage() {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(top = 4.dp, bottom = 24.dp)) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        // round6：按功能分组，每组一个小标题 + 卡片（分组与顺序见 AboutLinks.REF_GROUPS）
+        // round6: grouped by feature, one small heading + card per group (see AboutLinks.REF_GROUPS for grouping and order)
         AboutLinks.REF_GROUPS.forEach { (group, refs) ->
             SmallTitle(group)
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)) {

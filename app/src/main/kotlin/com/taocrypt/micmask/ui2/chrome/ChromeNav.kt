@@ -1,10 +1,12 @@
-// MicMask 柔光玻璃底栏与宽屏侧栏。
-// 设计参考 katiusu/NetPilot（Apache-2.0）的「底栏样式 → 柔光玻璃」与「侧栏样式 → 左侧面板」（二者在 NetPilot 中由 miuix-glass 的
-// GlassNavigationBar / GlassNavigationRail 绘制）。指示器「前沿快、后沿慢」两条弹簧分别驱动左右（上下）边的做法与尺寸取值
-// 改编自 compose-miuix-ui/miuix 0.9.5 miuix-glass 的 GlassNavigationBar.kt，Copyright 2026 compose-miuix-ui contributors，
-// Apache License 2.0（全文见 notices/Apache-2.0.txt）；宽屏判定（宽 ≥ 840dp，或宽 ≥ 600dp 且高宽比 < 1.2）取自 NetPilot 的
-// shouldShowSplitPane（Apache-2.0）。背景模糊用 chrisbanes/haze（Apache-2.0）：Android 12+ 真模糊，更低版本为半透明实色。
-// 其余为 MicMask 自写，以 GPL-3.0 发布。
+// MicMask soft-glass bottom bar and wide-screen sidebar.
+// Design references katiusu/NetPilot (Apache-2.0) "Bottom bar style → Soft glass" and "Sidebar style → Left panel"
+// (in NetPilot these are drawn by miuix-glass's GlassNavigationBar / GlassNavigationRail). The approach of driving
+// the left/right (top/bottom) edges with two springs — fast leading edge, slow trailing edge — and the size values
+// are adapted from compose-miuix-ui/miuix 0.9.5 miuix-glass GlassNavigationBar.kt, Copyright 2026
+// compose-miuix-ui contributors, Apache License 2.0 (full text in notices/Apache-2.0.txt); the wide-screen check
+// (width ≥ 840dp, or width ≥ 600dp with height/width ratio < 1.2) is taken from NetPilot's shouldShowSplitPane
+// (Apache-2.0). Background blur uses chrisbanes/haze (Apache-2.0): real blur on Android 12+, semi-transparent
+// solid color on lower versions. The rest is original MicMask code, released under GPL-3.0.
 package com.taocrypt.micmask.ui2.chrome
 
 import androidx.compose.animation.animateColorAsState
@@ -74,11 +76,11 @@ object ChromeNavDefaults {
     val RailMargin: Dp = 12.dp
     val RailItemHeight: Dp = 52.dp
     val RailPadding: Dp = 8.dp
-    /** 侧栏占去的宽度（内容区左侧要让出的距离） */
+    /** Width taken by the sidebar (space the content area must leave on the left) */
     val RailReserved: Dp get() = RailMargin * 2 + RailWidth
 }
 
-/** 宽屏判定：宽 ≥ 840dp，或宽 ≥ 600dp 且高宽比 < 1.2（平板、折叠屏展开、横屏） */
+/** Wide-screen check: width ≥ 840dp, or width ≥ 600dp with height/width ratio < 1.2 (tablets, unfolded foldables, landscape) */
 @Composable
 fun isWideScreen(): Boolean {
     val c = LocalConfiguration.current
@@ -88,7 +90,7 @@ fun isWideScreen(): Boolean {
     return w >= 840f || (w >= 600f && h / w < 1.2f)
 }
 
-/** 柔光玻璃面：模糊（Android 12+）+ 半透明底色 + 柔光描边 + 浮起阴影 */
+/** Soft-glass surface: blur (Android 12+) + semi-transparent background + soft-glass stroke + floating shadow */
 @Composable
 internal fun Modifier.softGlassSurface(hazeState: HazeState?, shape: Shape, elevation: Dp = 14.dp, blur: Dp = 24.dp, tint: Color = SoftGlass.tint()): Modifier {
     val surface = MiuixTheme.colorScheme.surface
@@ -120,8 +122,9 @@ private fun itemColor(selected: Boolean): Color {
 }
 
 /**
- * 柔光玻璃底栏：悬浮胶囊，选中项背后有一枚随弹簧滑动、移动时被拉长的指示胶囊。
- * [selectedIndex] 用 lambda 读，翻页过程中不让整条栏重组。
+ * Soft-glass bottom bar: a floating capsule with an indicator capsule behind the selected item that slides on a
+ * spring and stretches while moving. [selectedIndex] is read via lambda so page changes do not recompose the
+ * whole bar.
  */
 @Composable
 fun SoftGlassBottomBar(
@@ -188,7 +191,7 @@ fun SoftGlassBottomBar(
     }
 }
 
-/** 宽屏侧栏（左侧面板）：竖向柔光玻璃卡片，图标 + 文字，指示器上下沿弹簧滑动 */
+/** Wide-screen sidebar (left panel): vertical soft-glass card with icon + text; the indicator slides vertically on springs */
 @Composable
 fun SoftGlassRail(
     items: List<ChromeNavItem>,
@@ -216,7 +219,7 @@ fun SoftGlassRail(
         }
     }
     val ind = indicatorColor()
-    val shape = chromeShape(28.dp)   // uiround2：连续曲率圆角
+    val shape = chromeShape(28.dp)   // uiround2: continuous-curvature rounded corners
     val ix = with(density) { 6.dp.toPx() }
     Column(
         modifier

@@ -6,13 +6,13 @@ import io.github.jaredmdobson.concentus.OpusEncoder
 import io.github.jaredmdobson.concentus.OpusSignal
 
 /*
- * MicMask Link 的 Opus 编解码（Concentus 1.0.2：libopus 的纯 Java 移植，BSD-3-Clause，手机与电脑共用）。
- * 48 kHz 单声道、10 ms 一帧（480 样本）、VOIP 模式、带内 FEC 开、DTX 关（静音段也照常出包，接收端判断断流更简单）。
- * 协议修订 2（B9b 立体声）：[channels] = 2 时用 AUDIO 模式 + MUSIC 信号（音乐 / 直播），数据为 L/R 交错，每声道仍是 480 样本；
- * 单声道（默认）的参数与以前逐项相同。
+ * MicMask Link Opus codec (Concentus 1.0.2: a pure-Java port of libopus, BSD-3-Clause, shared by phone and PC).
+ * 48 kHz mono, 10 ms frames (480 samples), VOIP mode, in-band FEC on, DTX off (silent segments still produce packets, which simplifies gap detection at the receiver).
+ * Protocol revision 2 (B9b stereo): [channels] = 2 uses AUDIO mode + MUSIC signal (music / live streaming), data is L/R interleaved, still 480 samples per channel;
+ * mono (the default) parameters are item-for-item identical to before.
  */
 class MmOpusEncoder(bitrate: Int = DEFAULT_BITRATE, complexity: Int = 5, val channels: Int = 1) {
-    // 构造参数另存为 kbps / cx：写成 val bitrate 会在下面 apply 里被 OpusEncoder 自己的 bitrate / complexity 属性遮住（沙箱单测踩到）
+    // Constructor parameters are stored separately as kbps / cx: naming a val bitrate would be shadowed by OpusEncoder's own bitrate / complexity properties in apply below (hit in sandbox unit tests)
     private val kbps = bitrate
     private val cx = complexity
     private var enc = make()
@@ -27,14 +27,14 @@ class MmOpusEncoder(bitrate: Int = DEFAULT_BITRATE, complexity: Int = 5, val cha
     private val out = ByteArray(1500)
     private val silence = ShortArray(MmLink.FRAME * channels)
 
-    /** 编码出错（[encodeSafe] 捕获、已重建编码器）的累计次数 */
+    /** Cumulative count of encode errors ([encodeSafe] caught them and rebuilt the encoder) */
     var errors = 0L; private set
-    /** 最近一次编码出错的异常（日志用） */
+    /** The most recent encode-error exception (for logging) */
     @Volatile var lastError: Throwable? = null; private set
-    /** 仅测试用：接下来 N 次 [encode] 直接抛 AssertionError（模拟 Concentus 内部断言） */
+    /** Test only: the next N calls to [encode] throw AssertionError directly (simulating a Concentus internal assertion) */
     internal var testFailNext = 0
 
-    /** 编码一帧（必须正好 480 样本 / 声道；双声道时 [pcm] 从 [off] 起是 960 个交错样本）→ Opus 包。出错时抛出（见 [encodeSafe]） */
+    /** Encode one frame (must be exactly 480 samples / channel; in stereo, [pcm] from [off] is 960 interleaved samples) -> Opus packet. Throws on error (see [encodeSafe]) */
     fun encode(pcm: ShortArray, off: Int = 0): ByteArray {
         if (testFailNext > 0) { testFailNext--; throw AssertionError("test") }
         val n = enc.encode(pcm, off, MmLink.FRAME, out, 0, out.size)
@@ -42,11 +42,11 @@ class MmOpusEncoder(bitrate: Int = DEFAULT_BITRATE, complexity: Int = 5, val cha
     }
 
     /**
-     * 12-09 真机：Concentus 把 libopus 只在调试版启用的内部断言（silk_assert）常开，个别输入（响度大、变声引擎重启后的第一块等）会让
-     * 编码抛 java.lang.AssertionError（PitchAnalysisCore / Filters.silk_prefilter），而且出错后编码器内部状态已坏、之后每帧都会再抛（沙箱复现）。
-     * 这里捕获任何异常（含 Error；只放过 VirtualMachineError，如内存不足）→ 丢掉旧编码器、新建一个，这一帧用新编码器编一帧静音
-     * （接收端照常收到连续的包，只是这 10 ms 无声）；静音也编不出时返回 null（调用方跳过这一帧，接收端按丢包补）。
-     * 正常时与 [encode] 完全相同。
+     * 12-09 on a real device: Concentus leaves libopus's debug-only internal assertions (silk_assert) always on; certain inputs (loud audio, the first block after a voice-conversion engine restart, etc.) make
+     * encoding throw java.lang.AssertionError (PitchAnalysisCore / Filters.silk_prefilter), and after an error the encoder's internal state is corrupt, so every subsequent frame throws too (reproduced in the sandbox).
+     * Here we catch any Throwable (including Error; only letting VirtualMachineError such as out-of-memory through) -> discard the old encoder, create a new one, and encode one frame of silence with the new encoder for this frame
+     * (the receiver still gets a continuous packet stream, just silent for these 10 ms); if even silence cannot be encoded, return null (the caller skips this frame and the receiver conceals it as packet loss).
+     * In the normal case this is identical to [encode].
      */
     fun encodeSafe(pcm: ShortArray, off: Int = 0): ByteArray? = try { encode(pcm, off) } catch (t: Throwable) {
         if (t is VirtualMachineError) throw t
@@ -58,18 +58,18 @@ class MmOpusEncoder(bitrate: Int = DEFAULT_BITRATE, complexity: Int = 5, val cha
     companion object { const val DEFAULT_BITRATE = 48_000 }
 }
 
-/** [channels] = 2 时输出 L/R 交错（480 × 2）；单声道解码器也能解双声道包（解成混音，旧版行为，探针 T5a） */
+/** [channels] = 2 outputs L/R interleaved (480 x 2); a mono decoder can also decode stereo packets (downmixing them, old behaviour, probe T5a) */
 class MmOpusDecoder(val channels: Int = 1) {
     private var dec = OpusDecoder(MmLink.SR, channels)
     var plcFrames = 0L; private set
     var fecFrames = 0L; private set
 
-    /** 解码出错（[decode] 抛出后调用方 [reset] 重建）的累计次数 */
+    /** Cumulative count of decode errors (after [decode] throws, the caller [reset]s and rebuilds) */
     var errors = 0L; private set
-    /** 仅测试用：接下来 N 次 [decode] 直接抛 AssertionError */
+    /** Test only: the next N calls to [decode] throw AssertionError directly */
     internal var testFailNext = 0
 
-    /** 解码出错后调用：丢掉内部状态、新建解码器（Concentus 断言 / 坏包后状态可能已坏，与编码侧同理） */
+    /** Call after a decode error: discard internal state and create a new decoder (state may be corrupt after a Concentus assertion / bad packet, same as on the encode side) */
     fun reset() { errors++; runCatching { dec = OpusDecoder(MmLink.SR, channels) } }
 
     fun decode(pkt: ByteArray): ShortArray {
@@ -80,7 +80,7 @@ class MmOpusDecoder(val channels: Int = 1) {
     }
 
     /**
-     * 丢了 [lost] 帧、下一包是 [next]：最后一帧用 next 里的带内 FEC 恢复，更早的用 PLC 补；最多补 [maxConceal] 帧（之后由抖动缓冲当断流处理）。
+     * [lost] frames were lost and the next packet is [next]: recover the last frame from the in-band FEC in next, conceal earlier ones with PLC; conceal at most [maxConceal] frames (after that the jitter buffer treats it as a gap).
      */
     fun conceal(lost: Int, next: ByteArray?, maxConceal: Int = 5): List<ShortArray> {
         val k = lost.coerceAtMost(maxConceal)

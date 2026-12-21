@@ -11,22 +11,22 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 
 /**
- * HuBERT 上天玑 NPU（2.1.4-alpha.7 测试中）。与天玑 NPU 声码器（MtkVocoder）同一做法：不另下载模型，
- * 在手机上按名字从 hubert_dyn8.onnx 取权重（MatMulInteger 的 int8 权重按列 scale / zero point 还原成 fp32），
- * 直接手写 .tflite，交给 LiteRT + 联发科编译插件以 fp16 跑。
+ * HuBERT on the MediaTek NPU (2.1.4-alpha.7, testing). Same approach as the MediaTek NPU vocoder (MtkVocoder): no separate model download,
+ * weights are taken from hubert_dyn8.onnx on-device by name (MatMulInteger int8 weights restored to fp32 by column scale / zero point),
+ * a .tflite is hand-written directly and run in fp16 via LiteRT + the MediaTek compiler plugin.
  *
- * 图（输入固定 16320 采样 ≈ 1.02 s，输出 50 帧）：
- *  - 输入 source [1,1,3264,5]：就是 16320 个采样原序（conv0 k=10 stride=5 改成多相：5 通道、k=2、stride 1，不用 RESHAPE）
- *  - 特征提取 7 层 CONV_2D（VALID）+ GELU，第 0 层后 GroupNorm(512 组) 用 MEAN/SUB/MUL/SQRT/DIV 写
- *  - LayerNorm → post_extract_proj（FULLY_CONNECTED）→ pos_conv（分组 16、k=128：PAD + 16×SLICE/CONV_2D + CONCATENATION）+ GELU
- *  - 12 层（v1 只到第 9 层再接 final_proj）后归一化 Transformer：FULLY_CONNECTED / RESHAPE / TRANSPOSE / BATCH_MATMUL / SOFTMAX / GELU
- *  - 输出 v2：feat [50,768]；v1：feat9 [50,256]
- * 沙箱原型（work/q9conv/hubert2tfl.py，同样的写法）对 fp32 HuBERT：v2 538 个算子 108 dB，v1 425 个算子 109 dB（LiteRT CPU 解释器）。
- * 只在「HuBERT 用 NPU」打开时使用；首次写图 + 编译后与 CPU 版比余弦，不达标记结论不再试。崩溃保护同 MtkVocoder。
+ * Graph (input fixed at 16320 samples ≈ 1.02 s, output 50 frames):
+ *  - Input source [1,1,3264,5]: the 16320 samples in original order (conv0 k=10 stride=5 becomes polyphase: 5 channels, k=2, stride 1, no RESHAPE)
+ *  - Feature extraction 7 CONV_2D layers (VALID) + GELU, GroupNorm(512 groups) after layer 0 written with MEAN/SUB/MUL/SQRT/DIV
+ *  - LayerNorm -> post_extract_proj (FULLY_CONNECTED) -> pos_conv (groups 16, k=128: PAD + 16xSLICE/CONV_2D + CONCATENATION) + GELU
+ *  - Normalizing Transformer after 12 layers (v1 stops at layer 9 then connects final_proj): FULLY_CONNECTED / RESHAPE / TRANSPOSE / BATCH_MATMUL / SOFTMAX / GELU
+ *  - Output v2: feat [50,768]; v1: feat9 [50,256]
+ * Sandbox prototype (work/q9conv/hubert2tfl.py, same writing style) on fp32 HuBERT: v2 538 ops 108 dB, v1 425 ops 109 dB (LiteRT CPU interpreter).
+ * Used only when "HuBERT on NPU" is on; after first writing and compiling, compare cosine with the CPU version, and below threshold conclude and never retry. Crash protection as in MtkVocoder.
  */
 object MtkHubert {
     const val N_IN = 16320
-    /** 余弦阈值：fp32 版对 CPU 动态量化版本身就只有 0.98–0.99（沙箱实测），NPU 再 fp16 一次，所以比骁龙 QNN（0.97）放宽 */
+    /** Cosine threshold: the fp32 version against the CPU dynamic-quantization version is itself only 0.98-0.99 (sandbox-measured), and NPU adds another fp16 pass, so relaxed relative to Snapdragon QNN (0.97) */
     const val CHECK_COS = 0.95
 
     private const val ADD = 0; private const val CONCAT = 2; private const val CONV = 3; private const val FC = 9; private const val MUL = 18
@@ -34,7 +34,7 @@ object MtkHubert {
     private const val MEAN = 40; private const val SUB = 41; private const val DIV = 42; private const val SLICE = 65; private const val SQRT = 75
     private const val BMM = 126; private const val GELU = 150
 
-    // ------------------------------------------------------------ 读 ONNX（只读用到的字段；文件内存映射，不进 Java 堆）
+    // ------------------------------------------------------------ Read ONNX (only the fields used; file mmap'd, not into the Java heap)
 
     internal class Init(val dims: IntArray, val type: Int, val off: Int, val len: Int, val raw: Boolean, val ints: IntArray? = null)
     internal class Node(val op: String, val inputs: List<String>, val outputs: List<String> = emptyList(), val name: String = "")
@@ -44,7 +44,7 @@ object MtkHubert {
             .also { it.order(ByteOrder.LITTLE_ENDIAN) }
         val inits = HashMap<String, Init>()
         val nodes = HashMap<String, Node>()
-        /** 图里节点的原始顺序（RMVPE 按顺序遍历用） */
+        /** Original node order in the graph (used by RMVPE traversal) */
         val order = ArrayList<Node>()
         private var p = 0
 
@@ -52,7 +52,7 @@ object MtkHubert {
             var r = 0L; var sh = 0
             while (true) { val x = b.get(p++).toInt() and 0xff; r = r or ((x and 0x7f).toLong() shl sh); if (x < 0x80) return r; sh += 7 }
         }
-        /** 遍历 [from,to) 的字段：f(num, wire, 值起点, 值终点, varint 值) */
+        /** Traverse fields in [from,to): f(num, wire, value start, value end, varint value) */
         private inline fun each(from: Int, to: Int, f: (Int, Int, Int, Int, Long) -> Unit) {
             p = from
             while (p < to) {
@@ -94,7 +94,7 @@ object MtkHubert {
                         num == 8 && w == 2 -> strs += intArrayOf(s, e)
                         num == 9 && w == 2 -> { off = s; len = e - s; raw = true }
                         num == 4 && w == 2 && off < 0 -> { off = s; len = e - s }
-                        // int8/uint8/int32 小张量（如 zero_point）onnx 常存在 int32_data（字段 5）而不是 raw_data
+                        // Small int8/uint8/int32 tensors (such as zero_point) are often stored by onnx in int32_data (field 5) rather than raw_data
                         num == 5 && w == 2 -> i32p += intArrayOf(s, e)
                         num == 5 && w == 0 -> i32v += v.toInt()
                     }
@@ -114,14 +114,14 @@ object MtkHubert {
             return FloatArray(t.len / 4) { b.getFloat(t.off + it * 4) }
         }
         fun i8(n: String): Init { val t = init(n); require(t.type == 3 && t.raw) { "$n 不是 int8 raw（${t.type}）" }; return t }
-        /** int32 张量（QLinearConv 的 bias）：raw_data 或 int32_data */
+        /** int32 tensor (QLinearConv bias): raw_data or int32_data */
         fun i32(n: String): IntArray {
             val t = init(n); require(t.type == 6) { "$n 不是 int32（${t.type}）" }
             t.ints?.let { return it }
             require(t.raw) { "$n 不是 int32 raw" }
             return IntArray(t.len / 4) { b.getInt(t.off + it * 4) }
         }
-        /** int8 权重原值（raw_data 或 int32_data） */
+        /** int8 weight raw values (raw_data or int32_data) */
         fun i8arr(n: String): ByteArray {
             val t = init(n); require(t.type == 3) { "$n 不是 int8（${t.type}）" }
             t.ints?.let { a -> return ByteArray(a.size) { a[it].toByte() } }
@@ -129,21 +129,21 @@ object MtkHubert {
             return ByteArray(t.len) { b.get(t.off + it) }
         }
         fun has(n: String) = n in inits
-        /** int8 零点：raw_data 或 int32_data 两种存法都认 */
+        /** int8 zero point: both raw_data and int32_data storage forms are recognized */
         fun zp(n: String): FloatArray {
             val t = init(n); require(t.type == 3) { "$n 不是 int8（${t.type}）" }
             t.ints?.let { a -> return FloatArray(a.size) { a[it].toByte().toFloat() } }
             require(t.raw) { "$n 不是 int8 raw" }
             return FloatArray(t.len) { b.get(t.off + it).toFloat() }
         }
-        /** 某节点输入里第一个初始值的名字 */
+        /** Name of the first initializer among a node's inputs */
         fun initIn(node: String): String = node(node).inputs.firstOrNull { it in inits } ?: error("$node 没有初始值输入")
     }
 
-    /** 量化线性层：W[in][out] = (q - zp[out]) · scale[out] */
+    /** Quantized linear layer: W[in][out] = (q - zp[out]) * scale[out] */
     internal class Lin(val o: Onnx, val q: Init, val zp: FloatArray, val sc: FloatArray, val bias: FloatArray) {
         val nIn = q.dims[0]; val nOut = q.dims[1]
-        /** 按 FULLY_CONNECTED 要的 [out][in] 写，整体再乘 k */
+        /** Write in [out][in] order as FULLY_CONNECTED wants, scaled by k overall */
         fun fill(bb: ByteBuffer, k: Float) {
             for (oo in 0 until nOut) { val s = sc[oo] * k; val z = zp[oo]; for (i in 0 until nIn) bb.putFloat((o.b.get(q.off + i * nOut + oo) - z) * s) }
         }
@@ -157,7 +157,7 @@ object MtkHubert {
         return Lin(o, q, zp, sc, bias)
     }
 
-    // ------------------------------------------------------------ 建图（在 MtkVocoder.G 上加 HuBERT 用的算子）
+    // ------------------------------------------------------------ Build the graph (add HuBERT's ops on top of MtkVocoder.G)
 
     private class B(val g: MtkVocoder.G) {
         fun shp(x: Int) = g.ts[x].shape
@@ -171,7 +171,7 @@ object MtkHubert {
         private val empty1: (FlatBufferBuilder) -> Int = { fb -> fb.startTable(1); fb.endTable() }
         private val empty2: (FlatBufferBuilder) -> Int = { fb -> fb.startTable(2); fb.endTable() }
 
-        /** CONV_2D VALID，时间维 stride；w 按 [co][1][k][ci] 填 */
+        /** CONV_2D VALID, time-axis stride; w filled as [co][1][k][ci] */
         fun conv(x: Int, co: Int, k: Int, stride: Int, bias: FloatArray?, p: String, wFill: (ByteBuffer) -> Unit): Int {
             val s = shp(x); val ci = s[3]; val lo = (s[2] - k) / stride + 1
             val w = g.floats("${p}_w", intArrayOf(co, 1, k, ci), co * k * ci, wFill)
@@ -209,7 +209,7 @@ object MtkHubert {
         fun reshape(x: Int, s: IntArray) = op(RESHAPE, intArrayOf(x, i32("shape", s)), s)
         fun transpose(x: Int, perm: IntArray): Int { val s = shp(x); return op(TRANSPOSE, intArrayOf(x, i32("perm", perm)), IntArray(perm.size) { s[perm[it]] }) }
         fun slice(x: Int, begin: IntArray, size: IntArray) = op(SLICE, intArrayOf(x, i32("b", begin), i32("s", size)), size)
-        fun pad(x: Int, pads: IntArray): Int {   // pads：每维 (前, 后)
+        fun pad(x: Int, pads: IntArray): Int {   // pads: per-dimension (before, after)
             val s = shp(x); return op(PAD, intArrayOf(x, i32("pads", pads, intArrayOf(s.size, 2))), IntArray(s.size) { s[it] + pads[2 * it] + pads[2 * it + 1] })
         }
         fun concat(xs: IntArray, ax: Int): Int {
@@ -233,7 +233,7 @@ object MtkHubert {
         }
 
         /**
-         * (x - mean) / sqrt(var + eps) · γ + β，沿 ax 归一化。
+         * (x - mean) / sqrt(var + eps) * γ + β, normalized along ax.
          *
          * mtknpu9：eps asli HuBERT 1e-5 di bawah batas normal fp16 (6.1e-5), sehingga NPU
          * meng-flush-nya ke nol; kanal bervarians ultra-kecil lalu dibagi nol (inf/NaN).
@@ -251,7 +251,7 @@ object MtkHubert {
         }
     }
 
-    /** 写 HuBERT 图；v1 = 输出第 9 层 + final_proj（256 维），否则第 12 层（768 维）。返回 算子数 */
+    /** Write the HuBERT graph; v1 = output layer 9 + final_proj (256-dim), otherwise layer 12 (768-dim). Returns op count */
     fun writeTflite(src: File, v1: Boolean, out: File): Int {
         val o = Onnx(src)
         val g = MtkVocoder.G(); val b = B(g)
@@ -262,13 +262,13 @@ object MtkHubert {
             val w = o.f32(wn)
             if (i == 0) {
                 require(ci == 1 && k == 10) { "conv0 形状 ${t.dims.toList()} 不是 [512,1,10]" }
-                // k=10 stride=5 → 多相：w'[o][0][j][p] = W[o][0][5j+p]，输入 [1,1,3264,5]，k=2 stride 1
+                // k=10 stride=5 -> polyphase: w'[o][0][j][p] = W[o][0][5j+p], input [1,1,3264,5], k=2 stride 1
                 x = b.conv(x, co, 2, 1, null, "c0") { bb -> for (oo in 0 until co) for (j in 0 until 2) for (p in 0 until 5) bb.putFloat(w[oo * 10 + j * 5 + p]) }
                 val gm = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Mul"))
                 val bt = o.f32(o.initIn("/feature_extractor/conv_layers.0/conv_layers.0.2/Add"))
                 x = b.normTime(x, gm, bt, "gn")
             } else {
-                val st = o.node("/feature_extractor/conv_layers.$i/conv_layers.$i.0/Conv").let { 2 }   // 1–6 层都是 stride 2
+                val st = o.node("/feature_extractor/conv_layers.$i/conv_layers.$i.0/Conv").let { 2 }   // Layers 1-6 are all stride 2
                 x = b.conv(x, co, k, st, null, "c$i") { bb -> for (oo in 0 until co) for (kk in 0 until k) for (ii in 0 until ci) bb.putFloat(w[(oo * ci + ii) * k + kk]) }
             }
             x = b.gelu(x)
@@ -279,7 +279,7 @@ object MtkHubert {
         x = b.normTime(x, o.f32("hubert.layer_norm.weight"), o.f32("hubert.layer_norm.bias"), "ln0")
         x = b.fc(x, lin(o, "/post_extract_proj"), 1f, "proj")
         val d = 768
-        // pos_conv：分组 16、k=128、两侧各补 64，去掉最后一帧
+        // pos_conv: groups 16, k=128, pad 64 on both sides, drop the last frame
         val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv 形状 ${pt.dims.toList()}" }
         val pw = o.f32("hubert.encoder.pos_conv.0.weight"); val pb = o.f32("hubert.encoder.pos_conv.0.bias")
         val xp = b.pad(b.reshape(x, intArrayOf(1, 1, tt, d)), intArrayOf(0, 0, 0, 0, 64, 64, 0, 0))
@@ -315,7 +315,7 @@ object MtkHubert {
         return g.ops.size
     }
 
-    // ------------------------------------------------------------ 运行
+    // ------------------------------------------------------------ Run
 
     private class CacheCtx(private val dir: File) : android.content.ContextWrapper(null) {
         override fun getCacheDir(): File = dir
@@ -325,7 +325,7 @@ object MtkHubert {
         val n = N_IN
         private val ins = m.createInputBuffers()
         private val outs = m.createOutputBuffers()
-        /** x[16320] → [50·dim]（帧优先，与 ORT 的 [1,50,dim] 展平相同） */
+        /** x[16320] -> [50*dim] (frame-major, same flattening as ORT's [1,50,dim]) */
         @Synchronized fun run(x: FloatArray): FloatArray {
             require(x.size == n) { "HuBERT NPU 输入 ${x.size} ≠ $n" }
             ins[0].writeFloat(x); MtkVocoder.infer { m.run(ins, outs) }; return outs[0].readFloat()
@@ -347,12 +347,12 @@ object MtkHubert {
     }
 
     /**
-     * 打开天玑 NPU 版 HuBERT。dim = 256（v1）或 768（v2）；samples = 校验用的 16320 采样输入；ref = CPU 版输出（同布局）。
-     * 文件放在 hubert 文件旁：<stem>.mtkhub2_v1|v2_（mtkhub2：修 int32_data 零点后改名，旧失败记录自动作废）<VERSION>.tflite / .cache/ / .json
+     * Open the MediaTek NPU HuBERT. dim = 256 (v1) or 768 (v2); samples = the 16320-sample input used for verification; ref = CPU-version output (same layout).
+     * Files sit next to the hubert file: <stem>.mtkhub2_v1|v2_ (mtkhub2: renamed after fixing int32_data zero points, old failure records auto-invalidated)<VERSION>.tflite / .cache/ / .json
      */
     private fun baseOf(src: File, dim: Int) = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkhub6_${if (dim == 256) "v1" else "v2"}_${MtkVocoder.VERSION}")
 
-    /** 这个维度已编译（缓存完整）且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场编译） */
+    /** This dimension is compiled (cache complete) and verification passed (only then swap to NPU on the spot during a voice/timbre hot switch, never compile on the spot) */
     fun ready(src: File, dim: Int): Boolean {
         if (!MtkVocoder.supported) return false
         val base = baseOf(src, dim)

@@ -1,9 +1,12 @@
-// MicMask 顶栏（「设置 → 外观 → 顶栏 → 模糊顶栏」）：透明顶栏 + 内容滚到栏下时淡入的渐进模糊底带 + 左上角圆形玻璃返回按钮。
-// 设计参考 katiusu/NetPilot（Apache-2.0）的子页顶栏（AppTopAppBar / 快捷操作页），其效果来自 miuix-glass 的 GlassTopAppBar。
-// 底带渐变曲线（TopAppBarBandBrush 的 smootherstep 透明度、BandOverhang 10dp）、渐进模糊上方的遮罩色阶、
-// 「前景先测量、底带按前景高度 + 外延铺开」的布局方式改编自 compose-miuix-ui/miuix 0.9.5 miuix-glass 的 GlassTopAppBar.kt，
-// Copyright 2026 compose-miuix-ui contributors，Apache License 2.0（全文见 notices/Apache-2.0.txt）。
-// 模糊由 chrisbanes/haze（Apache-2.0）实现：Android 12+ 真模糊，更低版本退化为半透明渐变遮罩。MicMask 以 GPL-3.0 发布。
+// MicMask top bar ("Settings → Appearance → Top bar → Blurred top bar"): a transparent top bar + a progressive-blur
+// bottom band that fades in when content scrolls under the bar + a circular glass back button in the top-left corner.
+// Design references katiusu/NetPilot (Apache-2.0) sub-page top bars (AppTopAppBar / quick-actions page), whose effect
+// comes from miuix-glass's GlassTopAppBar. The band gradient curve (smootherstep opacity and BandOverhang 10dp in
+// TopAppBarBandBrush), the scrim tint steps above the progressive blur, and the layout approach ("measure the
+// foreground first, then spread the band by foreground height + overhang") are adapted from compose-miuix-ui/miuix
+// 0.9.5 miuix-glass GlassTopAppBar.kt, Copyright 2026 compose-miuix-ui contributors, Apache License 2.0 (full text in
+// notices/Apache-2.0.txt). Blur is implemented by chrisbanes/haze (Apache-2.0): real blur on Android 12+, degrading
+// to a semi-transparent gradient scrim below that. MicMask is released under GPL-3.0.
 package com.taocrypt.micmask.ui2.chrome
 
 import androidx.compose.animation.core.LinearEasing
@@ -57,7 +60,7 @@ private val BandOverhang = 10.dp
 private val BandBlurRadius = 28.dp
 private val BackButtonSize = 44.dp
 
-/** 底带外延部分的透明度曲线：0.9 × (1 − smootherstep(t))，17 段 */
+/** Opacity curve for the band overhang: 0.9 × (1 − smootherstep(t)), 17 steps */
 private val BandStops = List(17) { it / 16f }
 private val BandOpacities = BandStops.map { t -> 0.90f * (1f - t * t * t * (t * (t * 6f - 15f) + 10f)) }
 
@@ -70,11 +73,11 @@ private fun bandScrimBrush(color: Color): Brush = Brush.verticalGradient(
 )
 
 /**
- * 模糊顶栏。
- * @param hazeState 页面内容的 hazeSource 状态（null = 不模糊，只画渐变遮罩）
- * @param large true 用 Miuix 大标题（主页四栏），false 用小标题（二级页）
- * @param contentScrolled 内容是否已滚到栏下；大标题时底带还跟随折叠进度
- * @param onBack 非 null 时左上角显示圆形玻璃返回按钮
+ * Blurred top bar.
+ * @param hazeState The page content's hazeSource state (null = no blur, gradient scrim only)
+ * @param large true uses the Miuix large title (home's four tabs), false uses the small title (sub-pages)
+ * @param contentScrolled Whether content has scrolled under the bar; with the large title the band also follows collapse progress
+ * @param onBack When non-null, shows the circular glass back button in the top-left corner
  */
 @Composable
 fun ChromeTopBar(
@@ -137,17 +140,17 @@ fun ChromeTopBar(
     }
 }
 
-/** 软玻璃面的配色（底栏、侧栏、返回按钮、下拉弹窗共用） */
+/** Colors of the soft-glass surface (shared by bottom bar, sidebar, back button, and dropdown popup) */
 internal object SoftGlass {
     @Composable fun isDark(): Boolean = MiuixTheme.colorScheme.background.luminance() < 0.5f
 
-    /** 模糊上叠的半透明底色 */
+    /** Semi-transparent background tint laid over the blur */
     @Composable fun tint(): Color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (isDark()) 0.58f else 0.66f)
 
-    /** 没有真模糊（Android 12 以下）时的实心底色 */
+    /** Solid background color when there is no real blur (below Android 12) */
     @Composable fun fallback(): Color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f)
 
-    /** 边缘一圈「柔光」描边：上亮下暗 */
+    /** Soft-glass stroke around the edge: bright at top, dark at bottom */
     @Composable fun stroke(): Brush = if (isDark())
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.05f)))
     else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.40f)))
@@ -156,7 +159,7 @@ internal object SoftGlass {
     val ShadowSpot = Color.Black.copy(alpha = 0.16f)
 }
 
-/** 圆形玻璃返回按钮（44dp 胶囊 + 柔光描边 + 弹簧按压），参考 NetPilot 子页左上角 */
+/** Circular glass back button (44dp capsule + soft-glass stroke + spring press), referencing the top-left of NetPilot sub-pages */
 @Composable
 fun ChromeBackButton(onClick: () -> Unit, hazeState: HazeState?, modifier: Modifier = Modifier) {
     val surface = MiuixTheme.colorScheme.surface
@@ -189,8 +192,9 @@ fun ChromeBackButton(onClick: () -> Unit, hazeState: HazeState?, modifier: Modif
 
 
 /**
- * 二级页内容延伸到模糊顶栏下方时，顶栏占去的高度（0 = 内容从顶栏下方开始，旧布局）。
- * 支持「内容滚到顶栏下」的页面在滚动列首放一个 [ChromeTopSpacer]。
+ * Height taken by the top bar when sub-page content extends below the blurred top bar (0 = content starts below
+ * the top bar, the old layout). Pages that support "content scrolling under the top bar" place a [ChromeTopSpacer]
+ * at the top of their scrolling column.
  */
 val LocalChromeTopInset = compositionLocalOf { 0.dp }
 

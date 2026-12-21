@@ -26,8 +26,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * 关于页彩蛋：满屏烟花。约 4.5 秒后自动结束（[onDone]）。
- * 用不抢焦点的 Popup 盖在整个窗口上，纯 Canvas 粒子，无额外资源。
+ * Easter egg on the About page: full-screen fireworks. Ends automatically after about 4.5 seconds ([onDone]).
+ * Uses a non-focus-stealing Popup covering the whole window, pure Canvas particles, no extra assets.
  */
 private class Spark(var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Color, var life: Float, val maxLife: Float, val trail: Boolean)
 private class Rocket(var x: Float, var y: Float, val vy: Float, val targetY: Float, val color: Color, var done: Boolean = false)
@@ -39,7 +39,7 @@ fun Fireworks(key: Int, onDone: () -> Unit) {
     val sparks = remember(key) { ArrayList<Spark>() }
     val rockets = remember(key) { ArrayList<Rocket>() }
     var tick by remember(key) { mutableLongStateOf(0L) }
-    var size by remember(key) { mutableLongStateOf(0L) }   // packed w/h，Canvas 首帧写入
+    var size by remember(key) { mutableLongStateOf(0L) }   // packed w/h, written by Canvas on the first frame
     LaunchedEffect(key) {
         val rnd = Random(System.nanoTime())
         var last = withFrameNanos { it }; val start = last
@@ -50,7 +50,7 @@ fun Fireworks(key: Int, onDone: () -> Unit) {
             val t = (now - start) / 1e9f
             val w = (size shr 32).toFloat(); val h = (size and 0xFFFFFFFF).toFloat()
             if (w > 0 && h > 0) {
-                // 前 3 秒持续发射，越往后越密
+                // Keeps launching for the first 3 seconds, denser later on
                 if (t < 3f && t >= nextLaunch) {
                     repeat(if (t < 0.3f) 3 else 1 + rnd.nextInt(2)) {
                         rockets += Rocket(w * (0.1f + rnd.nextFloat() * 0.8f), h + 10f, -(h * (1.1f + rnd.nextFloat() * 0.35f)),
@@ -97,7 +97,7 @@ fun Fireworks(key: Int, onDone: () -> Unit) {
     Popup(popupPositionProvider = atOrigin, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Canvas(Modifier.fillMaxSize()) {
             size = (this.size.width.toLong() shl 32) or this.size.height.toLong()
-            tick  // 读一下，触发每帧重绘
+            tick  // Read it to trigger a redraw every frame
             sparks.forEach { s ->
                 val a = (s.life / s.maxLife).coerceIn(0f, 1f)
                 val r = if (s.trail) 2.2.dp.toPx() * a else 2.6.dp.toPx() * (0.4f + 0.6f * a)

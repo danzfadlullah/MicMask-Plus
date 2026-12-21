@@ -11,20 +11,22 @@ import android.os.PowerManager
 import java.io.File
 
 /**
- * 「延迟太高？」自检的采集（latency-help）：读芯片、温度、电量、内存、CPU、输出设备，再并上引擎已有的运行统计。
- * 阻塞约 0.6 s（CPU 占用要隔一段采两次），别在主线程调。每项读不到就留空，判断交给 [LatencyAdvisor]。
+ * Collection for the "Latency too high?" self-check (latency-help): reads chip, temperature, battery,
+ * memory, CPU and output device, merged with the engine's existing runtime statistics.
+ * Blocks for about 0.6 s (CPU usage needs two samples taken some time apart); do not call on the main thread.
+ * Anything unreadable is left empty; judgement is left to [LatencyAdvisor].
  */
 object LatencyProbe {
-    /** 最近一次自检（导出日志时附上） */
+    /** The most recent self-check (attached when exporting logs) */
     @Volatile var lastText: String = ""
     @Volatile var lastAt: Long = 0L
 
-    /** 运行状态由调用方给（档位设置、后端），其余从 MicInjector 的统计取 */
+    /** Runtime state comes from the caller (tier setting, backend); the rest comes from MicInjector's statistics */
     fun collect(ctx: Context, tierSetting: Int, backend: String): LatencySnapshot {
         val app = ctx.applicationContext
         val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        // CPU：先采一次，最后再采一次
+        // CPU: sample once first, then again at the end
         val cpu0 = sysCpu(); val proc0 = android.os.Process.getElapsedCpuTime(); val t0 = android.os.SystemClock.elapsedRealtime()
 
         val socModel = if (Build.VERSION.SDK_INT >= 31) runCatching { Build.SOC_MODEL }.getOrNull()?.takeIf { it.isNotBlank() && it != Build.UNKNOWN } else null
@@ -46,7 +48,7 @@ object LatencyProbe {
 
         val inj = com.taocrypt.micmask.inject.MicInjector
         val live = inj.liveOn && inj.perfRtf >= 0f
-        // 2.1.4-alpha.1：注入进程（shell）读得到 CPU / SoC 传感器，App 读不到；只在实时变声时取
+        // 2.1.4-alpha.1: the injection process (shell) can read CPU / SoC sensors, the App cannot; only fetched during realtime voice conversion
         val cpuTemp = if (inj.liveOn) runCatching { inj.sysStat()?.temp }.getOrNull()?.takeIf { it > 0f && it < 150f } else null
 
         Thread.sleep(500)
@@ -71,7 +73,7 @@ object LatencyProbe {
         )
     }
 
-    /** /proc/stat 第一行：总 jiffies 与非空闲 jiffies；多数机型 App 读不到（SELinux），读不到为 null */
+    /** First line of /proc/stat: total jiffies and non-idle jiffies; unreadable by the App on most models (SELinux), null when unreadable */
     private fun sysCpu(): Pair<Long, Long>? = runCatching {
         val p = File("/proc/stat").bufferedReader().use { it.readLine() }.trim().split(Regex("\\s+"))
         if (p.firstOrNull() != "cpu") return null
@@ -81,7 +83,7 @@ object LatencyProbe {
         total to (total - idle)
     }.getOrNull()
 
-    /** 大核 scaling_max_freq ÷ cpuinfo_max_freq 的最小值、scaling_cur_freq ÷ cpuinfo_max_freq 的平均值；读不到为 null */
+    /** Minimum of big-core scaling_max_freq / cpuinfo_max_freq and average of scaling_cur_freq / cpuinfo_max_freq; null when unreadable */
     private fun freq(): Pair<Float?, Float?> = runCatching {
         val big = runCatching { CpuPin.bigCores() }.getOrDefault(emptyList()).ifEmpty { (0 until Runtime.getRuntime().availableProcessors()).toList() }
         fun rd(c: Int, n: String) = runCatching { File("/sys/devices/system/cpu/cpu$c/cpufreq/$n").readText().trim().toLongOrNull() }.getOrNull()
@@ -111,7 +113,7 @@ object LatencyProbe {
         }
     }.getOrDefault(LatOutput.UNKNOWN)
 
-    /** 采集 + 判断 + 记日志，供界面调用（阻塞） */
+    /** Collect + judge + log, for the UI to call (blocking) */
     fun run(ctx: Context, tierSetting: Int, backend: String): Pair<LatencySnapshot, LatencyReport> {
         val s = collect(ctx, tierSetting, backend)
         val r = LatencyAdvisor.evaluate(s)
@@ -121,7 +123,7 @@ object LatencyProbe {
         return s to r
     }
 
-    /** 导出日志附带的文本（没做过自检时只给前后台统计） */
+    /** Text attached to exported logs (foreground/background statistics only if no self-check has run) */
     fun exportText(): String {
         val inj = com.taocrypt.micmask.inject.MicInjector
         val stats = "前台=${LatencyAdvisor.phase(inj.latStats.phase(true))} 后台=${LatencyAdvisor.phase(inj.latStats.phase(false))}"
@@ -130,7 +132,7 @@ object LatencyProbe {
     }
 }
 
-/** App 是否有界面在前台（Log.init 里注册的 ActivityLifecycleCallbacks 维护）；延迟统计按它分前后台 */
+/** Whether any App UI is in the foreground (maintained by ActivityLifecycleCallbacks registered in Log.init); latency statistics are split by it */
 object AppFg {
     @Volatile var fg: Boolean = false
 }

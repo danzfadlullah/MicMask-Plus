@@ -12,19 +12,19 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
- * RMVPE（音高）上骁龙 NPU（QNN HTP fp16，2.1.4-alpha.7 测试中）。拆法同 [MtkRmvpe]：
- *  - 段一（QNN）：在手机上从 rmvpe_q8.onnx 写一个静态 fp32 NCHW onnx（权重外置 .data）：
- *    mel [1,1,T,128] → U-Net（QLinearConv 反量化成 Conv，ConvTranspose + BN 折进权重，output_padding 1）→ cnn 卷积
- *    → Transpose → [1,T,128,3]。交给 ORT QNN EP 生成上下文缓存（同 QnnHubert），之后删掉中间 onnx。
- *    以前整图上 HTP 失败，是因为 QLinearConv / GRU / 动态形状；这里三样都去掉了。
- *  - 段二（CPU）：与天玑共用 [MtkRmvpe.writeTail] 写的尾段（GRU + fc + Sigmoid）。
- * 沙箱原型 work/q9conv/rmvpe2onnx.py（ORT CPU 跑段一 + 尾段对 rmvpe_q8 全模型：salience 余弦 0.995–0.9998，
- * 有声判定 5 段共 3 帧不同，f0 中位差 0.4–1.7 音分；与天玑 tflite 一致）。HTP 是否全收未在真机验证。
+ * RMVPE (pitch) on the Snapdragon NPU (QNN HTP fp16, 2.1.4-alpha.7, testing). Same split as [MtkRmvpe]:
+ *  - Segment 1 (QNN): on-device, write a static fp32 NCHW onnx from rmvpe_q8.onnx (weights externalized to .data):
+ *    mel [1,1,T,128] -> U-Net (QLinearConv dequantized to Conv, ConvTranspose + BN folded into weights, output_padding 1) -> cnn convolutions
+ *    -> Transpose -> [1,T,128,3]. Handed to ORT QNN EP to generate a context cache (same as QnnHubert), then the intermediate onnx is deleted.
+ *    Whole-graph-to-HTP failures before were because of QLinearConv / GRU / dynamic shapes; all three are removed here.
+ *  - Segment 2 (CPU): shares the tail written by [MtkRmvpe.writeTail] (GRU + fc + Sigmoid).
+ * Sandbox prototype work/q9conv/rmvpe2onnx.py (ORT CPU running segment 1 + tail against the whole rmvpe_q8 model: salience cosine 0.995-0.9998,
+ * voiced judgement differing in 3 frames across 5 segments in total, f0 median difference 0.4-1.7 cents; consistent with the MediaTek tflite). Whether HTP accepts everything is unverified on a real device.
  */
 object QnnRmvpe {
     const val CHECK_COS = 0.97
 
-    // ------------------------------------------------------------ 写段一 onnx（权重外置）
+    // ------------------------------------------------------------ Write segment-1 onnx (weights externalized)
 
     internal class Pb {
         val o = ByteArrayOutputStream()
@@ -43,7 +43,7 @@ object QnnRmvpe {
         private var off = 0L; private var k = 0
         private val buf = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN)
         fun nm(p: String) = "${p}_${++k}"
-        /** 写一个 fp32 初始值到 .data（逐个 float 生成，不把整块权重放进 Java 堆） */
+        /** Write one fp32 initializer to .data (generated float by float, whole weight blocks never put on the Java heap) */
         fun init(p: String, dims: IntArray, count: Int, gen: (Int) -> Float): String {
             val name = nm(p); val start = off
             for (i in 0 until count) {
@@ -67,13 +67,13 @@ object QnnRmvpe {
         fun nodeDom(op: String, dom: String, ins: List<String>, out: String, attrs: Pb.() -> Unit = {}) = nodes.msg(1) {
             ins.forEach { str(1, it) }; str(2, out); str(3, out); str(4, op); attrs(); str(7, dom)
         }
-        /** 小常量（形状等）直接嵌在模型里：int64 */
+        /** Small constants (shapes, etc.) embedded directly in the model: int64 */
         fun i64(p: String, xs: LongArray): String {
             val name = nm(p); val bb = ByteBuffer.allocate(8 * xs.size).order(ByteOrder.LITTLE_ENDIAN); xs.forEach { bb.putLong(it) }
             inits.msg(5) { int(1, xs.size.toLong()); int(2, 7); str(8, name); bytes(9, bb.array()) }
             return name
         }
-        /** 小常量：fp32 标量 */
+        /** Small constant: fp32 scalar */
         fun f1(p: String, x: Float): String {
             val name = nm(p); val bb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putFloat(x)
             inits.msg(5) { int(2, 1); str(8, name); bytes(9, bb.array()) }
@@ -94,7 +94,7 @@ object QnnRmvpe {
         return a to FloatArray(gm.size) { bt[it] - mu[it] * a[it] }
     }
 
-    /** 写段一到 out（小 onnx）+ data（权重）；返回节点数 */
+    /** Write segment 1 to out (small onnx) + data (weights); returns node count */
     fun writeHead(src: File, t: Int, out: File, data: File): Int {
         val o = MtkHubert.Onnx(src)
         val cons = HashMap<String, MutableList<MtkHubert.Node>>()
@@ -131,7 +131,7 @@ object QnnRmvpe {
                         val wzA = o.zp(n.inputs[5]); val wz = FloatArray(co) { wzA[if (wzA.size == 1) 0 else it] }
                         val bias = if (n.inputs.size > 8 && n.inputs[8].isNotEmpty()) o.i32(n.inputs[8]).let { q -> FloatArray(co) { (q[it].toDouble() * xs * ws[it]).toFloat() } } else FloatArray(co)
                         val per = ci * k * k
-                        // ONNX Conv 权重 [co][ci][k][k] 与源 QLinearConv 同布局
+                        // ONNX Conv weights [co][ci][k][k] share the source QLinearConv layout
                         val wn = w.init("w", intArrayOf(co, ci, k, k), co * per) { i -> val oo = i / per; (wq(i) - wz[oo]) * ws[oo] }
                         val bn0 = w.init("b", intArrayOf(co), co) { bias[it] }
                         val p = if (k == 3) 1 else 0
@@ -154,7 +154,7 @@ object QnnRmvpe {
                         val bnN = cons[n.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "BatchNormalization" } ?: error("RMVPE：${n.name} 后面不是 BN")
                         val rl = cons[bnN.outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } ?: error("RMVPE：${bnN.name} 后面不是 Relu")
                         val (a, c) = bn(o, bnN); val wOff = wI.off
-                        // ONNX ConvTranspose 权重 [ci][co][3][3]（同源），按输出通道乘 BN 系数
+                        // ONNX ConvTranspose weights [ci][co][3][3] (same source), BN coefficients multiplied per output channel
                         val tw = w.init("tw", intArrayOf(ci, co, 3, 3), ci * co * 9) { i -> o.b.getFloat(wOff + 4 * i) * a[(i / 9) % co] }
                         val tb = w.init("tb", intArrayOf(co), co) { c[it] }
                         val y = node("ConvTranspose", listOf(tin(n.inputs[0]), tw, tb), "tc") {
@@ -186,7 +186,7 @@ object QnnRmvpe {
         return nNodes
     }
 
-    // ------------------------------------------------------------ 运行
+    // ------------------------------------------------------------ Run
 
     class Rm internal constructor(private val ort: OrtEnvironment, private val head: OrtSession, val tail: OrtSession,
                                   override val t: Int, override var desc: String, private val closeTail: (OrtSession) -> Unit) : NpuRmvpe {
@@ -231,9 +231,9 @@ object QnnRmvpe {
     }
 
     /**
-     * 打开骁龙 NPU 版 RMVPE。参数同 [MtkRmvpe.open]；dir = QNN 运行库目录。
-     * 文件：<stem>.qnnrmv<T>_<arch>_<QNN 版本>.ctx.onnx / .tail.onnx / .json（中间 .head.onnx(.data) 生成后删除；
-     * 若有节点留在 CPU，.data 要保留给它们读，文件名同前缀）
+     * Open the Snapdragon NPU RMVPE. Parameters as in [MtkRmvpe.open]; dir = QNN runtime directory.
+     * Files: <stem>.qnnrmv<T>_<arch>_<QNN version>.ctx.onnx / .tail.onnx / .json (intermediate .head.onnx(.data) deleted after generation;
+     * when nodes stayed on CPU, .data must be kept for them to read, same-prefix file name)
      */
     fun open(env: OrtEnvironment, dir: File, src: File, t: Int, mels: List<FloatArray>, frames: Int, ref: (FloatArray) -> FloatArray,
              mkTail: (File) -> OrtSession, closeTail: (OrtSession) -> Unit): Rm? {
@@ -273,7 +273,7 @@ object QnnRmvpe {
             val sum = QnnHubert.ctxSummaryOf(ctx)
             L.i("骁龙 NPU 音高：已生成 QNN 上下文 ${ctx.name}（${ctx.length() shr 20} MB，${genMs}ms）；$sum")
             headF.delete()
-            // 全上 NPU 时中间权重不再需要；有节点留在 CPU 时它们还要读 .data
+            // When everything reached the NPU the intermediate weights are no longer needed; CPU-resident nodes still read .data
             if (Regex("CPU 节点 0 个").containsMatchIn(sum)) dataF.delete()
         }
         val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("尾段（GRU）建会话失败", e) }

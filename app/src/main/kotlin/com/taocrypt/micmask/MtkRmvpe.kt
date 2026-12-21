@@ -14,27 +14,27 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 /**
- * RMVPE（音高）上天玑 NPU（2.1.4-alpha.7 测试中）。同 MtkHubert：不另下载模型，在手机上从 rmvpe_q8.onnx 取权重写图。
- * rmvpe_q8 = QLinearConv 的 U-Net（124 个 int8 卷积 + 5 个 ConvTranspose）+ 双向 GRU(256) + fc(512→360) + Sigmoid。
- * 拆两段：
- *  - 段一（NPU，.tflite）：mel [1,T,128,1]（NHWC：H=帧、W=mel）→ U-Net → cnn 卷积 → [1,T,128,3]。
- *    按节点原顺序遍历：Q/DQ、零填充 Pad 当别名；QLinearConv 反量化成 fp32 CONV_2D（k=3 SAME / k=1），后面唯一的 Relu 融进去；
- *    ConvTranspose(k3 s2 p1 op1) + BN 折进权重 → VALID TRANSPOSE_CONV（出 2n+1）+ SLICE 掉第一行第一列 + RELU；
- *    AveragePool 2×2 → AVERAGE_POOL_2D；Concat(通道) → CONCATENATION(轴 3)；输入 BN → MUL + ADD。
- *  - 段二（CPU，ORT）：现场写一个小 onnx（Transpose/Reshape → GRU → MatMul(fc 反量化) → Add → Sigmoid），约 4.6 MB。
- *    GRU 在 NPU 上要按帧展开，不划算；ORT 上约占原模型 12%。
- * 沙箱原型 work/q9conv/rmvpe2tfl.py（同样写法，T=128：207 个算子；LiteRT CPU 解释器 + ORT 尾段对 rmvpe_q8 全模型：
- * salience 余弦 0.995–0.9998，有声帧判定 5 段共 3 帧不同，f0 中位差 0.4–1.7 音分）。
- * 只在「HuBERT / 音高用 NPU」打开、音高算法是 RMVPE 时使用；帧数 T 与图不同（换档）就当次走 CPU。崩溃保护同 MtkVocoder。
+ * RMVPE (pitch) on the MediaTek NPU (2.1.4-alpha.7, testing). Same as MtkHubert: no separate model download; weights are taken from rmvpe_q8.onnx on-device and the graph written from them.
+ * rmvpe_q8 = a QLinearConv U-Net (124 int8 convolutions + 5 ConvTranspose) + bidirectional GRU(256) + fc(512->360) + Sigmoid.
+ * Split into two segments:
+ *  - Segment 1 (NPU, .tflite): mel [1,T,128,1] (NHWC: H=frames, W=mel) -> U-Net -> cnn convolutions -> [1,T,128,3].
+ *    Traversed in original node order: Q/DQ and zero padding Pad act as aliases; QLinearConv dequantized to fp32 CONV_2D (k=3 SAME / k=1), the sole following Relu fused in;
+ *    ConvTranspose(k3 s2 p1 op1) + BN folded into weights -> VALID TRANSPOSE_CONV (2n+1 out) + SLICE off the first row/column + RELU;
+ *    AveragePool 2x2 -> AVERAGE_POOL_2D; Concat(channels) -> CONCATENATION(axis 3); input BN -> MUL + ADD.
+ *  - Segment 2 (CPU, ORT): write a small onnx on the spot (Transpose/Reshape -> GRU -> MatMul(dequantized fc) -> Add -> Sigmoid), about 4.6 MB.
+ *    GRU on NPU would need per-frame unrolling, not worthwhile; on ORT it takes about 12% of the original model.
+ * Sandbox prototype work/q9conv/rmpe2tfl.py (same writing style, T=128: 207 ops; LiteRT CPU interpreter + ORT tail on the whole rmvpe_q8 model:
+ * salience cosine 0.995-0.9998, voiced-frame judgement differing in 3 frames across 5 segments in total, f0 median difference 0.4-1.7 cents).
+ * Used only when "HuBERT / pitch on NPU" is on and the pitch algorithm is RMVPE; when the frame count T differs from the graph (tier change) it falls back to CPU this time. Crash protection as in MtkVocoder.
  */
 object MtkRmvpe {
-    /** 余弦阈值（salience，[T,360] 逐帧平均）：沙箱 fp32 对 q8 原模型 0.995 起，NPU 再 fp16 一次 */
+    /** Cosine threshold (salience, [T,360] per-frame average): sandbox fp32 against the q8 original model starts at 0.995, NPU adds another fp16 pass */
     const val CHECK_COS = 0.97
 
     private const val ADD = 0; private const val AVG = 1; private const val CONCAT = 2; private const val CONV = 3; private const val MUL = 18
     private const val RELU = 19; private const val SLICE = 65; private const val TCONV = 67
 
-    // ------------------------------------------------------------ 段一：写 tflite
+    // ------------------------------------------------------------ Segment 1: write tflite
 
     private class B(val g: MtkVocoder.G) {
         fun shp(x: Int) = g.ts[x].shape
@@ -50,7 +50,7 @@ object MtkRmvpe {
         fun add(a: Int, b: Int) = op(ADD, intArrayOf(a, b), bshape(shp(a), shp(b)), 11) { fb -> fb.startTable(2); fb.endTable() }
         fun mul(a: Int, b: Int) = op(MUL, intArrayOf(a, b), bshape(shp(a), shp(b)), 21) { fb -> fb.startTable(1); fb.endTable() }
         fun relu(x: Int) = op(RELU, intArrayOf(x), shp(x))
-        /** CONV_2D：w 已按 OHWI 填；k=3 用 SAME（等于两侧各补 1），k=1 用 VALID */
+        /** CONV_2D: w already filled as OHWI; k=3 uses SAME (pad 1 on both sides), k=1 uses VALID */
         fun conv(x: Int, co: Int, k: Int, relu: Boolean, bias: FloatArray, p: String, wFill: (ByteBuffer) -> Unit): Int {
             val s = shp(x); val ci = s[3]
             val w = g.floats("${p}_w", intArrayOf(co, k, k, ci), co * k * k * ci, wFill)
@@ -66,7 +66,7 @@ object MtkRmvpe {
                 fb.startTable(6); fb.addByte(0, 1.toByte(), 0); fb.addInt(1, 2, 0); fb.addInt(2, 2, 0); fb.addInt(3, 2, 0); fb.addInt(4, 2, 0); fb.endTable()
             }
         }
-        /** ConvTranspose k3 s2 p1 output_padding 1 = VALID（出 2n+1）再切掉第一行第一列；w 按 [co][3][3][ci] 填 */
+        /** ConvTranspose k3 s2 p1 output_padding 1 = VALID (2n+1 out), then slice off the first row and column; w filled as [co][3][3][ci] */
         fun tconv(x: Int, co: Int, bias: FloatArray, p: String, wFill: (ByteBuffer) -> Unit): Int {
             val s = shp(x); val ci = s[3]; val oh = 2 * s[1] + 1; val ow = 2 * s[2] + 1
             val w = g.floats("${p}_w", intArrayOf(co, 3, 3, ci), co * 9 * ci, wFill)
@@ -88,7 +88,7 @@ object MtkRmvpe {
         return a to FloatArray(gm.size) { bt[it] - mu[it] * a[it] }
     }
 
-    /** 写段一；返回 算子数。t = 帧数（32 的倍数） */
+    /** Write segment 1; returns op count. t = frame count (multiple of 32) */
     fun writeTflite(src: File, t: Int, out: File): Int {
         val o = MtkHubert.Onnx(src)
         val g = MtkVocoder.G(); val b = B(g)
@@ -111,14 +111,14 @@ object MtkRmvpe {
                     if (n.op == "Pad") require(n.inputs.size == 1 || n.inputs.drop(1).all { it.isEmpty() || o.has(it) }) { "RMVPE 图：Pad ${n.name}" }
                     m[n.outputs[0]] = tin(n.inputs[0])
                 }
-                "BatchNormalization" -> {   // 只剩输入那个（解码器里的都折进 ConvTranspose 了）
+                "BatchNormalization" -> {   // Only the input one remains (the decoder's are all folded into ConvTranspose)
                     val (a, c) = bn(o, n)
                     m[n.outputs[0]] = b.add(b.mul(tin(n.inputs[0]), b.fl("bna", a)), b.fl("bnb", c))
                 }
                 "QLinearConv" -> {
                     val xs = o.f32(n.inputs[1])[0]
                     val wI = o.init(n.inputs[3]); val wd = wI.dims; require(wI.type == 3) { "RMVPE 卷积权重不是 int8" }
-                    // 填图时直接从内存映射读（不把约 90 MB int8 权重先拷进 Java 堆）
+                    // Read from the mmap directly while building the graph (do not copy the ~90 MB int8 weights into the Java heap first)
                     val wi = wI.ints; val wOff = wI.off
                     val wq: (Int) -> Int = if (wi != null) { i -> wi[i].toByte().toInt() } else { i -> o.b.get(wOff + i).toInt() }
                     val co = wd[0]; val ci = wd[1]; val k = wd[2]
@@ -126,7 +126,7 @@ object MtkRmvpe {
                     val wsA = o.f32(n.inputs[4]); val ws = FloatArray(co) { wsA[if (wsA.size == 1) 0 else it] }
                     val wzA = o.zp(n.inputs[5]); val wz = FloatArray(co) { wzA[if (wzA.size == 1) 0 else it] }
                     val bias = if (n.inputs.size > 8 && n.inputs[8].isNotEmpty()) o.i32(n.inputs[8]).let { q -> FloatArray(co) { (q[it].toDouble() * xs * ws[it]).toFloat() } } else FloatArray(co)
-                    // 后面（经 DQ）唯一的消费者是 Relu 就融合
+                    // Fuse when the sole consumer after this (via DQ) is Relu
                     val dq = cons[n.outputs[0]].orEmpty()
                     val rl = if (dq.size == 1 && dq[0].op == "DequantizeLinear") cons[dq[0].outputs[0]].orEmpty().singleOrNull()?.takeIf { it.op == "Relu" } else null
                     val y = b.conv(tin(n.inputs[0]), co, k, rl != null, bias, "cv") { bb ->
@@ -163,7 +163,7 @@ object MtkRmvpe {
         return g.ops.size
     }
 
-    // ------------------------------------------------------------ 段二：写尾段 onnx（极简 protobuf）
+    // ------------------------------------------------------------ Segment 2: write the tail onnx (minimal protobuf)
 
     private class Pb {
         val o = ByteArrayOutputStream()
@@ -226,7 +226,7 @@ object MtkRmvpe {
         out.writeBytes(model.o.toByteArray())
     }
 
-    // ------------------------------------------------------------ 运行
+    // ------------------------------------------------------------ Run
 
     private class CacheCtx(private val dir: File) : android.content.ContextWrapper(null) {
         override fun getCacheDir(): File = dir
@@ -237,7 +237,7 @@ object MtkRmvpe {
         private val ins = m.createInputBuffers()
         private val outs = m.createOutputBuffers()
         private val tr = FloatArray(t * 128)
-        /** flat = Rmvpe.padMel 的 [mel][帧] 展平（帧数 t）→ salience [t·360] */
+        /** flat = Rmvpe.padMel's [mel][frame] flattening (t frames) -> salience [t*360] */
         @Synchronized override fun run(flat: FloatArray): FloatArray {
             require(flat.size == 128 * t) { "RMVPE NPU 输入 ${flat.size} ≠ ${128 * t}" }
             for (mm in 0 until 128) { val o = mm * t; for (f in 0 until t) tr[f * 128 + mm] = flat[o + f] }
@@ -264,9 +264,9 @@ object MtkRmvpe {
     }
 
     /**
-     * 打开天玑 NPU 版 RMVPE。t = 帧数（padMel 之后）；mels = 校验用的 padMel 输入；frames = 每组的真实帧数（只比这些帧）；
-     * ref = CPU 版 salience（[t·360]）；mkTail = 用 LiveRvc 的会话选项打开尾段 onnx。
-     * 文件：<stem>.mtkrmv<T>_<VERSION>.tflite / .tail.onnx / .cache/ / .json
+     * Open the MediaTek NPU RMVPE. t = frame count (after padMel); mels = padMel input used for verification; frames = each group's real frame count (only these frames compared);
+     * ref = CPU-version salience ([t*360]); mkTail = opens the tail onnx with LiveRvc's session options.
+     * Files: <stem>.mtkrmv<T>_<VERSION>.tflite / .tail.onnx / .cache/ / .json
      */
     fun open(src: File, t: Int, ort: OrtEnvironment, mels: List<FloatArray>, frames: Int, ref: (FloatArray) -> FloatArray,
              mkTail: (File) -> OrtSession, closeTail: (OrtSession) -> Unit): Rm? {
@@ -278,9 +278,9 @@ object MtkRmvpe {
     }
 
     /**
-     * mtknpu8：只做「写图 + 首次编译进缓存」，不建会话、不校验。开始变声时与 HuBERT 的首次编译并行跑
-     * （MT6993 实测 HuBERT 16.4 s + 音高 12.8 s 串行约 36 s），之后 [open] 走缓存加载。
-     * 已有完整缓存 / 之前判定不可用 / 本机崩溃过就什么也不做。返回是否真的编译了。
+     * mtknpu8: only "write graph + first compile into cache", no session, no verification. At conversion start runs in parallel with HuBERT's first compile
+     * (MT6993 measured HuBERT 16.4 s + pitch 12.8 s serially about 36 s), afterwards [open] loads from cache.
+     * Does nothing when a complete cache already exists / was previously judged unavailable / this device crashed before. Returns whether it actually compiled.
      */
     fun precompile(src: File, t: Int): Boolean {
         if (!MtkVocoder.supported) return false
@@ -331,7 +331,7 @@ object MtkRmvpe {
         var writeMs = 0L
         if (!tfl.isFile || tfl.length() == 0L || !tailF.isFile || tailF.length() == 0L) {
             val t0 = System.nanoTime()
-            // mtknpu5：尾段也先写临时文件再改名（以前直接写，中途退出留下半个文件，下次建会话失败就被判不可用）
+            // mtknpu5: the tail also goes to a temp file first then renames (it used to be written directly, leaving half a file on a mid-write exit and failing the next session creation, judged unavailable)
             val nOps = try { writeTflite(src, t, tfl).also { MtkVocoder.atomicWrite(tailF) { f -> writeTail(src, t, f) } } } catch (e: Throwable) { tfl.delete(); tailF.delete(); return bad("写图失败", e) }
             writeMs = (System.nanoTime() - t0) / 1_000_000
             L.i("天玑 NPU 音高：已写出 ${tfl.name}（${tfl.length() shr 20} MB，$nOps 个算子）+ 尾段 ${tailF.length() shr 10} KB，${writeMs}ms")

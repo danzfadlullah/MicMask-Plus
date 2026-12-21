@@ -1,9 +1,9 @@
 package com.taocrypt.micmask
 
 /**
- * fork: 实验功能警告弹窗的说明数据（启用的 pros/cons 文案）。
- * titleZh 复用各开关已有的标题字符串；what/pros/cons 为 fork 新增文案，
- * 英文与印尼语写在 assets/i18n/en.json 与 id.json 中，由 ExperimentalSpecsTest 把关一致性。
+ * fork: explanatory data for the experimental-feature warning dialog (enabled pros/cons copy).
+ * titleZh reuses the existing title strings of each toggle; what/pros/cons are new fork copy.
+ * The English and Indonesian text lives in assets/i18n/en.json and id.json, guarded for consistency by ExperimentalSpecsTest.
  */
 data class ExpWarnSpec(
     val key: String,

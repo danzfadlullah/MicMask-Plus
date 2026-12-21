@@ -9,15 +9,15 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /*
- * MicMask Link v1 的密码学部分（纯 Kotlin + JDK/Android 自带的 javax.crypto，不依赖 Android，可用 kotlinc 单独测试；
- * 手机端与电脑端共用同一份源码，电脑端在构建时从 app/ 复制，见 desktop/build.gradle.kts 的 syncLinkShared）。
+ * Cryptographic part of MicMask Link v1 (pure Kotlin + javax.crypto built into the JDK/Android, no Android dependency, testable standalone with kotlinc;
+ * the phone and PC sides share this exact source; the PC side copies it from app/ at build time, see syncLinkShared in desktop/build.gradle.kts).
  *
- *  - 配对：SPAKE2（RFC 9382，套件 P256-SHA256-HKDF-HMAC，M/N 取 RFC 9382 §6 的 P-256 点，h = 1）。
- *    口令 = 接收端显示的 6 位配对码；被动监听拿不到密钥，主动攻击每次连接只能猜一个码（10⁻⁶）。
- *  - 会话密钥：HKDF-SHA256(Ke, salt = 双方 HELLO 随机数, info = "MicMask Link v1 keys") → 4 把 AES-128 密钥（控制/音频 × 两个方向）。
- *  - 加密：AES-128-GCM，nonce = 4 字节 0 ‖ 8 字节包计数（每把密钥各自递增，绝不复用），tag 16 字节，明文头作 AAD。
- * 注意：这里的椭圆曲线运算用 BigInteger 实现，不是常数时间；配对码只在握手时用一次、口令熵本身只有 20 bit，
- * 侧信道不是主要威胁（推断）。详见 docs/link-protocol.md。
+ *  - Pairing: SPAKE2 (RFC 9382, suite P256-SHA256-HKDF-HMAC, M/N taken from the P-256 points in RFC 9382 section 6, h = 1).
+ *    Password = the 6-digit pairing code shown by the receiver; a passive eavesdropper cannot obtain the key, an active attacker can guess only one code per connection attempt (10^-6).
+ *  - Session keys: HKDF-SHA256(Ke, salt = both sides' HELLO random values, info = "MicMask Link v1 keys") -> 4 AES-128 keys (control/audio x both directions).
+ *  - Encryption: AES-128-GCM, nonce = 4-byte 0 || 8-byte packet counter (incrementing separately per key, never reused), 16-byte tag, plaintext header as AAD.
+ * Note: the elliptic-curve arithmetic here uses BigInteger and is not constant-time; the pairing code is used only once during the handshake and the password entropy is only 20 bits itself,
+ * so side channels are not the main threat (inferred). See docs/link-protocol.md for details.
  */
 object P256 {
     val p = BigInteger("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff", 16)
@@ -30,7 +30,7 @@ object P256 {
     val M = decode(hex("02886e2f97ace46e55ba9dd7242579f2993b64e16ef3dcab95afd497333d8fa12f"))
     val N = decode(hex("03d8bbd6c639c62937b04d997f38c3770719c629d7014d49a24b4f98baa1292b49"))
 
-    /** 仿射坐标点；INF = 无穷远点 */
+    /** Point in affine coordinates; INF = the point at infinity */
     class Pt(val x: BigInteger?, val y: BigInteger?) {
         val inf get() = x == null
         override fun equals(other: Any?) = other is Pt && other.x == x && other.y == y
@@ -72,7 +72,7 @@ object P256 {
         return byteArrayOf(4) + fixed(q.x!!, 32) + fixed(q.y!!, 32)
     }
 
-    /** SEC1 压缩（02/03）或非压缩（04）点；不在曲线上抛异常 */
+    /** SEC1 compressed (02/03) or uncompressed (04) point; throws if not on the curve */
     fun decode(b: ByteArray): Pt {
         val q = when {
             b.size == 65 && b[0].toInt() == 4 -> Pt(BigInteger(1, b.copyOfRange(1, 33)), BigInteger(1, b.copyOfRange(33, 65)))
@@ -105,7 +105,7 @@ object MmCrypto {
     fun sha256(vararg parts: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").run { parts.forEach { update(it) }; digest() }
     fun hmac(key: ByteArray, vararg parts: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); parts.forEach { update(it) }; doFinal() }
 
-    /** RFC 5869 HKDF-SHA256；salt 为 null/空时用 32 字节 0 */
+    /** RFC 5869 HKDF-SHA256; uses 32 zero bytes when salt is null/empty */
     fun hkdf(ikm: ByteArray, salt: ByteArray?, info: ByteArray, len: Int): ByteArray {
         val prk = hmac(if (salt == null || salt.isEmpty()) ByteArray(32) else salt, ikm)
         val out = ByteArray(len); var t = ByteArray(0); var pos = 0; var i = 1
@@ -115,7 +115,7 @@ object MmCrypto {
 
     fun ctEquals(a: ByteArray, b: ByteArray) = MessageDigest.isEqual(a, b)
 
-    /** 6 位配对码 → SPAKE2 的 w（RFC 9382 允许自选 MHF；口令只有 20 bit，慢哈希意义不大，这里用 HKDF 并取 64 字节再模 n 以消除偏差） */
+    /** 6-digit pairing code -> SPAKE2 w (RFC 9382 allows choosing the MHF freely; the password has only 20 bits so a slow hash buys little, here HKDF is used and 64 bytes are taken then reduced mod n to remove bias) */
     fun pairingW(code: String): BigInteger {
         val norm = code.filter { it.isDigit() }
         val wide = hkdf(norm.toByteArray(Charsets.US_ASCII), "MicMask Link v1 pairing".toByteArray(), "w".toByteArray(), 64)
@@ -126,15 +126,15 @@ object MmCrypto {
 }
 
 /**
- * SPAKE2（RFC 9382）。A = 连接发起方（客户端），B = 监听方（服务端）。
- * 用法：start() 得到本方消息 → 收到对方消息后 finish(peerMsg) → 得到 Ke 与双方确认值。
+ * SPAKE2 (RFC 9382). A = connection initiator (client), B = listener (server).
+ * Usage: start() yields our message -> after receiving the peer's message, finish(peerMsg) -> obtain Ke and both confirmation values.
  */
 class Spake2(
     private val isA: Boolean,
     private val idA: ByteArray,
     private val idB: ByteArray,
     private val w: BigInteger,
-    /** 测试用：固定随机数（RFC 9382 附录 B 测试向量） */
+    /** Test only: fixed random values (RFC 9382 Appendix B test vectors) */
     fixedScalar: BigInteger? = null,
 ) {
     private val s: BigInteger = fixedScalar ?: BigInteger(1, MmCrypto.random(40)).mod(P256.n.subtract(BigInteger.ONE)).add(BigInteger.ONE)
@@ -144,7 +144,7 @@ class Spake2(
 
     fun finish(peerMsg: ByteArray, aad: ByteArray = ByteArray(0)): Result {
         val peer = P256.decode(peerMsg)
-        // K = h·s·(peer − w·(对方的 M/N))，P-256 的 h = 1
+        // K = h*s*(peer - w*(peer's M/N)), h = 1 for P-256
         val k = P256.mul(s, P256.add(peer, P256.neg(P256.mul(w, if (isA) P256.N else P256.M))))
         require(!k.inf) { "SPAKE2：K 为无穷远点" }
         val kb = P256.encode(k)
@@ -163,21 +163,21 @@ class Spake2(
     }
 }
 
-/** 一个方向、一个通道的 AES-128-GCM 封装。nonce = 0x00000000 ‖ 64 位计数 */
+/** AES-128-GCM encapsulation for one direction and one channel. nonce = 0x00000000 || 64-bit counter */
 class GcmBox(key: ByteArray) {
     private val k = SecretKeySpec(key, "AES")
     private val enc: Cipher = Cipher.getInstance("AES/GCM/NoPadding")
     private val dec: Cipher = Cipher.getInstance("AES/GCM/NoPadding")
     private fun nonce(ctr: Long) = ByteArray(12).also { for (i in 0 until 8) it[4 + i] = (ctr ushr (8 * (7 - i))).toByte() }
 
-    /** 返回 密文‖tag（长度 = 明文 + 16） */
+    /** Returns ciphertext||tag (length = plaintext + 16) */
     @Synchronized fun seal(ctr: Long, aad: ByteArray, aadOff: Int, aadLen: Int, pt: ByteArray, off: Int, len: Int): ByteArray {
         enc.init(Cipher.ENCRYPT_MODE, k, GCMParameterSpec(128, nonce(ctr)))
         enc.updateAAD(aad, aadOff, aadLen)
         return enc.doFinal(pt, off, len)
     }
 
-    /** 认证失败返回 null */
+    /** Returns null on authentication failure */
     @Synchronized fun open(ctr: Long, aad: ByteArray, aadOff: Int, aadLen: Int, ct: ByteArray, off: Int, len: Int): ByteArray? = try {
         dec.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, nonce(ctr)))
         dec.updateAAD(aad, aadOff, aadLen)
@@ -185,7 +185,7 @@ class GcmBox(key: ByteArray) {
     } catch (_: javax.crypto.AEADBadTagException) { null } catch (_: java.security.GeneralSecurityException) { null }
 }
 
-/** 握手完成后的会话密钥 */
+/** Session keys after the handshake completes */
 class MmKeys(val txCtrl: GcmBox, val rxCtrl: GcmBox, val txAudio: GcmBox, val rxAudio: GcmBox) {
     companion object {
         fun derive(ke: ByteArray, nonceC: ByteArray, nonceS: ByteArray, isClient: Boolean): MmKeys {
@@ -198,7 +198,7 @@ class MmKeys(val txCtrl: GcmBox, val rxCtrl: GcmBox, val txAudio: GcmBox, val rx
     }
 }
 
-/** 64 包滑动窗口防重放（RFC 4303 风格） */
+/** 64-packet sliding-window replay protection (RFC 4303 style) */
 class ReplayWindow {
     private var top = -1L
     private var bits = 0L

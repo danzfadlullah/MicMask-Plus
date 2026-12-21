@@ -8,18 +8,18 @@ import java.nio.file.StandardOpenOption
 import kotlin.math.max
 
 /**
- * 把 faiss IndexIVFFlat 导出成移动端可直接加载的结构，并在 Kotlin 侧复现
- * nprobe=1 / k=8 的检索语义（与 RVC 的 feature retrieval 完全一致）。
+ * Exports a faiss IndexIVFFlat into a structure mobile clients can load directly, and reproduces
+ * the nprobe=1 / k=8 retrieval semantics on the Kotlin side (exactly matching RVC's feature retrieval).
  *
- * 文件格式（小端）：
+ * File format (little-endian):
  *   char[8]  "ATRIIDX1"
  *   int32    nlist, d, ntotal
- *   int32    starts[nlist+1]        倒排表 CSR 偏移
+ *   int32    starts[nlist+1]        inverted-list CSR offsets
  *   float32  centroids[nlist*d]
- *   int32    ids[ntotal]            每个槽位对应的原始向量下标
+ *   int32    ids[ntotal]            original vector index for each slot
  *   float32  vectors[ntotal*d]
  *
- * 距离口径是 faiss 的 L2²（metric_type=1）。
+ * Distances use faiss L2-squared (metric_type=1).
  */
 class FaissIvfIndex private constructor(
     val nlist: Int,
@@ -31,7 +31,7 @@ class FaissIvfIndex private constructor(
     private val vectors: FloatArray,
 ) {
 
-    /** 预计算每个向量的 ||v||²，把距离改成一次点积 */
+    /** Precompute ||v||^2 for every vector, turning distance into a single dot product */
     private val vecNormSq: FloatArray = FloatArray(ntotal) { i ->
         var s = 0f
         val off = i * d
@@ -48,10 +48,10 @@ class FaissIvfIndex private constructor(
     class Result(val distances: FloatArray, val indices: IntArray)
 
     /**
-     * 复刻 faiss 的 IVFFlat 检索：
-     *  1. 对 256 个聚类中心做 L2² 最近邻，取 argmin（nprobe=1 只看 1 个倒排表）
-     *  2. 扫该表，取 k 个 L2² 最小的
-     * 表内不足 k 个时用 (-1, +inf) 补齐，语义与 faiss 的堆初始化一致。
+     * Replicates faiss IVFFlat search:
+     *  1. L2-squared nearest neighbor over the 256 centroids, take argmin (nprobe=1 looks at just 1 inverted list)
+     *  2. Scan that list, take the k smallest L2-squared distances
+     * If the list has fewer than k entries, pad with (-1, +inf), matching faiss heap initialization.
      */
     fun search(query: FloatArray, k: Int = 8): Result {
         require(query.size == d)
@@ -60,7 +60,7 @@ class FaissIvfIndex private constructor(
         for (i in 0 until d) { val v = query[i]; qs += v * v }
         qNorm[0] = qs
 
-        // --- 1. 找最近的倒排表 ---
+        // --- 1. Find the nearest inverted list ---
         var bestList = 0
         var bestDist = Float.MAX_VALUE
         for (li in 0 until nlist) {
@@ -71,7 +71,7 @@ class FaissIvfIndex private constructor(
             if (dist < bestDist) { bestDist = dist; bestList = li }
         }
 
-        // --- 2. 扫表取 top-k ---
+        // --- 2. Scan the list for top-k ---
         val from = starts[bestList]
         val to = starts[bestList + 1]
         val cnt = to - from
@@ -91,7 +91,7 @@ class FaissIvfIndex private constructor(
                 idxs[filled] = vid
                 filled++
                 if (filled == k) {
-                    // 插入排序一次
+                    // One insertion sort
                     for (a in 1 until k) {
                         val dv = dists[a]; val iv = idxs[a]
                         var b = a - 1
@@ -114,9 +114,9 @@ class FaissIvfIndex private constructor(
     }
 
     /**
-     * RVC 的复现：k=8 加权平均后与原始特征按 indexRate 混合。
-     * numpy 的 `big_npy[ix]` 在 ix=-1 时会取最后一行，这里保持一致。
-     * @return 混合后的特征 (T, d)
+     * RVC reproduction: weighted-average the k=8 neighbors, then blend with the original feature by indexRate.
+     * numpy's `big_npy[ix]` takes the last row when ix=-1; kept consistent here.
+     * @return blended feature (T, d)
      */
     fun mix(feats: Array<FloatArray>, indexRate: Float, k: Int = 8): Array<FloatArray> {
         val t = feats.size
@@ -152,8 +152,8 @@ class FaissIvfIndex private constructor(
         private val MAGIC = "ATRIIDX1".toByteArray(Charsets.US_ASCII)
 
         /**
-         * 分块读（alpha.27 起；PR #3 同样改为分块并加了长度/倒排表/编号校验）：不再把整个文件读进一个 ByteBuffer 再拷一遍
-         * （峰值约 2× 文件大小，且文件 > 2 GB 时 size.toInt() 溢出）。[expectedDim] 非空时校验维度与模型一致。
+         * Chunked read (since alpha.27; PR #3 likewise switched to chunked reads and added length / inverted-list / id validation): no longer reads the whole file into one ByteBuffer and copies it again
+         * (peak ~2x file size, and size.toInt() overflows for files > 2 GB). When [expectedDim] is non-null, validates it against the model dimension.
          */
         @JvmOverloads
         fun load(file: File, expectedDim: Int? = null): FaissIvfIndex {

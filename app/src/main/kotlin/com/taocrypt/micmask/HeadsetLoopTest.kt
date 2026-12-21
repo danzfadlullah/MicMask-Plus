@@ -16,72 +16,72 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * 耳机回环自测。
+ * Headset loopback self-test.
  *
- * ## 为什么需要这个
+ * ## Why this is needed
  *
- * 「蓝牙耳机当虚拟麦克风」方案的成立前提是：
- * **耳机喇叭放出来的声音，能被耳机麦收回去。**
+ * The premise of the "Bluetooth headset as a virtual microphone" approach is:
+ * **sound played by the headset speaker can be picked back up by the headset mic.**
  *
- * 之前只验证了「我们的播放输出到了耳机」（`getRoutedDevice() == 耳机名`），
- * 但**从未验证耳机麦能不能收到耳机喇叭放的内容** —— 这是完全不同的一件事。
- * 实测 QQ 录音没声音，所以必须先把这一环单独测出来。
+ * Previously we only verified "our playback output reached the headset" (`getRoutedDevice() == headset name`),
+ * but **never verified whether the headset mic can receive what the headset speaker plays** -- a completely
+ * different thing. In practice QQ recordings came out silent, so this link had to be tested separately first.
  *
- * ## 测试怎么做
+ * ## How the test works
  *
- * 分两段测，对比能量：
+ * Two stages, comparing energy:
  *
  * ```
- * 阶段 A（静音基线）：不播放，只录音 2 秒  → 记 energySilent
- * 阶段 B（回环）：同时播放音频 + 录音 3 秒  → 记 energyLoop
+ * Stage A (silence baseline): no playback, record only for 2 s  -> record energySilent
+ * Stage B (loopback): play audio + record simultaneously for 3 s  -> record energyLoop
  * ```
  *
- * 判据：
- * - `energyLoop` 明显高于 `energySilent`（差 > 6 dB）→ **耳机麦收到了耳机放的声音，方案成立**
- * - 两者接近 → 声音没进耳机麦（可能走了 A2DP 而非 SCO，或 SCO 输入未启用）
- * - 两者都很高 → 环境噪音太大，测不准，建议在安静环境重测
+ * Criteria:
+ * - `energyLoop` clearly above `energySilent` (difference > 6 dB) -> **the headset mic received the headset's playback, approach works**
+ * - The two are close -> sound never entered the headset mic (may have gone over A2DP instead of SCO, or SCO input not enabled)
+ * - Both very high -> ambient noise too loud to measure reliably; retest in a quiet environment
  *
- * ## 同时输出设备信息
+ * ## Device info is also reported
  *
- * 不只给结论，还回报「播放时的实际输出设备」和「录音时的实际输入设备」，
- * 便于判断是哪一环断了。
+ * Not just a verdict: also report the "actual output device during playback" and the "actual input device
+ * during recording", so it is clear which link broke.
  */
 object HeadsetLoopTest {
 
     data class Result(
-        /** 静音基线能量（dBFS） */
+        /** Silence baseline energy (dBFS) */
         val silentDb: Double,
-        /** 回环时能量（dBFS） */
+        /** Energy during loopback (dBFS) */
         val loopDb: Double,
-        /** 回环 - 静音（dB），越大说明耳机麦越确实收到了声音 */
+        /** Loopback - silence (dB); larger means the headset mic more certainly received the sound */
         val gainDb: Double,
-        /** 播放时的实际输出设备 */
+        /** Actual output device during playback */
         val outputDevice: String,
-        /** 录音时的实际输入设备 */
+        /** Actual input device during recording */
         val inputDevice: String,
-        /** 录音实际使用的 source */
+        /** Source actually used for recording */
         val audioSource: Int,
-        /** 录音采样率 */
+        /** Recording sample rate */
         val sampleRate: Int,
-        /** 结论文字 */
+        /** Verdict text */
         val verdict: String,
-        /** 是否判定为「方案成立」 */
+        /** Whether judged as "approach works" */
         val ok: Boolean,
-        /** 主动 startBluetoothSco 是否调用成功 */
+        /** Whether the explicit startBluetoothSco call succeeded */
         val scoStarted: Boolean = false,
-        /** 开 SCO 后重测的回环增益（dB）；未测则为 null */
+        /** Loopback gain re-measured after enabling SCO (dB); null if not measured */
         val scoGainDb: Double? = null,
-        /** 开 SCO 后的实际输出设备 */
+        /** Actual output device after enabling SCO */
         val scoOutputDevice: String = "",
-        /** 外放组：静音基线（dBFS） */
+        /** Speaker-playback group: silence baseline (dBFS) */
         val speakerSilentDb: Double = 0.0,
-        /** 外放组：播放时能量（dBFS） */
+        /** Speaker-playback group: energy during playback (dBFS) */
         val speakerLoopDb: Double = 0.0,
-        /** 外放组：增益（dB）= loop - silent */
+        /** Speaker-playback group: gain (dB) = loop - silent */
         val speakerGainDb: Double = 0.0,
-        /** 外放组：实际输出设备名 */
+        /** Speaker-playback group: actual output device name */
         val speakerOutputDevice: String = "",
-        /** 外放组结论 */
+        /** Speaker-playback group verdict */
         val speakerVerdict: String = tr("Not tested"),
     )
 
@@ -89,20 +89,20 @@ object HeadsetLoopTest {
         if (rms <= 1e-7) -140.0 else 20.0 * log10(rms)
 
     /**
-     * 跑一次回环自测（阻塞，约 6 秒）。**不要在 UI 线程调用。**
+     * Run one loopback self-test (blocking, about 6 seconds). **Do not call on the UI thread.**
      *
-     * @param wav 要播放的 wav 文件
+     * @param wav the wav file to play
      */
     @SuppressLint("MissingPermission")
     fun run(ctx: Context, wav: File): Result {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // ---------- 1. 建 AudioRecord（优先 VOICE_COMMUNICATION，最贴近 QQ 通话场景） ----------
+        // ---------- 1. Create AudioRecord (prefer VOICE_COMMUNICATION, closest to the QQ call scenario) ----------
         var rec: AudioRecord? = null
         var usedSource = -1
         var usedRate = 0
-        // QQ 语音用的是 VOICE_COMMUNICATION，所以这里也优先用它 ——
-        // 只有用同一个 source，测出来的输入设备才是 QQ 真正会用的那个。
+        // QQ voice uses VOICE_COMMUNICATION, so prefer it here too --
+        // only with the same source is the measured input device the one QQ will actually use.
         val sources = intArrayOf(
             MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -148,17 +148,17 @@ object HeadsetLoopTest {
 
         L.i("HeadsetLoopTest 录音就绪 source=$usedSource rate=$usedRate")
 
-        // ---------- 2. 阶段 A：静音基线 ----------
+        // ---------- 2. Stage A: silence baseline ----------
         val silent = measure(recorder, playFile = null, seconds = 2.0, loop = false)
         L.i("HeadsetLoopTest 静音基线：${"%.1f".format(silent)} dBFS")
 
-        // ---------- 3. 阶段 B：播放 + 录音 ----------
+        // ---------- 3. Stage B: playback + recording ----------
         val (loopDb, outDev) = measureWithPlayback(ctx, recorder, wav)
 
         try { recorder.stop() } catch (_: Exception) {}
         try { recorder.release() } catch (_: Exception) {}
 
-        // ---------- 4. 输入设备名 ----------
+        // ---------- 4. Input device name ----------
         val inDev = runCatching {
             am.getDevices(AudioManager.GET_DEVICES_INPUTS)
                 .firstOrNull {
@@ -170,9 +170,9 @@ object HeadsetLoopTest {
 
         val gain = loopDb - silent
 
-        // ---------- 3.5 SCO 对照实验 ----------
-        // 主动建立 SCO 链路，看回环能不能成立。
-        // 这是「耳机方案是否有救」的最后一次机会。
+        // ---------- 3.5 SCO control experiment ----------
+        // Actively establish the SCO link and see whether loopback works.
+        // This is the headset approach's last chance.
         var scoStarted = false
         var scoGain: Double? = null
         var scoOutDev = ""
@@ -180,10 +180,10 @@ object HeadsetLoopTest {
             @Suppress("DEPRECATION")
             am.startBluetoothSco()
             scoStarted = am.isBluetoothScoOn
-            Thread.sleep(1200)   // 等 SCO 建链
+            Thread.sleep(1200)   // Wait for the SCO link to come up
             L.i("HeadsetLoopTest SCO 启动=$scoStarted isScoOn=${am.isBluetoothScoOn}")
 
-            // API 31+ 还能把通信设备钉到耳机上
+            // On API 31+ the communication device can also be pinned to the headset
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 val bt = am.availableCommunicationDevices.firstOrNull {
                     it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
@@ -207,7 +207,7 @@ object HeadsetLoopTest {
             am.stopBluetoothSco()
         }
 
-        // ---------- 3.7 外放通路对照（耳机证伪后的主力路线） ----------
+        // ---------- 3.7 Speaker-path control (the main route after the headset approach failed) ----------
         var spSilent = 0.0
         var spLoop = 0.0
         var spGain = 0.0
@@ -225,10 +225,10 @@ object HeadsetLoopTest {
             L.i("SpeakerLoop 结论=$spVerdict 输出=$spOut")
         }.onFailure { L.w("SpeakerLoop 实验失败：${it.message}") }
 
-        // 优先看 SCO 对照组：那才是「方案能不能成立」的真判据
+        // Prefer the SCO control group: that is the real criterion for "whether the approach works"
         val bestGain = maxOf(gain, scoGain ?: -999.0)
         val earOk = bestGain >= 6.0
-        // 总判定看「耳机组 or 外放组」谁成立 —— 外放组才是主力路线
+        // Overall verdict depends on which of "headset group or speaker group" works -- the speaker group is the main route
         val (verdict, ok) = when {
             silent > -20.0 ->
                 tr("Too noisy (silence baseline {0} dBFS), can't measure accurately. Retest somewhere quiet", "%.0f".format(silent)) to false
@@ -239,7 +239,7 @@ object HeadsetLoopTest {
             bestGain >= 3.0 ->
                 tr("⚠️ Weak loopback (+{0} dB), volume may be too low", "%.1f".format(bestGain)) to false
             spGain >= 5.0 ->
-                // 耳机组不通，但外放组通了 —— 这才是当前采用的方案
+                // The headset group failed but the speaker group works -- this is the approach currently adopted
                 tr("Headset group failed ({0} dB), but the **speaker group works**", "%.1f".format(bestGain)) +
                     tr("(+{0} dB, output={1}) — use the speaker approach", "%.1f".format(spGain), spOut) to true
             else ->
@@ -274,21 +274,22 @@ object HeadsetLoopTest {
     }
 
     /**
-     * 外放通路测量：用**手机自带麦克风**收**扬声器**放出来的声音。
+     * Speaker-path measurement: use the **phone's built-in microphone** to pick up sound played by the **loudspeaker**.
      *
-     * 这是「橘雪莉语音盒」那类免 root 变声器实际走的路线，也是耳机路线证伪后
-     * 唯一剩下的非 root 通路。判据同耳机版：播放时的能量要比静音基线明显高。
+     * This is the route actually taken by no-root voice changers of the "voice box" kind, and the only remaining
+     * non-root path after the headset route failed. Criteria as in the headset version: playback energy must be
+     * clearly above the silence baseline.
      *
-     * 关键设计：**用差分而非绝对值**。先录 1.2 秒静音拿基线，再边播边录 3 秒，
-     * 两者相减，可以抵消环境底噪和 AGC 漂移。
+     * Key design: **use a difference, not absolute values**. Record 1.2 s of silence for a baseline, then play
+     * while recording for 3 s; subtracting the two cancels ambient floor noise and AGC drift.
      *
-     * @return Triple(静音dBFS, 播放dBFS, 实际输出设备名)
+     * @return Triple(silence dBFS, playback dBFS, actual output device name)
      */
     private fun measureSpeakerLoop(ctx: Context, wav: File): Triple<Double, Double, String> {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-        // 外放组：走 MEDIA 通路（避开 VOICE_COMMUNICATION 的通话链路），
-        // source 用 MIC/VOICE_RECOGNITION —— 贴近 QQ 录音实际会用的那一路。
+        // Speaker group: take the MEDIA path (avoid the VOICE_COMMUNICATION call chain),
+        // with source MIC/VOICE_RECOGNITION -- close to the input QQ recording actually uses.
         var rec: AudioRecord? = null
         val srcTry = intArrayOf(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -325,11 +326,11 @@ object HeadsetLoopTest {
         var mp: MediaPlayer? = null
         var outName = tr("Unknown")
         try {
-            // --- 静音基线 ---
+            // --- Silence baseline ---
             recorder.startRecording()
             val silent = readEnergy(recorder, 2.0)
 
-            // --- 起播（外放：USAGE_MEDIA + 音量拉满） ---
+            // --- Start playback (speaker: USAGE_MEDIA + volume maxed) ---
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val oldVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             am.setStreamVolume(AudioManager.STREAM_MUSIC, maxVol, 0)
@@ -366,19 +367,19 @@ object HeadsetLoopTest {
         }
     }
 
-    /** 只录音，返回 RMS 的 dBFS */
+    /** Record only, return RMS in dBFS */
     private fun measure(rec: AudioRecord, playFile: File?, seconds: Double, loop: Boolean): Double {
         rec.startRecording()
         return readEnergy(rec, seconds.toDouble())
     }
 
-    /** 重测静音基线（SCO 对照用） */
+    /** Re-measure the silence baseline (for the SCO control) */
     private fun measureSilent(rec: AudioRecord): Double {
         rec.startRecording()
         return readEnergy(rec, 2.0)
     }
 
-    /** 播放 wav 的同时录音，返回 (能量 dBFS, 实际输出设备名) */
+    /** Record while playing a wav, return (energy dBFS, actual output device name) */
     private fun measureWithPlayback(
         ctx: Context,
         rec: AudioRecord,
@@ -400,7 +401,7 @@ object HeadsetLoopTest {
                 prepare()
                 start()
             }
-            // 等通路建立再读设备名
+            // Wait for the path to come up before reading the device name
             Thread.sleep(300)
             outName = (if (android.os.Build.VERSION.SDK_INT >= 28) runCatching { mp.getRoutedDevice()?.productName?.toString() }.getOrNull() else null)
                 ?: tr("Unknown")
@@ -417,7 +418,7 @@ object HeadsetLoopTest {
         }
     }
 
-    /** 读 `seconds` 秒，返回 RMS 的 dBFS */
+    /** Read for `seconds` seconds, return RMS in dBFS */
     private fun readEnergy(rec: AudioRecord, seconds: Double): Double {
         val rate = rec.sampleRate
         val total = (rate * seconds).toInt()

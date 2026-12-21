@@ -1,9 +1,9 @@
 package com.taocrypt.micmask.repo
 
 /**
- * 模型仓库分享文字 + 剪贴板自动填充（添加仓库弹窗）。纯 Kotlin，不调 tr()，便于单测。
- * 分享格式：「MicMask 模型仓库：<备注名>\n<地址>」，无备注名时为「MicMask 模型仓库\n<地址>」；英文界面用 "MicMask model repo"。
- * 解析时中英两种开头都认。
+ * Model repository share text + clipboard auto-fill (add-repository dialog). Pure Kotlin, does not call tr(), easy to unit-test.
+ * Share format: "MicMask model repo: <note name>\n<address>", or "MicMask model repo\n<address>" when there is no note name; the English UI uses "MicMask model repo" and the Chinese UI uses the corresponding Chinese heading (HEAD_ZH).
+ * Parsing accepts both the Chinese and English headings.
  */
 object RepoShare {
     const val HEAD_ZH = "MicMask 模型仓库"
@@ -18,13 +18,13 @@ object RepoShare {
 
     data class Parsed(val name: String, val url: String)
 
-    /** 分享文字 → 备注名 + 地址；不是分享格式返回 null */
+    /** Share text -> note name + address; returns null if not in share format */
     fun parseShare(text: String?): Parsed? {
         val lines = text.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
         val i = lines.indexOfFirst { HEAD.matches(it) }
         if (i < 0) return null
         var name = HEAD.matchEntire(lines[i])!!.groupValues[1].trim()
-        // 地址：标题行后第一个像链接的行；也容忍地址和标题写在同一行（名字为空）
+        // Address: the first link-like line after the heading line; also tolerate the address on the same line as the heading (name empty)
         val rest = lines.drop(i + 1)
         val raw = rest.firstOrNull { looksLikeUrl(it) } ?: if (looksLikeUrl(name)) name.also { name = "" } else return null
         val url = ModelRepo.normalizeInput(raw)
@@ -37,7 +37,7 @@ object RepoShare {
 
     private val HOSTS = Regex("^https?://(?:www\\.)?(?:cnb\\.cool|cnb\\.build|modelscope\\.cn|modelscope\\.ai|github\\.com)/[^/?#]+/[^/?#]+", RegexOption.IGNORE_CASE)
 
-    /** 单独一个链接，像模型仓库（CNB / 魔搭 / GitHub 仓库，或以 models.json 结尾的 http(s) 链接）时返回规范化后的地址 */
+    /** A single link that looks like a model repository (CNB / ModelScope / GitHub repository, or an http(s) link ending in models.json): return the normalized address */
     fun repoLink(text: String?): String? {
         val t = text.orEmpty().trim()
         if (t.isEmpty() || t.length > 500 || t.contains('\n')) return null
@@ -50,11 +50,11 @@ object RepoShare {
     sealed class Fill {
         object None : Fill()
         data class Filled(val name: String, val url: String) : Fill()
-        /** 剪贴板里的仓库已在列表里 */
+        /** The repository on the clipboard is already in the list */
         data class Exists(val url: String) : Fill()
     }
 
-    /** 添加仓库弹窗打开时：剪贴板 → 要不要自动填。[existing] 为已添加的仓库地址；按清单地址比较，写法不同也算同一个 */
+    /** When the add-repository dialog opens: clipboard -> whether to auto-fill. [existing] = already-added repository addresses; comparison is by manifest address, so different spellings still count as the same */
     fun clipFill(text: String?, existing: List<String>): Fill {
         val p = parseShare(text) ?: repoLink(text)?.let { Parsed("", it) } ?: return Fill.None
         val mu = runCatching { ModelRepo.manifestUrl(p.url) }.getOrDefault(p.url)

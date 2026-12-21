@@ -10,42 +10,42 @@ import java.io.DataOutputStream
 import java.io.File
 
 /**
- * 声纹门限（App 进程侧）：模型按需下载、录入本人声纹、保存/读取。
+ * Voiceprint gate (App-process side): download the model on demand, enroll the user's voiceprint, save/load it.
  *
- *  - 模型：[SpeakerEmbedder.MODEL]（约 27 MB），不打包进 APK；开启或录入时下载到 ModelStore.internalDir，sha256 校验。
- *    实时变声开始时随其它模型一起经 TX_LIVE_MODELS 交给 shell 进程（ModelStore.liveNames）。
- *  - 录入（两种，2.1.1-alpha.6 起）：
- *    · 变声中录入（推荐）：shell 注入进程从实时链路（与打分同一录音源 / 设备 / 系统 AEC·NS）取 [ENROLL_S] 秒本人声音，
- *      在 shell 里算嵌入，经 TX_VP_ENROLL 回传 App，App 用 [saveComputed] 保存；
- *    · 未变声时 App 内录入：机身麦 48 kHz 录约 [ENROLL_S] 秒。
- *    两种都用 [SpeakerGate.enrollEmbeddings]：截掉静音 → 有声音频上每 1.5 s 窗（步长 0.5 s）算嵌入 → 各窗 L2 归一化后取均值再归一化，
- *    存 App 私有目录 files/voiceprint/voiceprint.bin（不保存录音）。
- *  - 模式/阈值存主配置（vp_mode：0 关 1 门限 2 聚焦，旧版的 vp_on 兼容读；vp_thr），经 tune Parcel 末尾传给 shell（MicInjector.writeTune → InjectorService.readTune）。
+ *  - Model: [SpeakerEmbedder.MODEL] (about 27 MB), not bundled in the APK; downloaded to ModelStore.internalDir on enable or enrollment, sha256-checked.
+ *    When real-time voice changing starts, it goes to the shell process via TX_LIVE_MODELS together with the other models (ModelStore.liveNames).
+ *  - Enrollment (two ways, since 2.1.1-alpha.6):
+ *    - enroll while voice changing (recommended): the shell injection process takes [ENROLL_S] seconds of the user's voice from the live chain (same recording source / device / system AEC/NS as scoring),
+ *      computes embeddings in the shell, sends them back to the App via TX_VP_ENROLL, and the App saves them with [saveComputed];
+ *    - enroll in the App while not voice changing: record about [ENROLL_S] seconds on the built-in mic at 48 kHz.
+ *    Both use [SpeakerGate.enrollEmbeddings]: strip silence -> compute embeddings on 1.5 s windows (0.5 s step) of voiced audio -> L2-normalize each window, average, normalize again,
+ *    stored in the App-private directory files/voiceprint/voiceprint.bin (no recording is saved).
+ *  - Mode/threshold live in the main prefs (vp_mode: 0 off, 1 gate, 2 focus; legacy vp_on read for compat; vp_thr), passed to the shell at the tail of the tune Parcel (MicInjector.writeTune -> InjectorService.readTune).
  */
 object Voiceprint {
     const val ENROLL_S = 10
     private const val MAGIC = 0x4D4D5650   // "MMVP"
     private const val SR = 48000
     const val MIN_WINDOWS = 4
-    /** 录入时截静音的电平下限（dBFS） */
+    /** Level floor (dBFS) for stripping silence during enrollment */
     const val ENROLL_FLOOR_DB = -55f
-    /** [Data.source]：0 = App 内录入（机身麦），1 = 变声中录入（实时链路） */
+    /** [Data.source]: 0 = enrolled in the App (built-in mic), 1 = enrolled while voice changing (live chain) */
     const val SRC_APP = 0
     const val SRC_LIVE = 1
 
     fun file(ctx: Context) = File(File(ctx.filesDir, "voiceprint"), "voiceprint.bin")
 
-    // ---------------------------------------------------------------- 模型
+    // ---------------------------------------------------------------- model
     fun modelFile(ctx: Context): File? = ModelStore.locate(ctx, SpeakerEmbedder.MODEL)?.takeIf { it.length() == SpeakerEmbedder.SIZE }
     fun modelReady(ctx: Context) = modelFile(ctx) != null
 
-    /** 下载模型（依次试镜像，sha256 校验）；失败抛异常，消息给用户看 */
+    /** Download the model (mirrors tried in order, sha256-checked); throws on failure with a user-facing message */
     fun download(ctx: Context, progress: (Float) -> Unit) {
         val dst = File(ModelStore.internalDir(ctx), SpeakerEmbedder.MODEL)
         com.taocrypt.micmask.repo.ModelRepo.downloadDirect(SpeakerEmbedder.URLS, dst, SpeakerEmbedder.SHA256, SpeakerEmbedder.SIZE, progress)
     }
 
-    // ---------------------------------------------------------------- 存取
+    // ---------------------------------------------------------------- save / load
     class Data(val emb: FloatArray, val time: Long, val consistency: Float, val windows: Int, val source: Int = SRC_APP)
 
     fun load(ctx: Context): Data? {
@@ -73,10 +73,10 @@ object Voiceprint {
 
     fun delete(ctx: Context) { file(ctx).delete() }
 
-    // ---------------------------------------------------------------- 录入
+    // ---------------------------------------------------------------- enrollment
     /**
-     * 录 [ENROLL_S] 秒机身麦（48 kHz），阻塞；[cancel] 返回 true 时提前结束并抛异常。
-     * [tick] 回调已录秒数与当前电平 dBFS。调用方需已拿到 RECORD_AUDIO 权限。
+     * Record [ENROLL_S] seconds from the built-in mic (48 kHz), blocking; ends early and throws when [cancel] returns true.
+     * [tick] reports recorded seconds and current level in dBFS. Caller must already hold RECORD_AUDIO permission.
      */
     @SuppressLint("MissingPermission")
     fun record(cancel: () -> Boolean, tick: (Int, Float) -> Unit): FloatArray {
@@ -103,7 +103,7 @@ object Voiceprint {
         return out
     }
 
-    /** 由录音算声纹并保存；返回结果。有效语音不够时抛异常（消息给用户看） */
+    /** Compute a voiceprint from a recording and save it; returns the result. Throws when usable speech is insufficient (user-facing message) */
     fun enroll(ctx: Context, x48: FloatArray): Data {
         val mf = modelFile(ctx) ?: throw IllegalStateException(tr("The voiceprint model hasn't been downloaded"))
         val t0 = System.nanoTime()
@@ -117,7 +117,7 @@ object Voiceprint {
         return d
     }
 
-    /** 保存变声中录入（shell 侧算好）的声纹；维度不对抛异常 */
+    /** Save a voiceprint enrolled while voice changing (computed shell-side); throws on wrong dimension */
     fun saveComputed(ctx: Context, emb: FloatArray, consistency: Float, windows: Int): Data {
         if (emb.size != SpeakerEmbedder.DIM) throw IllegalStateException(tr("Voiceprint has the wrong size; please enroll again"))
         val d = Data(SpeakerFbank.normalize(emb), System.currentTimeMillis(), consistency, windows, SRC_LIVE)

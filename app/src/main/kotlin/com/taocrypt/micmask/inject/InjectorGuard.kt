@@ -4,21 +4,21 @@ import android.os.Process
 import java.io.File
 
 /**
- * 注入进程（shell / root 身份，Shizuku 用户服务或自启 ShellMain）的单例与清理记录（2.1.1 exitstuck）。
+ * Injection process (shell / root identity; Shizuku user service or auto-started ShellMain) singleton and cleanup record (2.1.1 exitstuck).
  *
- * 背景：注入进程不是 App 的进程，vivo「一键清理」/ 强行停止 App 不会结束它。以前只靠「App 死亡 → System.exit」，
- * 一旦退出卡住（或 App 换了一个新的注入进程却没结束旧的），旧进程会继续持有 AudioPolicy 注入，用户只能重启手机。
+ * Background: the injection process is not the App process, so vivo "one-tap cleanup" / force-stopping the App does not end it. Previously it relied only on "App death → System.exit",
+ * and once that exit got stuck (or the App spawned a new injection process without ending the old one), the old process kept holding the AudioPolicy injection and the user could only reboot the phone.
  *
- * 这里只做与具体服务无关的部分：
- *  - [acquire]：同一时刻只留一个注入进程，「新的优先」——发现更早的注入进程就先写停止请求（stop.<pid>，对方看门狗
- *    1 s 内注销策略、还原后自杀），超时再 SIGKILL；发现比自己新的就自己让路。另用抽象 socket 占一个锁名，方便排查。
- *  - [stopRequested]：看门狗轮询的停止请求文件（App 经 Shizuku / su 写，或新注入进程写）。
- *  - [record]：清理记录追加到 [LOG]，App 下次连上 / 启动时导入自己的日志（App 可能已经不在，只能落文件）。
+ * Only the service-independent parts are handled here:
+ *  - [acquire]: keep only one injection process at a time, "newest wins" — on finding an older injection process, first write a stop request (stop.<pid>; the other side's watchdog
+ *    unregisters the policy and, after restoring, kills itself within 1 s), then SIGKILL on timeout; on finding a newer one, step aside ourselves. Also occupies a lock name via an abstract socket for troubleshooting.
+ *  - [stopRequested]: stop-request files polled by the watchdog (written by the App via Shizuku / su, or by a new injection process).
+ *  - [record]: cleanup records appended to [LOG]; when the App next connects / starts it imports them into its own log (the App may already be gone, so at minimum they land in a file).
  */
 object InjectorGuard {
     const val DIR = "/data/local/tmp/micmask-models"
     const val LOG = "$DIR/injector-cleanup.log"
-    /** 停止请求：DIR/stop.<pid>（只停这个进程）或 DIR/stop.all（修改时间晚于进程启动 → 停） */
+    /** Stop request: DIR/stop.<pid> (stop only this process) or DIR/stop.all (mtime later than process start → stop) */
     const val STOP_PREFIX = "stop."
     const val LOCK_NAME = "com.taocrypt.micmask.injector.lock"
 
@@ -27,7 +27,7 @@ object InjectorGuard {
 
     private val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
 
-    /** 追加一行清理记录（带时间、本进程 pid）；文件超过 64 KB 时只保留后半 */
+    /** Append one cleanup record line (with time and this process's pid); if the file exceeds 64 KB, keep only the latter half */
     fun record(line: String) {
         runCatching {
             val f = File(LOG)
@@ -37,7 +37,7 @@ object InjectorGuard {
         }
     }
 
-    /** /proc 里所有名为 <pkg>:injector 的进程（不含自己） */
+    /** All processes named <pkg>:injector in /proc (excluding ourselves) */
     fun scan(pkg: String): List<Int> {
         val me = Process.myPid()
         val name = "$pkg:injector"
@@ -46,7 +46,7 @@ object InjectorGuard {
         }
     }
 
-    /** /proc/<pid>/stat 第 22 列：进程启动时刻（开机后的时钟滴答），比较新旧用；读不到 = -1 */
+    /** Column 22 of /proc/<pid>/stat: process start time (clock ticks since boot), used to compare age; -1 if unreadable */
     fun startTicks(pid: Int): Long = runCatching {
         val s = File("/proc/$pid/stat").readText()
         s.substring(s.lastIndexOf(')') + 2).split(' ')[19].toLong()
@@ -55,8 +55,8 @@ object InjectorGuard {
     fun alive(pid: Int) = File("/proc/$pid").exists()
 
     /**
-     * 单例：返回 true = 本进程继续当注入进程；false = 已有更新的注入进程，本进程应退出。
-     * [log] 写服务日志（App 连上后经 TX_LOG_DUMP 搬走）。最多耗时约 4 s。
+     * Singleton: returns true = this process keeps acting as the injection process; false = a newer injection process already exists and this process should exit.
+     * [log] writes the service log (moved out via TX_LOG_DUMP once the App connects). Takes at most about 4 s.
      */
     fun acquire(pkg: String, log: (Char, String) -> Unit): Boolean {
         val me = Process.myPid()
@@ -103,7 +103,7 @@ object InjectorGuard {
         return true
     }
 
-    /** 看门狗轮询：有针对本进程或全部注入进程的停止请求 → 返回来源说明并删掉请求文件 */
+    /** Watchdog poll: a stop request for this process or all injection processes exists → return its source description and delete the request file */
     fun stopRequested(): String? {
         val me = Process.myPid()
         val mine = File(DIR, STOP_PREFIX + me)
@@ -117,20 +117,20 @@ object InjectorGuard {
         return null
     }
 
-    // ------------------------------------------------------------ callfail 诊断：注入进程崩溃 / 被杀后能留下线索
+    // ------------------------------------------------------------ callfail diagnostics: leave clues after an injection process crashes / is killed
 
-    /** 启动登记：DIR/inj.<pid>.start（内容 = 启动墙钟 ms）。自清理退出时删掉；下次启动发现「登记在、进程不在」= 上次异常结束 */
+    /** Startup registration: DIR/inj.<pid>.start (content = startup wall-clock ms). Deleted on clean self-exit; on next start, "registration present, process gone" = unclean end last time */
     private fun startMark(pid: Int) = File(DIR, "inj.$pid.start")
-    /** 本进程 stdout/stderr（含原生库直接写 fd 2 的输出）落地文件 */
+    /** File where this process's stdout/stderr lands (including output written directly to fd 2 by native libraries) */
     fun stdioFile(pid: Int) = File(DIR, "stdio.$pid.log")
-    /** 崩溃 / 异常结束记录（Java 未捕获异常 + 上次进程的 shell 侧 logcat 片段），App 连上 / 启动 / 导出日志时导入后删除 */
+    /** Crash / unclean-exit record (Java uncaught exception + the previous process's shell-side logcat snippet), imported and deleted when the App connects / starts / exports logs */
     fun crashFile(pid: Int) = File(DIR, "crash-$pid.txt")
 
     fun markStart() { runCatching { File(DIR).mkdirs(); startMark(Process.myPid()).writeText("$startWallMs\n") } }
-    /** 正常自清理退出：删登记和 stdio（没有异常，不必留） */
+    /** Normal clean self-exit: delete the registration and stdio (nothing abnormal, not worth keeping) */
     fun markCleanExit() { runCatching { startMark(Process.myPid()).delete() }; runCatching { stdioFile(Process.myPid()).delete() } }
 
-    /** 把 fd 1/2 重定向到 [stdioFile]（已经是普通文件时不动，如 ROOT 自启已写 shellmain.log）；返回说明（日志用） */
+    /** Redirect fd 1/2 to [stdioFile] (no-op if already a regular file, e.g. ROOT auto-start already wrote shellmain.log); returns a description (for logging) */
     fun redirectStdio(): String = runCatching {
         val cur = runCatching { android.system.Os.readlink("/proc/self/fd/2") }.getOrDefault("?")
         if (cur.startsWith("/data/")) return "保持 $cur"
@@ -142,7 +142,7 @@ object InjectorGuard {
         "原 $cur → ${f.path}"
     }.getOrElse { "失败：${it.javaClass.simpleName} ${it.message}" }
 
-    /** Java 未捕获异常：追加到 [crashFile]（进程马上要死，App 之后导入） */
+    /** Java uncaught exception: append to [crashFile] (the process is about to die; the App imports it later) */
     fun writeJavaCrash(thread: String, stack: String) {
         runCatching {
             crashFile(Process.myPid()).appendText(synchronized(fmt) { fmt.format(java.util.Date()) } +
@@ -151,9 +151,9 @@ object InjectorGuard {
     }
 
     /**
-     * 抓某个注入进程相关 logcat 的 shell 命令（注入进程 uid 2000 / App 经 Shizuku、su 都能跑；shell 有 READ_LOGS）。
-     * 取 [sinceWallMs] 之后 main/system/crash/events 缓冲，按 pid 或关键词过滤：tombstone（DEBUG / crash_dump）、libc Fatal、
-     * AndroidRuntime FATAL、lmkd 查杀、shell 域的 avc denied、Shizuku 用户服务、kill 信号。[pid] ≤ 0 时只按关键词。
+     * Shell command to grab logcat related to an injection process (runnable by the injection process uid 2000 / the App via Shizuku or su; shell has READ_LOGS).
+     * Fetch main/system/crash/events logcat buffers after [sinceWallMs], filtered by pid or keywords: tombstone (DEBUG / crash_dump), libc Fatal,
+     * AndroidRuntime FATAL, lmkd kills, avc denied in the shell domain, Shizuku user service, kill signals. When [pid] ≤ 0, filter by keywords only.
      */
     fun crashLogCmd(pid: Int, sinceWallMs: Long, maxLines: Int = 300): String {
         val t = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(sinceWallMs))
@@ -173,8 +173,8 @@ object InjectorGuard {
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     /**
-     * 注入进程启动时（后台线程）：找上一次没自清理就结束的注入进程（崩溃 / 被系统或用户 kill -9 / 被 Shizuku 杀），
-     * 把它那段 shell 侧 logcat 与 stdout/stderr 尾部写进 [crashFile]，App 连上时导入自己的日志。返回找到的 pid。
+     * At injection-process start (background thread): find the previous injection process that ended without cleaning up (crash / killed by system or user with kill -9 / killed by Shizuku),
+     * write that process's shell-side logcat and the tail of its stdout/stderr into [crashFile] for the App to import into its own log when it connects. Returns the pid found.
      */
     fun capturePrevious(log: (Char, String) -> Unit): List<Int> {
         val me = Process.myPid()
@@ -202,7 +202,7 @@ object InjectorGuard {
             record("发现上次注入进程 pid=$pid 异常结束，logcat $n 行已存 ${crashFile(pid).name}")
             found += pid
         }
-        // 正常退出（没有登记）的旧 stdio 文件顺手删掉
+        // Delete leftover old stdio files from normal exits (no registration) along the way
         files.filter { it.name.startsWith("stdio.") }.forEach { s ->
             val pid = s.name.removePrefix("stdio.").removeSuffix(".log").toIntOrNull() ?: return@forEach
             if (pid != me && !alive(pid) && !startMark(pid).exists()) runCatching { s.delete() }
@@ -210,23 +210,23 @@ object InjectorGuard {
         return found
     }
 
-    /** App 主进程还在不在：/proc/<pid> 存在且进程名就是包名 */
+    /** Whether the App's main process is still alive: /proc/<pid> exists and the process name is the package name */
     fun appAlive(pid: Int, pkg: String): Boolean = runCatching {
         File("/proc/$pid/cmdline").readBytes().takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.UTF_8) == pkg
     }.getOrDefault(false)
 
-    /** App 进程被系统冻结（cgroup v2 freezer，缓存应用冻结）：true / false / null（读不到） */
+    /** Whether the App process is frozen by the system (cgroup v2 freezer, cached-app freezing): true / false / null (unreadable) */
     fun appFrozen(pid: Int, uid: Int): Boolean? = runCatching {
         val f = File("/sys/fs/cgroup/uid_$uid/pid_$pid/cgroup.freeze")
         if (!f.exists()) null else f.readText().trim() == "1"
     }.getOrNull()
 
     /**
-     * round10 P0：多路径判断 App 是否被冻结，返回命中的依据（日志用），null = 没检测到 / 读不到。
-     * 只作诊断和「空闲时不退出」依据；注入中是否撤注入只看 App 进程 / 令牌是否还在（vivo OriginOS 等自有冻结机制常常读不到）。
-     *  1. cgroup v2：/sys/fs/cgroup/uid_x/pid_y/cgroup.freeze = 1，或按 /proc/pid/cgroup 的 0:: 路径找 cgroup.freeze / cgroup.events 的 frozen 1；
-     *  2. cgroup v1 freezer：/proc/pid/cgroup 里 freezer 路径含 frozen，或 freezer.state = FROZEN；
-     *  3. 主线程 /proc/pid/wchan 为 do_freezer_trap / __refrigerator / freezer 相关（推断，OEM 冻结也常落在这里）。
+     * round10 P0: determine whether the App is frozen via multiple paths and return the basis that matched (for logging); null = not detected / unreadable.
+     * Used only as a diagnostic and as a basis for "do not exit while idle"; whether to withdraw injection while injecting depends only on whether the App process / token still exist (OEM-owned freeze mechanisms such as vivo OriginOS often cannot be read).
+     *  1. cgroup v2: /sys/fs/cgroup/uid_x/pid_y/cgroup.freeze = 1, or find frozen 1 in cgroup.freeze / cgroup.events via the 0:: path from /proc/pid/cgroup;
+     *  2. cgroup v1 freezer: the freezer path in /proc/pid/cgroup contains frozen, or freezer.state = FROZEN;
+     *  3. main thread /proc/pid/wchan is do_freezer_trap / __refrigerator / freezer-related (inferred; OEM freezes often land here too).
      */
     fun appFrozenWhy(pid: Int, uid: Int): String? {
         if (appFrozen(pid, uid) == true) return "cgroup.freeze=1"

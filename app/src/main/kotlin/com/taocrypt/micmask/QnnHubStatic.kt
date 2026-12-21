@@ -5,25 +5,25 @@ import ai.onnxruntime.OrtSession
 import java.io.File
 
 /**
- * HuBERT 上骁龙 NPU（第二版，2.1.4-alpha.7 测试中）。
+ * HuBERT on the Snapdragon NPU (second version, 2.1.4-alpha.7, testing).
  *
- * 第一版 [QnnHubert.open] 把 hubert_dyn8 的动态量化矩阵乘改成「int8 权重 DequantizeLinear + MatMul」交给 QNN，
- * 但图里仍有动态形状和不少 HTP 不收的算子，被切成几十个 QNN 分区；vivo V2329A / V2425A（SM8650）每次在第 46–49 个分区
- * 报 6033 执行超时，于是被记成「本机不支持」。
+ * The first version [QnnHubert.open] rewrote hubert_dyn8's dynamic-quantization matmuls to "int8 weights DequantizeLinear + MatMul" for QNN,
+ * but the graph still had dynamic shapes and many ops HTP does not accept, split into dozens of QNN partitions; vivo V2329A / V2425A (SM8650) every time
+ * reported 6033 execution timeout at partition 46-49, so it was recorded as "this device unsupported".
  *
- * 这一版做法同 [QnnRmvpe]：在手机上从 hubert_dyn8.onnx 按名字取权重（反量化成 fp32，同 [MtkHubert]），
- * 直接写一张静态 fp32 onnx（输入固定 [1,16320]，卷积全用 4D NCHW，LayerNormalization，Gelu 用 com.microsoft），
- * 交给 ORT QNN EP（HTP fp16）生成上下文缓存，之后删掉中间 onnx。输出名与 CPU 版相同（feat / feat9），
- * 可直接替换 CPU 会话，调用仍走 [QnnHubert.run]。
- * 沙箱原型 work/q9conv/hub2onnx.py：ORT CPU 跑这张图与 fp32 反量化原图逐位一致（余弦 1.00000），
- * 与 dyn8（激活动态量化）余弦 0.977–0.997。HTP 是否全收未在真机验证。
+ * This version follows [QnnRmvpe]: take weights by name from hubert_dyn8.onnx on-device (dequantized to fp32, same as [MtkHubert]),
+ * write a static fp32 onnx directly (input fixed [1,16320], all convolutions 4D NCHW, LayerNormalization, Gelu via com.microsoft),
+ * generate a context cache via the ORT QNN EP (HTP fp16), then delete the intermediate onnx. Output names match the CPU version (feat / feat9),
+ * so the CPU session can be replaced directly; calls still go through [QnnHubert.run].
+ * Sandbox prototype work/q9conv/hub2onnx.py: ORT CPU running this graph is bit-identical to the fp32 dequantized original (cosine 1.00000),
+ * cosine 0.977-0.997 against dyn8 (dynamic activation quantization). Whether HTP accepts everything is unverified on a real device.
  */
 object QnnHubStatic {
     const val CHECK_COS = 0.95
     const val N = MtkHubert.N_IN
     private const val T = 50
 
-    /** 写静态图到 out（小 onnx）+ data（权重）；返回节点数 */
+    /** Write the static graph to out (small onnx) + data (weights); returns node count */
     fun write(src: File, v1: Boolean, out: File, data: File): Int = with(QnnRmvpe) {
         val o = MtkHubert.Onnx(src)
         var n = 0
@@ -39,7 +39,7 @@ object QnnHubStatic {
             fun ln(x: String, g: String, b: String) = nd("LayerNormalization", listOf(x, vec("lg", o.f32(g)), vec("lb", o.f32(b))), "ln") {
                 i1("axis", 1); fl("epsilon", 1e-5f)
             }
-            /** x [50,in] · W[in,out] + b；W = (q - zp[out]) · scale[out] · k（与源 MatMulInteger 权重同布局 [in][out]） */
+            /** x [50,in] * W[in,out] + b; W = (q - zp[out]) * scale[out] * k (same layout [in][out] as the source MatMulInteger weights) */
             fun fc(x: String, l: MtkHubert.Lin, k: Float = 1f): String {
                 val ni = l.nIn; val no = l.nOut; val off = l.q.off; val bb = l.o.b
                 val wn = w.init("w", intArrayOf(ni, no), ni * no) { i -> val oo = i % no; (bb.get(off + i) - l.zp[oo]) * l.sc[oo] * k }
@@ -53,7 +53,7 @@ object QnnHubStatic {
                 val t = o.init(wn); val co = t.dims[0]; val ci = t.dims[1]; val k = t.dims[2]
                 if (i == 0) require(ci == 1 && k == 10) { "conv0 形状 ${t.dims.toList()} 不是 [512,1,10]" }
                 val wf = o.f32(wn)
-                // [co][ci][k] → [co][ci][1][k]，同序
+                // [co][ci][k] -> [co][ci][1][k], same order
                 x = nd("Conv", listOf(x, w.init("cw", intArrayOf(co, ci, 1, k), wf.size) { wf[it] }), "cv") {
                     ints("kernel_shape", intArrayOf(1, k)); ints("strides", intArrayOf(1, if (i == 0) 5 else 2))
                 }
@@ -71,7 +71,7 @@ object QnnHubStatic {
             x = tr(rs(x, 512, T.toLong()), 1, 0)                                 // [50,512]
             x = ln(x, "hubert.layer_norm.weight", "hubert.layer_norm.bias")
             x = fc(x, MtkHubert.lin(o, "/post_extract_proj"))                    // [50,768]
-            // pos_conv：分组 16、k=128；左补 64、右补 63 = 两侧各补 64 再去掉最后一帧
+            // pos_conv: groups 16, k=128; left pad 64, right pad 63 = 64 on both sides, then drop the last frame
             val pt = o.init("hubert.encoder.pos_conv.0.weight"); require(pt.dims.toList() == listOf(768, 48, 128)) { "pos_conv 形状 ${pt.dims.toList()}" }
             val pw = o.f32("hubert.encoder.pos_conv.0.weight"); val pb = o.f32("hubert.encoder.pos_conv.0.bias")
             val pc = nd("Conv", listOf(rs(tr(x, 1, 0), 1, d.toLong(), 1, T.toLong()), w.init("pw", intArrayOf(768, 48, 1, 128), pw.size) { pw[it] }, vec("pb", pb)), "pos") {
@@ -94,7 +94,7 @@ object QnnHubStatic {
             }
             if (v1) {
                 val wt = o.init("final_proj_wT"); require(wt.dims.toList() == listOf(768, 256)) { "final_proj 形状 ${wt.dims.toList()}" }
-                val wf = o.f32("final_proj_wT")   // 已是 [in=768][out=256]
+                val wf = o.f32("final_proj_wT")   // Already [in=768][out=256]
                 x = nd("Add", listOf(nd("MatMul", listOf(x, w.init("fw", intArrayOf(768, 256), wf.size) { wf[it] }), "mm"), vec("fb", o.f32("final_proj_b"))), "fa")
             }
             w.node("Reshape", listOf(x, w.i64("s", longArrayOf(1, T.toLong(), dOut.toLong()))), oname); n++
@@ -145,16 +145,16 @@ object QnnHubStatic {
     class Opened(val session: OrtSession, val desc: String)
 
     /**
-     * 打开骁龙 NPU 版 HuBERT（静态图）。samples = 校验用 16320 采样的几段人声，ref = CPU 版输出（扁平 [T*dim]）。
-     * 文件：<hubert 文件名>.qnnhub2_<v1|v2>_<arch>_<QNN 版本>.ctx.onnx / .json（中间 .head.onnx(.data) 生成后删除；
-     * 有节点留在 CPU 时 .data 保留给它们读）
+     * Open the Snapdragon NPU HuBERT (static graph). samples = several speech segments of 16320 samples for verification, ref = CPU-version output (flattened [T*dim]).
+     * Files: <hubert file name>.qnnhub2_<v1|v2>_<arch>_<QNN version>.ctx.onnx / .json (intermediate .head.onnx(.data) deleted after generation;
+     * if nodes stayed on CPU, .data is kept for them to read)
      */
     private fun baseOf(src: File, dim: Int): File? {
         val arch = QnnPack.deviceArch() ?: return null
         return File(src.parentFile, src.name.removeSuffix(".onnx") + ".qnnhub2_${if (dim == 256) "v1" else "v2"}_${arch}_${QnnPack.VERSION}")
     }
 
-    /** 这个维度的上下文缓存已生成且校验通过（热切换音色时只在这种情况下当场换 NPU，不当场生成） */
+    /** This dimension's context cache is generated and verification passed (only then swap to NPU on the spot during a voice/timbre hot switch, never generate on the spot) */
     fun ready(src: File, dim: Int): Boolean {
         val base = baseOf(src, dim) ?: return false
         val ctx = File(base.path + ".ctx.onnx"); val meta = File(base.path + ".json")

@@ -1,18 +1,18 @@
 package com.taocrypt.micmask.link
 
 /*
- * 传音：MicYou 局域网协议的编解码（纯 Kotlin，不依赖 Android，可单独用 kotlinc 测试）。
+ * Link: codec for the MicYou LAN protocol (pure Kotlin, no Android dependency, testable standalone with kotlinc).
  *
- * 协议依据 MicYou（https://github.com/MicYou-Dev/MicYou，Copyright (C) 2026 LanRhyme，
- * GPL-3.0-or-later + MicYou Plugin Exception 1.0）的公开源码重新实现，未复制其代码：
- *   tauri-app/crates/micyou-protocol/proto/network.proto（消息与字段号）、micyou-protocol/src/lib.rs（魔数、握手串、mDNS 类型）、
- *   micyou-core/src/transport/{tcp,udp,session}.rs（帧格式、长度上限、会话校验、心跳超时）、
- *   composeApp/.../network/Protocol.kt、audio/AudioEngine.kt（安卓发送端的握手与发包方式）。
- * 详见 NOTICE.md。
+ * Protocol source: reimplemented from the public source of MicYou (https://github.com/MicYou-Dev/MicYou, Copyright (C) 2026 LanRhyme,
+ * GPL-3.0-or-later + MicYou Plugin Exception 1.0), without copying its code:
+ *   tauri-app/crates/micyou-protocol/proto/network.proto (messages and field numbers), micyou-protocol/src/lib.rs (magic numbers, handshake strings, mDNS types),
+ *   micyou-core/src/transport/{tcp,udp,session}.rs (frame format, length limits, session validation, heartbeat timeout),
+ *   composeApp/.../network/Protocol.kt, audio/AudioEngine.kt (Android sender handshake and packet sending).
+ * See NOTICE.md for details.
  *
- * 线上格式：
- *   TCP（默认 8554）：客户端发 ASCII "MicYouCheck1" → 服务端回 "MicYouCheck2"；之后每条消息 = int32 BE 0x4D696359("MicY") | int32 BE 长度 | Protobuf MessageWrapper。
- *   UDP（TCP 端口 + 1）：每个数据报 = int32 BE 0x4D696355("MicU") | int32 BE 长度 | Protobuf MessageWrapper{audioPacket}。
+ * Wire format:
+ *   TCP (default 8554): the client sends ASCII "MicYouCheck1" -> the server replies "MicYouCheck2"; afterwards every message = int32 BE 0x4D696359("MicY") | int32 BE length | Protobuf MessageWrapper.
+ *   UDP (TCP port + 1): each datagram = int32 BE 0x4D696355("MicU") | int32 BE length | Protobuf MessageWrapper{audioPacket}.
  */
 object MicYou {
     const val HANDSHAKE_CLIENT = "MicYouCheck1"
@@ -33,7 +33,7 @@ object MicYou {
     const val FMT_FLOAT = 4
     const val FMT_PCM24 = 6
     const val SR = 48000
-    /** 10 ms @ 48 kHz 单声道 = 960 字节，加上 protobuf 与 8 字节头约 1000 字节 < 1472，不分片 */
+    /** 10 ms @ 48 kHz mono = 960 bytes, plus protobuf and the 8-byte header about 1000 bytes < 1472, so no fragmentation */
     const val FRAME = 480
 }
 
@@ -46,14 +46,14 @@ class AudioPkt(
     val codec: Int,
     val timestamp: Long,
     val sessionId: Long,
-    /** fecBuffer 非空 = XOR 校验包（MicYou 的 FEC，组大小 12）；本实现不发，也不用它恢复，收到就丢 */
+    /** Non-empty fecBuffer = XOR parity packet (MicYou's FEC, group size 12); this implementation neither sends it nor uses it for recovery; received ones are dropped */
     val isFec: Boolean,
 )
 
 class ConnectMsg(val sessionId: Long, val platform: String, val transport: String)
 class StatsMsg(val rttMs: Int, val jitterMs: Float, val packetLoss: Float, val latencyMs: Int)
 
-/** MessageWrapper 里本实现关心的字段；其余（mute=3、pluginMessage=7）解码时跳过 */
+/** Fields of MessageWrapper this implementation cares about; the rest (mute=3, pluginMessage=7) are skipped while decoding */
 class Wrapper(
     val audio: AudioPkt? = null,
     val connect: ConnectMsg? = null,
@@ -63,7 +63,7 @@ class Wrapper(
     val hasMute: Boolean = false,
 )
 
-/** 最小 protobuf（proto3）写入器：默认值（0 / 空）不写，与 prost / kotlinx-serialization-protobuf 一致 */
+/** Minimal protobuf (proto3) writer: default values (0 / empty) are not written, consistent with prost / kotlinx-serialization-protobuf */
 class PbOut {
     private var b = ByteArray(64)
     var size = 0; private set
@@ -71,20 +71,20 @@ class PbOut {
     fun raw(x: Int) { ensure(1); b[size++] = x.toByte() }
     fun varint(v0: Long) { var v = v0; ensure(10); while (true) { if (v and 0x7fL.inv() == 0L) { b[size++] = v.toByte(); return }; b[size++] = ((v and 0x7f) or 0x80).toByte(); v = v ushr 7 } }
     private fun tag(f: Int, wt: Int) = varint(((f shl 3) or wt).toLong())
-    /** int32：负数按 64 位符号扩展写 10 字节（proto3 规范） */
+    /** int32: negative values are written as 10 bytes with 64-bit sign extension (proto3 spec) */
     fun int32(f: Int, v: Int) { if (v != 0) { tag(f, 0); varint(v.toLong()) } }
     fun int64(f: Int, v: Long) { if (v != 0L) { tag(f, 0); varint(v) } }
     fun float(f: Int, v: Float) { if (v != 0f) { tag(f, 5); val x = java.lang.Float.floatToIntBits(v); ensure(4); for (i in 0 until 4) b[size++] = (x ushr (8 * i)).toByte() } }
     fun bytes(f: Int, v: ByteArray, off: Int = 0, len: Int = v.size) { if (len > 0) { tag(f, 2); varint(len.toLong()); ensure(len); System.arraycopy(v, off, b, size, len); size += len } }
     fun string(f: Int, v: String) = bytes(f, v.toByteArray(Charsets.UTF_8))
-    /** 嵌套消息：proto3 里出现即「有」，空消息也要写（长度 0） */
+    /** Nested message: presence means "present" in proto3, so even an empty message is written (length 0) */
     fun msg(f: Int, m: PbOut) { tag(f, 2); varint(m.size.toLong()); ensure(m.size); System.arraycopy(m.b, 0, b, size, m.size); size += m.size }
     fun toBytes(): ByteArray = b.copyOf(size)
 }
 
 class PbFormatException(msg: String) : Exception(msg)
 
-/** 最小 protobuf 读取器：按字段号回调，未知字段按线型跳过 */
+/** Minimal protobuf reader: invokes the callback per field number, unknown fields are skipped by wire type */
 class PbIn(private val b: ByteArray, private var p: Int = 0, private val end: Int = b.size) {
     fun more() = p < end
     fun varint(): Long {
@@ -120,7 +120,7 @@ class PbIn(private val b: ByteArray, private var p: Int = 0, private val end: In
 }
 
 object MicYouCodec {
-    // ---------------------------------------------------------------- 编码
+    // ---------------------------------------------------------------- Encoding
 
     fun audio(seq: Int, pcm: ByteArray, off: Int, len: Int, sessionId: Long, timestamp: Long,
               sampleRate: Int = MicYou.SR, channels: Int = 1, format: Int = MicYou.FMT_PCM16, codec: Int = MicYou.CODEC_PCM): ByteArray {
@@ -129,7 +129,7 @@ object MicYouCodec {
         return PbOut().apply { msg(1, ord) }.toBytes()
     }
 
-    /** s16 单声道样本 → 小端字节后编码成音频包 */
+    /** s16 mono samples -> little-endian bytes, encoded into an audio packet */
     fun audioPcm16(seq: Int, s: ShortArray, off: Int, n: Int, sessionId: Long, timestamp: Long): ByteArray {
         val bytes = ByteArray(n * 2)
         for (i in 0 until n) { val v = s[off + i].toInt(); bytes[2 * i] = v.toByte(); bytes[2 * i + 1] = (v shr 8).toByte() }
@@ -146,7 +146,7 @@ object MicYouCodec {
     fun stats(rttMs: Int, jitterMs: Float, packetLoss: Float, latencyMs: Int): ByteArray =
         PbOut().apply { msg(8, PbOut().apply { int32(1, rttMs); float(2, jitterMs); float(3, packetLoss); int32(4, latencyMs) }) }.toBytes()
 
-    // ---------------------------------------------------------------- 帧
+    // ---------------------------------------------------------------- Frames
 
     private fun be32(b: ByteArray, o: Int, v: Int) { b[o] = (v ushr 24).toByte(); b[o + 1] = (v ushr 16).toByte(); b[o + 2] = (v ushr 8).toByte(); b[o + 3] = v.toByte() }
     fun rdBe32(b: ByteArray, o: Int): Int = ((b[o].toInt() and 0xff) shl 24) or ((b[o + 1].toInt() and 0xff) shl 16) or ((b[o + 2].toInt() and 0xff) shl 8) or (b[o + 3].toInt() and 0xff)
@@ -154,7 +154,7 @@ object MicYouCodec {
     fun tcpFrame(payload: ByteArray): ByteArray = ByteArray(8 + payload.size).also { be32(it, 0, MicYou.PACKET_MAGIC); be32(it, 4, payload.size); System.arraycopy(payload, 0, it, 8, payload.size) }
     fun udpDatagram(payload: ByteArray): ByteArray = ByteArray(8 + payload.size).also { be32(it, 0, MicYou.UDP_PACKET_MAGIC); be32(it, 4, payload.size); System.arraycopy(payload, 0, it, 8, payload.size) }
 
-    /** TCP 帧头 → 负载长度；魔数/长度不合法抛异常（与桌面端 parse_frame_header 一致：负数、超过 1 MiB 都拒绝） */
+    /** TCP frame header -> payload length; throws on bad magic/length (same as the desktop parse_frame_header: negative values and values over 1 MiB are rejected) */
     fun tcpHeaderLen(h: ByteArray): Int {
         if (rdBe32(h, 0) != MicYou.PACKET_MAGIC) throw PbFormatException("TCP 帧魔数不对")
         val n = rdBe32(h, 4)
@@ -162,7 +162,7 @@ object MicYouCodec {
         return n
     }
 
-    /** UDP 数据报 → 负载区间 [off, off+len)；不合法返回 null（与桌面端 parse_datagram 一致，允许尾部多余字节） */
+    /** UDP datagram -> payload range [off, off+len); returns null when invalid (same as the desktop parse_datagram, trailing extra bytes allowed) */
     fun udpPayload(d: ByteArray, len: Int): IntArray? {
         if (len < 8 || rdBe32(d, 0) != MicYou.UDP_PACKET_MAGIC) return null
         val n = rdBe32(d, 4)
@@ -170,7 +170,7 @@ object MicYouCodec {
         return intArrayOf(8, n)
     }
 
-    // ---------------------------------------------------------------- 解码
+    // ---------------------------------------------------------------- Decoding
 
     fun decode(b: ByteArray, off: Int = 0, len: Int = b.size - off): Wrapper {
         var audio: AudioPkt? = null; var connect: ConnectMsg? = null; var ping: Long? = null; var pong: Long? = null; var stats: StatsMsg? = null; var mute = false
@@ -236,7 +236,7 @@ object MicYouCodec {
         return AudioPkt(seq, buf, sr, ch, fmt, codec, ts, sid, fec)
     }
 
-    /** 与桌面端 validate_audio_packet 同样的基本校验：1–2 声道、8–192 kHz、缓冲非空 ≤ 64 KiB、PCM 长度按帧对齐 */
+    /** Same basic validation as the desktop validate_audio_packet: 1-2 channels, 8-192 kHz, non-empty buffer <= 64 KiB, PCM length frame-aligned */
     fun valid(a: AudioPkt): Boolean {
         if (a.channels !in 1..2 || a.sampleRate !in 8000..192000 || a.buffer.isEmpty() || a.buffer.size > MicYou.MAX_AUDIO_BUFFER) return false
         if (a.codec == MicYou.CODEC_OPUS) return true
@@ -246,14 +246,14 @@ object MicYouCodec {
 
     // ---------------------------------------------------------------- PCM
 
-    /** PCM（16/8/float/24 位，单/双声道，任意采样率）→ 48 kHz 单声道 s16。双声道取平均；采样率不同时线性插值（包内独立，MVP 足够）。Opus 返回 null */
+    /** PCM (16/8/float/24-bit, mono/stereo, any sample rate) -> 48 kHz mono s16. Stereo is averaged; different sample rates use linear interpolation (per packet, enough for the MVP). Opus returns null */
     fun toMono48k(a: AudioPkt): ShortArray? {
         if (a.codec != MicYou.CODEC_PCM) return null
         val ch = a.channels.coerceAtLeast(1)
         val b = a.buffer
         val bps = when (a.format) { MicYou.FMT_PCM16 -> 2; MicYou.FMT_PCM8 -> 1; MicYou.FMT_FLOAT -> 4; MicYou.FMT_PCM24 -> 3; else -> return null }
         val frames = b.size / (bps * ch)
-        // 常见情况（MicMask 发送端）：48 kHz 单声道 16 位，直接拷贝，无损
+        // Common case (MicMask sender): 48 kHz mono 16-bit, copied directly, lossless
         if (a.format == MicYou.FMT_PCM16 && ch == 1 && a.sampleRate == MicYou.SR)
             return ShortArray(frames) { i -> ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort() }
         val mono = FloatArray(frames)
@@ -280,9 +280,9 @@ object MicYouCodec {
 }
 
 /**
- * 接收端按序号重排：连续的直接交付；乱序的先存着，等到比缺口晚 [gapWait] 个包到了才认定丢包、跳过缺口（与桌面端 jitter_buffer 的「晚 5 个包」思路一致，这里取 3 个包 = 30 ms，延迟优先）。
- * 早于期望序号的（迟到/重复）丢弃；序号突然大跳（对端重启计数）就重新同步。
- * 泛型 T：MicYou 兼容路径存解好的 PCM（ShortArray）；MicMask Link 存编码包，跳过缺口时经 onGap 告知丢了几帧和缺口后的第一包（Opus 用它做 FEC/PLC）。
+ * Receiver-side reordering by sequence number: consecutive packets are delivered immediately; out-of-order packets are buffered until [gapWait] packets past the gap have arrived, only then is the gap declared lost packet loss and skipped (same idea as the desktop jitter_buffer's "5 packets late", here 3 packets = 30 ms, latency first).
+ * Packets earlier than the expected sequence number (late / duplicate) are dropped; a sudden large sequence jump (the peer restarted its counter) triggers resynchronisation.
+ * Generic T: the MicYou-compatible path stores decoded PCM (ShortArray); MicMask Link stores encoded packets and, when skipping a gap, reports via onGap how many frames were lost and the first packet after the gap (Opus uses it for FEC/PLC).
  */
 class SeqReorder<T>(private val gapWait: Int = 3, private val maxHold: Int = 64) {
     private val held = java.util.TreeMap<Int, T>()
@@ -301,7 +301,7 @@ class SeqReorder<T>(private val gapWait: Int = 3, private val maxHold: Int = 64)
         received++
         if (!init) { expected = seq; maxSeen = seq; init = true }
         if (seq < expected) {
-            // 对端重新开始计数（新会话从 0 起）：差得很远就当重启
+            // The peer restarted its counter (a new session starts from 0): if the difference is far off, treat it as a restart
             if (expected - seq > 1000) { resyncs++; held.clear(); expected = seq; maxSeen = seq } else { late++; return }
         }
         if (seq > expected + 1000) { resyncs++; held.clear(); expected = seq; maxSeen = seq }
@@ -322,8 +322,8 @@ class SeqReorder<T>(private val gapWait: Int = 3, private val maxHold: Int = 64)
 }
 
 /**
- * 外放播放用的抖动缓冲（普通模式接收、或注入不可用时）：攒够 [primeN] 才开始放；读空 = 断流，重新攒；
- * 水位超过 [maxN] 就丢最旧的回到 [primeN]（吸收时钟漂移和突发积压）。线程安全。
+ * Jitter buffer for speaker playback (normal-mode receive, or when injection is unavailable): playback starts only after [primeN] is buffered; reading empty = a gap, re-buffer;
+ * when the level exceeds [maxN], drop the oldest back to [primeN] (absorbs clock drift and burst backlog). Thread-safe.
  */
 class PlayoutBuffer(private val primeN: Int, private val maxN: Int, cap: Int = MicYou.SR) {
     private val buf = ShortArray(cap)
@@ -337,7 +337,7 @@ class PlayoutBuffer(private val primeN: Int, private val maxN: Int, cap: Int = M
         for (i in 0 until len) { buf[(r + n) % buf.size] = s[off + i]; if (n < buf.size) n++ else r = (r + 1) % buf.size }
         if (n > maxN) { val drop = n - primeN; r = (r + drop) % buf.size; n -= drop; trimmed += drop }
     }
-    /** 总是填满 [len]（不够的补 0），返回其中真实音频的样本数 */
+    /** Always fills [len] (zero-padding when short) and returns the number of real audio samples among them */
     @Synchronized fun read(dst: ShortArray, len: Int): Int {
         if (!primed && n >= primeN) primed = true
         val k = if (primed) minOf(len, n) else 0
@@ -349,7 +349,7 @@ class PlayoutBuffer(private val primeN: Int, private val maxN: Int, cap: Int = M
     }
 }
 
-/** RFC 3550 风格的到达抖动估计：D = (到达间隔) − (发送时间戳间隔)，J += (|D| − J) / 16；时间戳缺失（0）时按 10 ms/包估计 */
+/** RFC 3550-style arrival-jitter estimate: D = (arrival interval) - (send-timestamp interval), J += (|D| - J) / 16; when the timestamp is missing (0), estimate 10 ms per packet */
 class JitterMeter {
     private var lastArr = -1L; private var lastTs = 0L
     var jitterMs = 0f; private set

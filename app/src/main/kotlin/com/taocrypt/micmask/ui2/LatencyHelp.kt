@@ -46,10 +46,10 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
-/** 「延迟太高？」弹窗的开关：状态行按钮、反馈分流都从这里打开（V2App 根部渲染） */
+/** Toggle for the "Latency too high?" dialog: status-row button and feedback routing both open it from here (rendered at the V2App root) */
 internal object LatencyHelpUi {
     val show = mutableStateOf(false)
-    /** 关闭时回调一次（反馈分流用：自检完回到导出） */
+    /** Callback fired once on close (for feedback routing: return to export after the self-check) */
     var onClosed: (() -> Unit)? = null
     fun open(after: (() -> Unit)? = null) { onClosed = after; show.value = true }
 }
@@ -71,7 +71,7 @@ private fun itemName(i: LatItem) = when (i) {
 
 private fun thermalName(t: Int) = when (t) { 0 -> tr("none"); 1 -> tr("light"); 2 -> tr("moderate"); 3 -> tr("severe"); 4 -> tr("critical"); else -> tr("emergency") }
 
-/** 每项一句结论 */
+/** One-line conclusion per item */
 private fun conclusion(f: LatFinding, s: LatencySnapshot): String {
     val chip = listOfNotNull(s.socModel, s.hardware.takeIf { s.socModel == null }, s.board.takeIf { s.socModel == null })
         .filter { it.isNotBlank() }.distinct().joinToString(" / ").ifEmpty { "?" }
@@ -156,7 +156,7 @@ private fun tipText(t: LatTip, s: LatencySnapshot) = when (t) {
     LatTip.WIRED -> tr("Use wired headphones")
 }
 
-/** 「延迟太高？」弹窗：通俗说明 → 常见因素 → 本机检测 → 建议；底部「还是觉得高」 */
+/** "Latency too high?" dialog: plain-language explanation → common causes → on-device check → suggestions; "Still feels high" at the bottom */
 @Composable
 internal fun LatencyHelpDialog(vm: MainViewModel, st: UiState, openLink: () -> Unit) {
     var show by LatencyHelpUi.show

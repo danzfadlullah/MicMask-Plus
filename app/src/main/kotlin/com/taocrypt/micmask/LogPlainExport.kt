@@ -3,12 +3,12 @@ package com.taocrypt.micmask
 import java.io.File
 
 /**
- * fork: 把会话日志文件（micmask-yyyyMMdd-HHmmss.log）以纯文本原样复制到目标目录，
- * 与 ZIP 导出并存，方便免解压直接阅读（MCP read_file / 文本工具）。
- * 纯文件逻辑（无 Android 依赖），字节级复制，由 [LogPlainExportTest] 覆盖。
+ * fork: copy session log files (micmask-yyyyMMdd-HHmmss.log) verbatim as plain text to the target directory,
+ * alongside the ZIP export, for reading without unzipping (MCP read_file / text tools).
+ * Pure file logic (no Android dependency), byte-level copy, covered by [LogPlainExportTest].
  */
 object LogPlainExport {
-    /** 把 srcDir 里的 *.log 复制到 dstDir（同名），返回写出的文件（按修改时间升序）。源不存在时返回空列表。 */
+    /** Copy *.log files from srcDir to dstDir (same names) and return the files written (ascending by modification time). Returns an empty list if the source does not exist. */
     fun writePlainTextExport(srcDir: File, dstDir: File): List<File> {
         dstDir.mkdirs()
         val out = ArrayList<File>()

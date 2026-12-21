@@ -11,25 +11,25 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 
 /*
- * 传音的网络层（只用 java.net，不依赖 Android，可在 JVM 上做回环测试）。
- * 客户端 = 发送端（手机 → MicYou 电脑端 / 另一台 MicMask），服务端 = 接收端（MicMask 当「电脑端」）。
- * 行为对照 MicYou micyou-core/src/transport/tcp.rs、udp.rs 与安卓 AudioEngine.kt，见 MicYouWire.kt 文件头。
+ * Link network layer (java.net only, no Android dependency, loopback-testable on the JVM).
+ * Client = sender (phone -> MicYou PC app / another MicMask device), server = receiver (MicMask acting as the "PC endpoint").
+ * Behaviour follows MicYou micyou-core/src/transport/tcp.rs, udp.rs and the Android AudioEngine.kt; see the header of MicYouWire.kt.
  */
 
 private fun now() = System.currentTimeMillis()
 
-/** 发送端：连 MicYou 协议的接收端，发 48k 单声道 PCM16，10 ms 一包 */
+/** Sender: connects to a MicYou-protocol receiver, sends 48k mono PCM16, one packet every 10 ms */
 class MicYouClient(
     private val host: String,
     private val port: Int = MicYou.DEFAULT_PORT,
-    /** true = 纯 TCP（USB/adb reverse 时用，音频也走 TCP 帧）；false = TCP 控制 + UDP 音频（MicYou 默认的 both） */
+    /** true = pure TCP (for USB/adb reverse, audio also over TCP frames); false = TCP control + UDP audio (MicYou's default "both") */
     val tcpOnly: Boolean = false,
     private val log: (String) -> Unit = {},
 ) {
     @Volatile var closed = false; private set
     @Volatile var closeReason = ""; private set
     @Volatile var rttMs = -1; private set
-    /** 接收端每秒下发的统计（MicYou 桌面端与 MicMask 接收端都会发）；没收到为 null */
+    /** Statistics sent by the receiver every second (both the MicYou desktop app and a MicMask receiver send them); null if none received yet */
     @Volatile var peerStats: StatsMsg? = null; private set
     @Volatile var lastRxMs = 0L; private set
     @Volatile var sentPackets = 0L; private set
@@ -47,7 +47,7 @@ class MicYouClient(
     private var pendN = 0
     private val wLock = Any()
 
-    /** 连接 + 握手 + connect；失败抛异常（调用方显示原因） */
+    /** Connect + handshake + connect; throws on failure (the caller shows the reason) */
     fun open(timeoutMs: Int = 3000) {
         val s = Socket()
         s.tcpNoDelay = true
@@ -91,7 +91,7 @@ class MicYouClient(
         synchronized(wLock) { val o = out ?: throw IllegalStateException("未连接"); o.write(f); o.flush() }
     }
 
-    /** 追加 PCM（任意长度），凑满 10 ms 就发一包；顺带每秒发一次 ping、检查心跳 */
+    /** Append PCM (any length); send one packet when 10 ms is filled; also sends ping roughly every second and checks the heartbeat */
     fun send(s: ShortArray, off: Int = 0, len: Int = s.size) {
         if (closed) return
         var i = off; val end = off + len
@@ -113,7 +113,7 @@ class MicYouClient(
             else { val d = MicYouCodec.udpDatagram(payload); udp!!.send(DatagramPacket(d, d.size, udpAddr)) }
             sentPackets++; sentBytes += payload.size + 8; sendErrors = 0
         } catch (t: Throwable) {
-            // 与 MicYou 安卓端相同的熔断：连续失败太多次就断开
+            // Same circuit breaker as the MicYou Android app: disconnect after too many consecutive failures
             if (++sendErrors >= 50) close("连续发送失败：${t.message}")
         }
     }
@@ -129,17 +129,17 @@ class MicYouClient(
 }
 
 /**
- * 接收端：MicYou 协议的最小服务端（TCP 8554 握手 + 控制，UDP 8555 音频）。同一时间只服务一个发送端，新连接接管旧连接（与 MicYou 桌面端一致）。
- * 只解 PCM；Opus 包计数后丢弃（[opusPackets]）。
+ * Receiver: minimal MicYou-protocol server (TCP 8554 handshake + control, UDP 8555 audio). Serves only one sender at a time; a new connection takes over from the old one (same as the MicYou desktop app).
+ * Decodes PCM only; Opus packets are counted and discarded ([opusPackets]).
  */
 class MicYouServer(
     private val port: Int = MicYou.DEFAULT_PORT,
-    /** 已按序号重排、转成 48k 单声道的 PCM（在 UDP/TCP 读线程里回调，回调里不要阻塞太久） */
+    /** PCM already reordered by sequence number and converted to 48k mono (called back on the UDP/TCP read thread; do not block long inside the callback) */
     private val onPcm: (ShortArray) -> Unit,
-    /** 连接状态变化：peer=null 表示断开 */
+    /** Connection state change: peer=null means disconnected */
     private val onPeer: (peer: String?, reason: String) -> Unit,
     private val log: (String) -> Unit = {},
-    /** 回给发送端的「接收缓冲毫秒」（用于延迟估计），由上层提供 */
+    /** "Receive buffer ms" sent back to the sender (for latency estimation), provided by the upper layer */
     private val bufMs: () -> Int = { 0 },
 ) {
     @Volatile var running = false; private set
@@ -173,11 +173,11 @@ class MicYouServer(
         fun close() { alive = false; runCatching { s.close() } }
     }
 
-    /** 绑定端口并开始监听；端口被占用等失败抛异常 */
+    /** Bind the port and start listening; throws on failure such as the port already being in use */
     fun start() {
         val ss = ServerSocket(); ss.reuseAddress = true; ss.bind(InetSocketAddress(port)); server = ss
         if (ss.localPort != port) { runCatching { ss.close() }; throw IllegalStateException("TCP 端口 $port 绑定异常") }
-        // 注意：不能在 DatagramSocket.apply {} 里直接写 port（会解析成 DatagramSocket.getPort() = -1）
+        // Note: do not write port directly inside DatagramSocket.apply {} (it resolves to DatagramSocket.getPort() = -1)
         val udpPort = port + MicYou.UDP_PORT_OFFSET
         val us = try { DatagramSocket(null as java.net.SocketAddress?).also { it.reuseAddress = true; it.bind(InetSocketAddress(udpPort)); runCatching { it.receiveBufferSize = 256 * 1024 } } }
             catch (t: Throwable) { runCatching { ss.close() }; throw t }
@@ -218,7 +218,7 @@ class MicYouServer(
             val w = MicYouCodec.decode(first)
             val c = w.connect
             val conn = Conn(s, ip, c?.sessionId ?: 0L, c != null, c?.transport?.lowercase() ?: "")
-            // 新连接接管旧连接
+            // New connection takes over from the old one
             synchronized(rxLock) {
                 cur?.let { log("新连接接管旧连接 ${it.peerIp.hostAddress}"); it.close() }
                 cur = conn
@@ -279,7 +279,7 @@ class MicYouServer(
         }
     }
 
-    /** 会话校验同 MicYou udp.rs try_accept_audio_packet：来源 IP 必须是 TCP 对端；带 connect 的按 sessionId 绑定，旧客户端用前几个包的 sessionId 绑定 */
+    /** Session validation, same as MicYou udp.rs try_accept_audio_packet: the source IP must be the TCP peer; with connect(), bound by sessionId; old clients are bound by the sessionId of the first few packets */
     private fun onAudio(c: Conn, from: InetAddress, a: AudioPkt, viaTcp: Boolean) {
         if (!MicYouCodec.valid(a)) { rejected++; return }
         if (!viaTcp && from != c.peerIp) { rejected++; return }

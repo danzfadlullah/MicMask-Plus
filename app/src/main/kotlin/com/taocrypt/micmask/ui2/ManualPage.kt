@@ -60,21 +60,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
 /**
- * 设置 → 其他 → 使用教程。
- * 内容来源优先级：filesDir 缓存（上次联网拿到的，且不早于本版本内置）→ assets/manual.md（构建时由 docs/manual.md 复制，见 app/build.gradle.kts copyManual）。
- * 打开页面时后台拉 GitHub main 分支最新手册（直连 → 镜像，复用 Updater），成功就替换显示并写缓存。
+ * Settings → Other → User guide.
+ * Content source priority: filesDir cache (fetched online last time, and not older than this version's built-in copy) → assets/manual.md (copied from docs/manual.md at build time, see copyManual in app/build.gradle.kts).
+ * When the page opens, fetch the latest manual from the GitHub main branch in the background (direct → mirror, reusing Updater); on success replace the displayed content and write the cache.
  */
 object ManualStore {
     const val URL = "https://raw.githubusercontent.com/Taocrypt/MicMask/main/docs/manual.md"
     private fun cache(ctx: Context) = File(ctx.filesDir, "manual.md")
     private fun cacheVer(ctx: Context) = File(ctx.filesDir, "manual.ver")
 
-    /** round11：手册首行后的机读修订号 `<!-- manual-rev: 2026120101 -->`（每次改手册递增）；没有标记 = 0（旧手册） */
+    /** round11: machine-readable revision number after the manual's first line `<!-- manual-rev: 2026120101 -->` (incremented on every manual edit); no marker = 0 (old manual) */
     private val revRe = Regex("<!--\\s*manual-rev:\\s*(\\d+)\\s*-->")
     fun rev(t: String): Long = revRe.find(t.take(2000))?.groupValues?.get(1)?.toLongOrNull() ?: 0L
     private fun bundled(ctx: Context): String = runCatching { ctx.assets.open("manual.md").bufferedReader().use { it.readText() } }.getOrDefault("")
 
-    /** 本地可立即显示的版本：fromCache=true 表示来自上次联网缓存（缓存修订号不低于内置才用） */
+    /** Version that can be shown immediately from local storage: fromCache=true means it came from the last online cache (only used when the cached revision is not older than the built-in one) */
     fun local(ctx: Context): Pair<String, Boolean> {
         val c = cache(ctx)
         val ver = runCatching { cacheVer(ctx).readText().trim().toInt() }.getOrDefault(0)
@@ -83,12 +83,12 @@ object ManualStore {
         return b to false
     }
 
-    /** 粗校验：是 Markdown 手册而不是镜像返回的错误页 */
+    /** Rough check: is a Markdown manual rather than an error page returned by a mirror */
     fun valid(t: String) = t.length > 500 && t.trimStart().startsWith("#") && !t.contains("<html", ignoreCase = true)
 
     /**
-     * 拉最新手册。round11：镜像可能返回缓存的旧手册（以前取最先返回的、校验通过就写缓存，App 里一直是旧教程）。
-     * 现在：URL 带时间戳防缓存；只接受修订号不低于「内置 / 当前显示」的结果，镜像之间取修订号最高的；直连拿到合格结果就直接用。
+     * Fetch the latest manual. round11: a mirror may return a cached old manual (previously the first response that passed validation was taken and written to cache, so the App kept showing the old guide).
+     * Now: the URL carries a timestamp to bypass caches; only accept results whose revision is not older than the "built-in / currently shown" one, and among mirrors take the highest revision; if the direct connection yields an acceptable result, use it immediately.
      */
     suspend fun fetch(ctx: Context, current: String? = null): String? {
         val floor = maxOf(rev(bundled(ctx)), current?.let { rev(it) } ?: 0L)
@@ -108,7 +108,7 @@ fun ManualPage(jump: String? = null) {
     val ctx = LocalContext.current
     val first = remember { ManualStore.local(ctx) }
     var text by remember { mutableStateOf(first.first) }
-    // 0 正在获取 1 已更新到最新 2 获取失败（显示本地）
+    // 0 fetching 1 updated to latest 2 fetch failed (show local)
     var net by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         val t = runCatching { ManualStore.fetch(ctx.applicationContext, first.first) }.getOrNull()
@@ -123,7 +123,7 @@ fun ManualPage(jump: String? = null) {
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // alpha.32：从说明弹窗进来时跳到对应小节（只跳一次；联网换了新版手册后不再抢用户的滚动位置）
+    // alpha.32: when entering from the help dialog, jump to the corresponding section (only once; do not steal the user's scroll position after a newer manual is fetched online)
     var jumped by remember { mutableStateOf(false) }
     LaunchedEffect(anchors, jump) {
         if (!jumped && jump != null) anchors[jump.lowercase()]?.let { jumped = true; list.scrollToItem(it) }
@@ -148,7 +148,7 @@ fun ManualPage(jump: String? = null) {
     }
 }
 
-// ------------------------------------------------------------------ 渲染
+// ------------------------------------------------------------------ Rendering
 
 @Composable
 private fun mdStyle(size: Int = 15, weight: FontWeight = FontWeight.Normal, color: Color = MiuixTheme.colorScheme.onSurface) =
@@ -158,7 +158,7 @@ private fun mdStyle(size: Int = 15, weight: FontWeight = FontWeight.Normal, colo
 private fun MdText(s: String, onLink: (String) -> Unit, style: TextStyle, modifier: Modifier = Modifier) {
     val primary = MiuixTheme.colorScheme.primary
     val codeBg = MiuixTheme.colorScheme.surfaceContainerHigh
-    val cur by rememberUpdatedState(onLink)   // 换内容后锚点表会变，链接回调总用最新的
+    val cur by rememberUpdatedState(onLink)   // The anchor table changes when the content changes; link callbacks always use the latest one
     val a = remember(s, primary, codeBg) { Md.inline(s, primary, codeBg) { cur(it) } }
     BasicText(a, modifier, style = style)
 }
@@ -208,7 +208,7 @@ private fun MdListItem(it: Md.Item, onLink: (String) -> Unit, level: Int) {
 private fun MdTable(t: Md.Block.Table, onLink: (String) -> Unit) {
     val cs = MiuixTheme.colorScheme
     val cols = t.header.size
-    // 列宽按最长单元格估算（中文算 2），可横向滚动
+    // Estimate column widths from the widest cell (Chinese counts as 2); horizontally scrollable
     val widths = (0 until cols).map { c ->
         val w = (listOf(t.header) + t.rows).maxOf { r -> Md.visualLen(r.getOrElse(c) { "" }) }
         (w * 7.5f + 24f).coerceIn(64f, 260f).dp
@@ -229,9 +229,9 @@ private fun MdTable(t: Md.Block.Table, onLink: (String) -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ 轻量 Markdown 解析
+// ------------------------------------------------------------------ Lightweight Markdown parsing
 
-/** 只覆盖手册用到的 GitHub Markdown 子集：标题、段落、列表（一级嵌套）、代码块、引用、表格、分隔线、行内粗斜体/代码/链接。 */
+/** Covers only the GitHub Markdown subset used by the manual: headings, paragraphs, lists (one nesting level), code blocks, blockquotes, tables, horizontal rules, inline bold/italic/code/links. */
 internal object Md {
     sealed class Block {
         class Heading(val level: Int, val text: String, val anchor: String) : Block()
@@ -250,7 +250,7 @@ internal object Md {
     private val hr = Regex("^\\s{0,3}([-*_])(\\s*\\1){2,}\\s*$")
     private val tableSep = Regex("^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$")
 
-    /** GitHub 标题锚点：小写，字母数字（含中文）、-、_ 保留，空格变 -，其余去掉 */
+    /** GitHub heading anchor: lowercase; keep alphanumerics (including Chinese), -, _; spaces become -; drop everything else */
     fun slug(s: String): String {
         val plain = s.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1").replace("`", "").replace("*", "")
         val sb = StringBuilder()
@@ -279,7 +279,7 @@ internal object Md {
         return out
     }
 
-    // HTML 注释（如 manual-rev 标记）不显示
+    // HTML comments (e.g. the manual-rev marker) are not shown
     private val htmlComment = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
     fun parse(src: String): List<Block> = parseLines(src.replace("\r\n", "\n").replace(htmlComment, "").split("\n"))
 
@@ -327,7 +327,7 @@ internal object Md {
                         val l = lines[i]
                         val mu = ul.find(l); val mo = ol.find(l)
                         if (mu == null && mo == null) {
-                            // 列表项的续行（缩进的普通文字）并入上一项
+                            // Continuation lines of a list item (indented plain text) merge into the previous item
                             if (l.isNotBlank() && l.startsWith("  ") && items.isNotEmpty()) {
                                 val last = items.last().children.lastOrNull() ?: items.last()
                                 val merged = Item(last.ordered, last.number, last.text + " " + l.trim(), last.children)
@@ -352,7 +352,7 @@ internal object Md {
         return out
     }
 
-    // 行内：粗体（两个星号）、斜体（单星号或下划线）、行内代码、[文字](链接)、尖括号自动链接
+    // Inline: bold (double asterisks), italic (single asterisk or underscore), inline code, [text](link), angle-bracket autolinks
     fun inline(s: String, link: Color, codeBg: Color, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
         appendInline(s, link, codeBg, onLink)
     }

@@ -32,7 +32,7 @@ class PerfHint(private val ctx: () -> Context?) {
         helpers = null
     }
 
-    /** [mode] 只写日志：当前目标的取法（rt-overload：默认「块长×60%」，高级开关关掉为「整块」） */
+    /** [mode] is log-only: how the current target is taken (rt-overload: default "block length x 60%", "whole block" when the advanced switch is off) */
     fun start(stages: List<Int>, helpers: List<Int>, target: Long, mode: String = "") {
         closeGroup()
         reports = 0

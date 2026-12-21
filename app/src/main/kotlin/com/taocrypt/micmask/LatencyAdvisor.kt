@@ -1,50 +1,53 @@
 package com.taocrypt.micmask
 
 /**
- * 「延迟太高？」自检的判断规则（latency-help）。纯 Kotlin、不依赖 Android，便于 JVM 单测；
- * 采集见 LatencyProbe（Android），界面文案见 ui2/LatencyHelp.kt（这里只出枚举，不调 tr()）。
+ * Judgement rules for the "Latency too high?" self-check (latency-help). Pure Kotlin, no Android dependency,
+ * easy to unit-test on the JVM; collection lives in LatencyProbe (Android), UI copy in ui2/LatencyHelp.kt
+ * (only enums are produced here, no tr() calls).
  *
- * 口径（用户实测，12-12～12-13 开 NPU 后）：骁龙 8 Gen 3 及以上、天玑 9400 及以上（MT6991 / MT6993，开 NPU）都可做到面板显示延迟 1000 ms 以内
- * （实测约 610–690 ms：vivo X100 8 Gen3 前台 610–646 ms；OnePlus MT6991 688 / 后台 666 ms；Xiaomi MT6993 682 / 后台 668 ms）；更低档的天玑与其他处理器可能更高。
+ * Baseline (user measurements, Dec 12-13 after enabling the NPU): Snapdragon 8 Gen 3 and above, Dimensity 9400
+ * and above (MT6991 / MT6993, NPU on) can all keep panel-displayed latency under 1000 ms (measured about
+ * 610-690 ms: vivo X100 8 Gen3 foreground 610-646 ms; OnePlus MT6991 688 / background 666 ms; Xiaomi MT6993
+ * 682 / background 668 ms); lower Dimensity models and other processors may be higher.
  */
 object LatencyRules {
-    /** 实时率低于它而延迟高 → 算力够，延迟来自块长 / 缓冲，建议换更快档位 */
+    /** Realtime factor below this while latency is high -> enough compute, latency comes from block length / buffering, suggest a faster tier */
     const val RTF_BUFFER_BOUND = 0.7f
-    /** 实时率达到它（或最近有丢块）→ 本机到极限，不要再调快档位 */
+    /** Realtime factor reaches this (or recent dropped blocks) -> this device is at its limit, do not push tiers faster */
     const val RTF_LIMIT = 0.9f
-    /** 型号未识别时，实时率达到它按「芯片可能不足」处理 */
+    /** When the model is unrecognized, reaching this realtime factor is treated as "chip may be insufficient" */
     const val RTF_UNKNOWN_CHIP = 0.85f
-    /** 状态行「流畅 / 偏慢」：实时率低于它且最近窗口内没有丢块才算流畅 */
+    /** Status-line "smooth / sluggish": counts as smooth only when the realtime factor is below this and no blocks were dropped in the recent window */
     const val FLUENT_RTF_MAX = 0.85f
-    /** 「最近丢块」统计窗口 */
+    /** Statistics window for "recent dropped blocks" */
     const val RECENT_WINDOW_MS = 30_000L
-    /** 面板延迟目标（用户实测骁龙 8 Gen 3 及以上可达） */
+    /** Panel latency target (reachable on Snapdragon 8 Gen 3 and above per user measurements) */
     const val TARGET_LATENCY_MS = 1000L
 
     const val THERMAL_WARN = 1          // PowerManager.THERMAL_STATUS_LIGHT
     const val THERMAL_BAD = 3           // THERMAL_STATUS_SEVERE
-    /** 2.1.4-alpha.1：系统温控达到它（MODERATE）就明确提示「发热降频」 */
+    /** 2.1.4-alpha.1: when system thermal throttling reaches this (MODERATE), explicitly warn about "heat throttling" */
     const val THERMAL_THROTTLE = 2
-    /** PowerManager.getThermalHeadroom：1.0 = 到 SEVERE；0.9 以上算快要降频 */
+    /** PowerManager.getThermalHeadroom: 1.0 = SEVERE reached; above 0.9 counts as about to throttle */
     const val HEADROOM_WARN = 0.9f
     const val HEADROOM_BAD = 1.0f
-    /** 注入进程读到的 CPU / SoC 传感器温度（推断阈值：骁龙 8 Gen 3 正常跑 87–89 °C 不降频，天玑 9300+ 100 °C 以上块耗时明显冲高） */
+    /** CPU / SoC sensor temperature read by the injection process (inferred threshold: Snapdragon 8 Gen 3 runs normally at 87-89 C without throttling; Dimensity 9300+ block times spike noticeably above 100 C) */
     const val CPU_TEMP_WARN = 95f
     const val BATT_TEMP_WARN = 38f
     const val BATT_TEMP_BAD = 42f
-    /** 大核 scaling_max_freq ÷ cpuinfo_max_freq：低于它说明被温控 / 省电压了频率上限 */
+    /** Big-core scaling_max_freq / cpuinfo_max_freq: below this means the frequency cap was lowered by thermal throttling / power saving */
     const val FREQ_CAP_WARN = 0.85f
     const val FREQ_CAP_BAD = 0.6f
     const val BATT_LOW_PCT = 20
-    /** 系统可用内存 ÷ 总内存 */
+    /** Available system memory / total memory */
     const val MEM_WARN = 0.25f
     const val MEM_BAD = 0.15f
-    /** 系统整体 CPU 占用（/proc/stat，可读时） */
+    /** Overall system CPU usage (from /proc/stat, when readable) */
     const val SYS_CPU_WARN = 65f
     const val SYS_CPU_BAD = 85f
-    /** 前后台对比：每边至少这么多个采样（状态轮询约 300 ms 一次 → 约 6 s） */
+    /** Foreground/background comparison: at least this many samples per side (status polling about every 300 ms -> about 6 s) */
     const val PHASE_MIN_SAMPLES = 20
-    /** 后台比前台延迟多出这么多 ms，或实时率高出这个比例且后台 ≥ RTF_BUFFER_BOUND，算「后台明显更差」 */
+    /** Background latency exceeds foreground by this many ms, or realtime factor exceeds foreground by this ratio with background >= RTF_BUFFER_BOUND, counts as "background clearly worse" */
     const val BG_WORSE_MS = 150L
     const val BG_WORSE_RTF_RATIO = 1.2f
 }
@@ -52,15 +55,15 @@ object LatencyRules {
 enum class LatLevel { OK, WARN, BAD, NA }
 
 enum class ChipTier {
-    /** 骁龙 8 Gen 3 及以上（SM8650 / SM8735 / SM8750 / SM8850 …） */
+    /** Snapdragon 8 Gen 3 and above (SM8650 / SM8735 / SM8750 / SM8850 ...) */
     SD8G3_PLUS,
-    /** 低于骁龙 8 Gen 3 档次的骁龙 */
+    /** Snapdragon below the 8 Gen 3 class */
     SNAPDRAGON_LOWER,
-    /** 天玑 9400 及以上（MT6991 / MT6993 …，开 NPU 实测与骁龙 8 Gen 3 同档） */
+    /** Dimensity 9400 and above (MT6991 / MT6993 ..., measured with NPU on at the same class as Snapdragon 8 Gen 3) */
     MTK_9400_PLUS,
-    /** 其他天玑 / 联发科 */
+    /** Other Dimensity / MediaTek */
     MEDIATEK,
-    /** 其他厂商（Exynos、Tensor、麒麟、紫光展锐…） */
+    /** Other vendors (Exynos, Tensor, Kirin, Unisoc ...) */
     OTHER,
     UNKNOWN,
 }
@@ -69,11 +72,11 @@ object ChipRule {
     private val SM = Regex("sm(\\d{4})")
     private val MT = Regex("mt\\d{4}")
     private val MT_NUM = Regex("mt(\\d{4})")
-    /** board / hardware 代号 */
+    /** board / hardware codename */
     private val HIGH_CODE = setOf("pineapple", "sun", "canoe")
     private val LOW_CODE = setOf("kalama", "taro", "lahaina", "kona", "msmnile", "sdm845", "cape", "ukee", "cliffs", "crow", "parrot",
         "volcano", "pitti", "lito", "holi", "blair", "yupik", "bengal", "trinket", "atoll", "sm6150", "sdm710", "khaje", "monaco", "niobe")
-    /** 8s Gen 3（SM8635）比 8 Gen 3 弱一档 */
+    /** 8s Gen 3 (SM8635) is one class below 8 Gen 3 */
     private val SM_EXCLUDE = setOf(8635)
 
     fun classify(socManufacturer: String?, socModel: String?, hardware: String?, board: String?): ChipTier {
@@ -92,7 +95,7 @@ object ChipRule {
         return ChipTier.UNKNOWN
     }
 
-    /** 芯片是否是延迟偏高的主要限制：低于 8 Gen 3 档次 / 天玑 9400 以下等；未知型号按实时率 */
+    /** Whether the chip is the main limit on high latency: below 8 Gen 3 class / below Dimensity 9400 etc.; unknown models judged by realtime factor */
     fun limited(tier: ChipTier, rtf: Float?): Boolean = when (tier) {
         ChipTier.SD8G3_PLUS, ChipTier.MTK_9400_PLUS -> false
         ChipTier.UNKNOWN -> rtf != null && rtf >= LatencyRules.RTF_UNKNOWN_CHIP
@@ -102,24 +105,24 @@ object ChipRule {
 
 enum class LatOutput { WIRED, SPEAKER, BT_A2DP, BT_LE, BT_SCO, USB, UNKNOWN }
 
-/** 一段时间（前台 / 后台）的平均延迟、实时率与丢块 / 断流增量 */
+/** Average latency, realtime factor and dropped-block / stream-break increments over a period (foreground / background) */
 data class PhaseStats(val samples: Int, val latencyMs: Long, val rtf: Float, val drops: Long, val under: Long)
 
-/** 一次自检采集到的数据；读不到的项为 null / -1 */
+/** Data collected by one self-check; unreadable items are null / -1 */
 data class LatencySnapshot(
     val socManufacturer: String? = null,
     val socModel: String? = null,
     val hardware: String? = null,
     val board: String? = null,
     val thermalStatus: Int = -1,
-    /** PowerManager.getThermalHeadroom(10)（Android 11+），读不到为 null */
+    /** PowerManager.getThermalHeadroom(10) (Android 11+), null when unreadable */
     val thermalHeadroom: Float? = null,
-    /** 注入进程读到的 CPU / SoC 温度（°C，实时变声时才有），读不到为 null */
+    /** CPU / SoC temperature read by the injection process (C, only available during realtime voice conversion), null when unreadable */
     val cpuTempC: Float? = null,
     val batteryTempC: Float? = null,
-    /** 大核 scaling_max_freq ÷ cpuinfo_max_freq 的最小值 */
+    /** Minimum of big-core scaling_max_freq / cpuinfo_max_freq */
     val freqCapRatio: Float? = null,
-    /** 大核 scaling_cur_freq ÷ cpuinfo_max_freq 的平均值（随负载变化，只展示） */
+    /** Average of big-core scaling_cur_freq / cpuinfo_max_freq (varies with load, display only) */
     val freqCurRatio: Float? = null,
     val batteryPct: Int? = null,
     val charging: Boolean? = null,
@@ -130,12 +133,12 @@ data class LatencySnapshot(
     val lowMemory: Boolean? = null,
     val memThresholdMb: Long? = null,
     val procPssMb: Long? = null,
-    /** 本 App 进程 CPU 占用（占全部核心的百分比） */
+    /** CPU usage of this App's process (as a percentage of all cores) */
     val procCpuPct: Float? = null,
-    /** 系统整体 CPU 占用（/proc/stat 可读时） */
+    /** Overall system CPU usage (when /proc/stat is readable) */
     val sysCpuPct: Float? = null,
     val live: Boolean = false,
-    /** 档位设置：0 自动 / 3 高级 0.25s / 1 标准 0.3s / 2 省电 0.5s */
+    /** Tier setting: 0 auto / 3 advanced 0.25s / 1 standard 0.3s / 2 power-saving 0.5s */
     val tierSetting: Int = 0,
     val blockMs: Int = 0,
     val backend: String = "",
@@ -145,11 +148,11 @@ data class LatencySnapshot(
     val output: LatOutput = LatOutput.UNKNOWN,
     val fg: PhaseStats? = null,
     val bg: PhaseStats? = null,
-    /** 2.1.4-alpha.2：最近一次被判定「丢块多且大核被限频」的目标应用（注入服务的目标窗口小结），没有为 null */
+    /** 2.1.4-alpha.2: most recent target app judged "many dropped blocks and big cores throttled" (target-window summary from the injection service), null if none */
     val slowApp: SlowAppInfo? = null,
 )
 
-/** 注入服务状态字段 slow=包名,丢块率,大核MHz,频率比%,27版调度 解析结果 */
+/** Parsed result of the injection service status field slow=<package>,dropRate,bigCoreMHz,freqRatio%,v27 scheduling */
 data class SlowAppInfo(val pkg: String, val dropPct: Int, val bigMhz: Int, val freqPct: Int, val sched27: Boolean) {
     companion object {
         fun parse(v: String?): SlowAppInfo? {
@@ -176,7 +179,7 @@ enum class LatReason {
 enum class LatVerdict { NO_DATA, BUFFER_BOUND, MARGINAL, COMPUTE_BOUND }
 
 enum class LatTip {
-    /** 2.1.4-alpha.2：某个目标应用在前台录音时丢块多且大核被限频 */
+    /** 2.1.4-alpha.2: a target app dropped many blocks while recording in the foreground and its big cores were throttled */
     APP_THROTTLED,
     THROTTLED, FASTER_TIER, CHIP_UPGRADE, USE_LINK, POWER_SAVE_OFF, COOL_DOWN, CHARGE, CLEAR_BG,
     BG_LOCK_RECENTS, BATTERY_OPT, BG_FLOAT, BG_GAME_QUALITY, LIGHT_VOICE, WIRED,
@@ -188,10 +191,10 @@ data class LatencyReport(
     val chip: ChipTier,
     val verdict: LatVerdict,
     val findings: List<LatFinding>,
-    /** 去重并按优先级排好的建议 */
+    /** Deduplicated advice, sorted by priority */
     val tips: List<LatTip>,
     val bgWorse: Boolean,
-    /** FASTER_TIER 建议的目标档位值（3 高级 / 1 标准），无为 -1 */
+    /** Target tier value of the FASTER_TIER advice (3 advanced / 1 standard), -1 if none */
     val fasterTier: Int,
 )
 
@@ -208,23 +211,23 @@ object LatencyAdvisor {
         }
     }
 
-    /** 比当前档位更快的一档（自动 / 省电 → 标准 0.3s；标准 → 高级 0.25s；已是高级 → -1） */
+    /** One tier faster than the current tier (auto / power-saving -> standard 0.3s; standard -> advanced 0.25s; already advanced -> -1) */
     fun fasterTier(tierSetting: Int, blockMs: Int): Int = when {
         tierSetting == 3 -> -1
         tierSetting == 1 -> 3
         tierSetting == 2 -> 1
-        // 自动：实际块长大于 300 ms（降到了省电）→ 标准；已是 300 → 高级；250 → 无
+        // Auto: actual block length over 300 ms (dropped to power-saving) -> standard; already 300 -> advanced; 250 -> none
         blockMs in 1..250 -> -1
         blockMs in 251..300 -> 3
         else -> 1
     }
 
-    /** 后台是否明显比前台差（两边都有足够采样才判断） */
+    /** Whether the background is clearly worse than the foreground (judged only when both sides have enough samples) */
     fun bgWorse(fg: PhaseStats?, bg: PhaseStats?): Boolean {
         if (fg == null || bg == null || fg.samples < LatencyRules.PHASE_MIN_SAMPLES || bg.samples < LatencyRules.PHASE_MIN_SAMPLES) return false
         if (bg.latencyMs - fg.latencyMs >= LatencyRules.BG_WORSE_MS) return true
         if (bg.rtf >= LatencyRules.RTF_BUFFER_BOUND && bg.rtf >= fg.rtf * LatencyRules.BG_WORSE_RTF_RATIO) return true
-        // 丢块 / 断流频率：按每 100 个采样计
+        // Dropped-block / stream-break rate: per 100 samples
         val fr = (fg.drops + fg.under) * 100f / fg.samples
         val br = (bg.drops + bg.under) * 100f / bg.samples
         return br >= 1f && br >= fr * 2f
@@ -239,7 +242,7 @@ object LatencyAdvisor {
         val f = ArrayList<LatFinding>()
         val high = v == LatVerdict.COMPUTE_BOUND
 
-        // 芯片
+        // Chip
         f += when (chip) {
             ChipTier.SD8G3_PLUS -> LatFinding(LatItem.CHIP, LatLevel.OK, listOf(LatReason.CHIP_HIGH))
             ChipTier.MTK_9400_PLUS -> LatFinding(LatItem.CHIP, LatLevel.OK, listOf(LatReason.CHIP_MTK_HIGH))
@@ -252,7 +255,7 @@ object LatencyAdvisor {
             }
         }
 
-        // 运行状态
+        // Runtime state
         val ft = fasterTier(s.tierSetting, s.blockMs)
         f += when (v) {
             LatVerdict.NO_DATA -> LatFinding(LatItem.RUNTIME, LatLevel.NA, listOf(LatReason.RT_NO_DATA))
@@ -261,7 +264,7 @@ object LatencyAdvisor {
             LatVerdict.COMPUTE_BOUND -> LatFinding(LatItem.RUNTIME, LatLevel.BAD, listOf(LatReason.RT_LIMIT))
         }
 
-        // 温度
+        // Temperature
         val th = when {
             s.thermalStatus < 0 -> LatLevel.NA
             s.thermalStatus >= LatencyRules.THERMAL_BAD -> LatLevel.BAD
@@ -273,11 +276,11 @@ object LatencyAdvisor {
         val hr = s.thermalHeadroom?.takeIf { !it.isNaN() && it >= 0f }?.let { when { it >= LatencyRules.HEADROOM_BAD -> LatLevel.BAD; it >= LatencyRules.HEADROOM_WARN -> LatLevel.WARN; else -> LatLevel.OK } } ?: LatLevel.NA
         val ct = s.cpuTempC?.let { if (it >= LatencyRules.CPU_TEMP_WARN) LatLevel.WARN else LatLevel.OK } ?: LatLevel.NA
         val tl = worst(th, bt, cap, hr, ct)
-        // 2.1.4-alpha.1：系统温控 ≥ 中等、温控余量 ≥ 0.9，或 CPU 传感器 ≥ 95 °C → 单独一条「发热降频」建议，排在最前
+        // 2.1.4-alpha.1: system thermal throttling >= MODERATE, thermal headroom >= 0.9, or CPU sensor >= 95 C -> a standalone "heat throttling" advice, placed first
         val throttled = s.thermalStatus >= LatencyRules.THERMAL_THROTTLE || hr == LatLevel.WARN || hr == LatLevel.BAD || ct == LatLevel.WARN
         f += LatFinding(LatItem.THERMAL, tl, listOf(when (tl) { LatLevel.NA -> LatReason.THERMAL_NA; LatLevel.OK -> LatReason.THERMAL_OK; else -> LatReason.THERMAL_HOT }))
 
-        // 电量 / 省电 / 电池优化
+        // Battery / power saving / battery optimization
         val pr = ArrayList<LatReason>()
         var pl = if (s.powerSave == null && s.batteryPct == null && s.ignoringBatteryOpt == null) LatLevel.NA else LatLevel.OK
         if (s.powerSave == true) { pr += LatReason.POWER_SAVE; pl = LatLevel.BAD }
@@ -286,7 +289,7 @@ object LatencyAdvisor {
         if (pr.isEmpty()) pr += LatReason.POWER_OK
         f += LatFinding(LatItem.POWER, pl, pr)
 
-        // 内存
+        // Memory
         val ratio = if (s.availMemMb != null && s.totalMemMb != null && s.totalMemMb > 0) s.availMemMb.toFloat() / s.totalMemMb else null
         val ml = when {
             s.lowMemory == true || (ratio != null && ratio < LatencyRules.MEM_BAD) -> LatLevel.BAD
@@ -301,21 +304,21 @@ object LatencyAdvisor {
             ?: if (s.procCpuPct != null) LatLevel.OK else LatLevel.NA
         f += LatFinding(LatItem.CPU, cl, listOf(when { s.sysCpuPct == null -> LatReason.CPU_PROC_ONLY; cl == LatLevel.OK -> LatReason.CPU_OK; else -> LatReason.CPU_BUSY }))
 
-        // 输出设备
+        // Output device
         val ol = when (s.output) { LatOutput.BT_A2DP, LatOutput.BT_LE, LatOutput.BT_SCO -> LatLevel.WARN; LatOutput.UNKNOWN -> LatLevel.NA; else -> LatLevel.OK }
         f += LatFinding(LatItem.OUTPUT, ol, listOf(when (s.output) { LatOutput.BT_SCO -> LatReason.OUT_BT_SCO; LatOutput.BT_A2DP, LatOutput.BT_LE -> LatReason.OUT_BT; else -> LatReason.OUT_OK }))
 
-        // 前后台对比
+        // Foreground/background comparison
         val enough = s.fg != null && s.bg != null && s.fg.samples >= LatencyRules.PHASE_MIN_SAMPLES && s.bg.samples >= LatencyRules.PHASE_MIN_SAMPLES
         val bw = bgWorse(s.fg, s.bg)
         f += LatFinding(LatItem.BACKGROUND, if (!enough) LatLevel.NA else if (bw) LatLevel.BAD else LatLevel.OK,
             listOf(if (!enough) LatReason.BG_NO_DATA else if (bw) LatReason.BG_WORSE else LatReason.BG_SIMILAR))
 
-        // ---- 建议（去重、按优先级）
+        // ---- Advice (deduplicated, by priority)
         val fasterOk = ft >= 0 && v == LatVerdict.BUFFER_BOUND
         if (s.slowApp != null) tips += LatTip.APP_THROTTLED
         if (throttled) tips += LatTip.THROTTLED
-        if (high && chipLimited) tips += LatTip.CHIP_UPGRADE           // 实时率接近 / 超过 1：换手机置顶
+        if (high && chipLimited) tips += LatTip.CHIP_UPGRADE           // Realtime factor close to / over 1: recommend replacing the phone, pinned first
         if (fasterOk) tips += LatTip.FASTER_TIER
         if (chipLimited) tips += LatTip.CHIP_UPGRADE
         if (high || chipLimited || bw || (rtf != null && rtf >= LatencyRules.RTF_UNKNOWN_CHIP)) tips += LatTip.USE_LINK
@@ -328,7 +331,7 @@ object LatencyAdvisor {
             tips += LatTip.BATTERY_OPT
             tips += LatTip.BG_FLOAT
             tips += LatTip.BG_GAME_QUALITY
-            // 后台变慢但还有算力余量（后台实时率 < 极限）时，更快档位也能压一点延迟
+            // When the background slowed down but compute headroom remains (background realtime factor < limit), a faster tier also shaves some latency
             val bgRtf = s.bg?.rtf ?: 1f
             if (ft >= 0 && bgRtf < LatencyRules.RTF_LIMIT && !high) tips += LatTip.FASTER_TIER
         }
@@ -339,10 +342,13 @@ object LatencyAdvisor {
     }
 
     /**
-     * 2.1.4-alpha.2：状态行实时率。原口径 = 阶段负载中位 ÷ 块长，只算处理了的块；27 版调度在途满就丢块，被丢的块不进统计、
-     * 丢块还让剩下的块少抢核跑得快，于是持续过载时实时率反而偏低（ks-tun 日志：丢块 12 仍显示 RTF 0.85，推断）。
-     * 最近 [winN] 次放行里有 [winDrop] 块被丢，说明处理已饱和：这段时间只处理得了 winN 块，需求是 winN + winDrop 块，
-     * 负载下限 = (winN + winDrop) / winN。取两者大值；没有丢块时不变
+     * 2.1.4-alpha.2: status-line realtime factor. Original definition = median stage load / block length, counting only
+     * processed blocks; v27 scheduling drops a block when in-flight is full, dropped blocks never enter the statistics, and
+     * dropping also lets the remaining blocks run faster with less core contention, so under sustained overload the realtime
+     * factor paradoxically reads low (ks-tun log: RTF still showed 0.85 with 12 dropped blocks, inferred).
+     * With [winDrop] blocks dropped among the last [winN] releases, processing is saturated: this period could only handle
+     * winN blocks while demand was winN + winDrop blocks, so the load floor = (winN + winDrop) / winN. Take the larger of
+     * the two; unchanged when nothing was dropped.
      */
     fun effectiveRtf(work: Long, blk: Long, winN: Long, winDrop: Long): Float {
         if (blk <= 0L) return 0f
@@ -351,10 +357,10 @@ object LatencyAdvisor {
         return maxOf(base, (winN + winDrop).toFloat() / winN)
     }
 
-    /** 状态行「流畅 / 偏慢」：true = 流畅 */
+    /** Status-line "smooth / sluggish": true = smooth */
     fun fluent(rtf: Float, recentDrops: Long): Boolean = rtf < LatencyRules.FLUENT_RTF_MAX && recentDrops == 0L
 
-    /** 写日志 / 导出用的一行摘要（中文，不翻译） */
+    /** One-line summary for logging / export (Chinese, not translated) */
     fun logLine(s: LatencySnapshot, r: LatencyReport): String = buildString {
         append("芯片=").append(listOfNotNull(s.socModel, s.hardware, s.board).filter { it.isNotBlank() }.joinToString("/").ifEmpty { "?" }).append("(").append(r.chip).append(")")
         append(" 判断=").append(r.verdict)
@@ -378,22 +384,25 @@ object LatencyAdvisor {
 }
 
 /**
- * 实时变声期间按 App 前台 / 后台分别累计延迟、实时率、丢块 / 断流增量（状态轮询每次喂一次），
- * 另记最近 [LatencyRules.RECENT_WINDOW_MS] 内的丢块数给状态行「流畅 / 偏慢」用。线程安全。
+ * During realtime voice conversion, accumulate latency, realtime factor and dropped-block / stream-break
+ * increments separately for App foreground / background (fed once per status poll), and also record dropped
+ * blocks within the recent [LatencyRules.RECENT_WINDOW_MS] for the status-line "smooth / sluggish" use.
+ * Thread-safe.
  */
 class LatencyStats {
     private class Acc { var n = 0; var lat = 0L; var rtf = 0.0; var drops = 0L; var under = 0L }
     private var fg = Acc(); private var bg = Acc()
     private var lastDrop = -1L; private var lastUnder = -1L
-    private val recent = ArrayDeque<LongArray>()   // [t, 本次丢块增量]
+    private val recent = ArrayDeque<LongArray>()   // [t, dropped-block increment for this sample]
 
     @Synchronized fun reset() { fg = Acc(); bg = Acc(); lastDrop = -1L; lastUnder = -1L; recent.clear() }
 
-    /** 计数器回绕（引擎重载 / 热切换后从 0 开始）时把当前值当增量 */
+    /** On counter wraparound (engine reload / hot switch restarts from 0), treat the current value as the increment */
     private fun delta(cur: Long, last: Long): Long = when { cur < 0 -> 0; last < 0 -> 0; cur >= last -> cur - last; else -> cur }
 
     /**
-     * [rtf] < 0 表示这次没有推理块（等待说话），只记丢块 / 断流增量，不计入平均。
+     * [rtf] < 0 means there was no inference block this time (waiting for speech); only record the dropped-block /
+     * stream-break increment, excluding it from averages.
      */
     @Synchronized fun add(tMs: Long, foreground: Boolean, latencyMs: Long, rtf: Float, dropCum: Long, underCum: Long) {
         val a = if (foreground) fg else bg

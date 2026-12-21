@@ -3,37 +3,37 @@ package com.taocrypt.beacon
 import org.json.JSONObject
 
 /**
- * 事件合并（省服务端 D1 写入）：同名且 props 完全相同（键与值都相同）的事件合成一条。
+ * Event coalescing (saves server D1 writes): events with the same name and identical props (same keys and values) are merged into one.
  *
- * - 保留第一条的 `t`；props 里加保留字段 `_n` = 条数（只在 ≥2 时出现）、`_te` = 最后一条的时间戳。
- *   服务端按 SUM(_n 或 1) 计数、用 `_te` 算会话结束；线格式其余不变。
- * - 已经合并过的事件（带 `_n` / `_te`）可以再与同组新事件合并：条数相加、`_te` 取最大。
- * - 只在服务端的同一自然日（北京时间，与服务端 TZ 一致）内合并，避免跨天的次数被记到前一天。
- * - [EXCLUDED] 里的内置事件不合并：服务端对它们按行数单独统计（推荐位/轮播图曝光点击、启动、崩溃）。
- * - props 已有 [maxUserProps] 个以上键的事件不合并：再加两个保留键会超过服务端 LIMITS.props（10）。
- * - 输出保持原有顺序（每组位于其第一条出现的位置），不修改传入的对象。
+ * - Keeps the first entry's `t`; adds reserved fields to props: `_n` = count (only when >=2), `_te` = timestamp of the last entry.
+ *   The server counts with SUM(_n or 1) and uses `_te` for session end; the rest of the wire format is unchanged.
+ * - Already-merged events (with `_n` / `_te`) can merge again with new events in the same group: counts add up, `_te` takes the maximum.
+ * - Merges only within the same server calendar day (Beijing time, matching the server TZ), so cross-day counts are not attributed to the previous day.
+ * - Built-in events in [EXCLUDED] are not merged: the server counts them separately by row (slot/banner impressions and clicks, launch, crash).
+ * - Events whose props already have more than [maxUserProps] keys are not merged: adding two reserved keys would exceed the server LIMITS.props (10).
+ * - Output preserves the original order (each group sits at its first entry's position) and does not modify the input objects.
  */
 internal object Coalesce {
     const val COUNT = "_n"
     const val END = "_te"
 
-    /** 服务端 LIMITS.props（apps/api/src/ingest.ts） */
+    /** Server LIMITS.props (apps/api/src/ingest.ts) */
     const val SERVER_MAX_PROPS = 10
 
-    /** 服务端单独按行数读的内置事件：slotstats.ts / stats.ts 汇总用 COUNT(*)、SUM(name = …)；$launch 与 $crash 量小，保持一条一行 */
+    /** Built-in events the server reads separately by row: slotstats.ts / stats.ts aggregate with COUNT(*), SUM(name = ...); $launch and $crash are low-volume, kept one row each */
     val EXCLUDED = setOf(
         "\$launch", "\$crash",
         "\$slot_view", "\$slot_click", "\$banner_view", "\$banner_click",
     )
 
-    /** 服务端按北京时间切日（stats.ts TZ = 8h） */
+    /** Server splits days by Beijing time (stats.ts TZ = 8h) */
     private const val TZ_MS = 8 * 3600_000L
     private const val DAY_MS = 86_400_000L
 
     fun merge(events: List<JSONObject>, maxUserProps: Int = SERVER_MAX_PROPS - 2, excluded: Set<String> = EXCLUDED): List<JSONObject> {
         if (events.size < 2) return events
         val out = ArrayList<JSONObject>(events.size)
-        val groups = HashMap<String, Int>() // 合并键 → out 下标
+        val groups = HashMap<String, Int>() // merge key -> out index
         var merged = false
         for (e in events) {
             val k = key(e, maxUserProps, excluded)
@@ -46,7 +46,7 @@ internal object Coalesce {
         return if (merged) out else events
     }
 
-    /** 不能合并时返回 null */
+    /** Returns null when merging is not possible */
     internal fun key(e: JSONObject, maxUserProps: Int, excluded: Set<String>): String? {
         val n = e.optString("n", "")
         if (n.isEmpty() || n in excluded) return null
@@ -66,7 +66,7 @@ internal object Coalesce {
         return sb.toString()
     }
 
-    /** 值的规范形式：类型 + 值。整数值的数字不分 Int/Long/Double（服务端存 JSON，1 与 1.0 本来相同） */
+    /** Canonical form of a value: type + value. Integer-valued numbers ignore Int/Long/Double distinction (server stores JSON, where 1 and 1.0 are the same) */
     private fun canon(v: Any?): String? {
         return when (v) {
             is String -> "s$v"
@@ -78,7 +78,7 @@ internal object Coalesce {
                 else if (d == Math.rint(d) && Math.abs(d) < 9.007199254740992E15) "n${d.toLong()}"
                 else "n$d"
             }
-            else -> null // JSONObject.NULL / 嵌套对象：不合并
+            else -> null // JSONObject.NULL / nested object: do not merge
         }
     }
 
@@ -92,7 +92,7 @@ internal object Coalesce {
     private fun combine(a: JSONObject, b: JSONObject): JSONObject {
         val ta = (a.opt("t") as Number).toLong()
         val tb = (b.opt("t") as Number).toLong()
-        val first = if (tb < ta) b else a // 队列本身按时间排；以防万一取更早的
+        val first = if (tb < ta) b else a // Queue is already time-ordered; take the earlier one just in case
         val p = JSONObject(first.optJSONObject("p")?.toString() ?: "{}")
         p.put(COUNT, count(a) + count(b))
         p.put(END, maxOf(end(a), end(b)))

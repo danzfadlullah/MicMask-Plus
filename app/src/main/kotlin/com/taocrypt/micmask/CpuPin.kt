@@ -91,7 +91,7 @@ class CpuPin(private val taskDir: File = processTasks) {
             return layout.allowed.filter { parts[it] !in littleParts }.takeIf { it.size >= 2 && it.size < layout.allowed.size }.orEmpty()
         }
 
-        /** 无测速配置时「推理绑大核」用的大核：沿用 alpha.27 的判定（[RvcDefaultPin.legacyBig]），只取本线程允许的核心 */
+        /** Big cores used for "inference core pinning" when there is no benchmark config: reuse the alpha.27 rule ([RvcDefaultPin.legacyBig]), keeping only cores allowed for this thread */
         fun legacyBigCores(layout: CpuTopology): List<Int> = runCatching {
             val freqs = children(File("/sys/devices/system/cpu")).filter { it.name.matches(Regex("cpu\\d+")) }.mapNotNull { d ->
                 val f = read(File(d, "cpufreq/cpuinfo_max_freq"))?.toLongOrNull() ?: return@mapNotNull null
@@ -136,7 +136,7 @@ class CpuPin(private val taskDir: File = processTasks) {
         }
     }
 
-    /** [cores] 只配 FAST：无测速配置时的默认「推理绑大核」（alpha.27 行为），两段及其辅助线程都限定在这些核上，而不是拓扑推出的 fast 层 */
+    /** [cores] only pairs with FAST: the default "inference core pinning" without a benchmark config (alpha.27 behavior); both stages and their helper threads are confined to these cores instead of the topology-derived fast tier */
     fun configure(policy: CpuPolicy, inspectSystem: Boolean = false, cores: List<Int>? = null): Boolean {
         check(!started || policy == requested) { "Release the existing RVC workers before changing CPU policy" }
         requested = policy

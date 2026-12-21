@@ -1,19 +1,19 @@
 package com.taocrypt.micmask
 
 /**
- * 音效包分组改名 / 移动的纯规则（round5；不碰 Android API、不调 tr()，JVM 单测 SfxGroupsTest）。
- * 分组 = files/sounds/<分组名>/ 目录；「效果包」是预设音效分组（界面显示「预设音效」），「本地」是本地音频。
+ * Pure rules for renaming / moving sound-effect pack groups (round5; no Android API, no tr() call, JVM test SfxGroupsTest).
+ * Group = files/sounds/<group-name>/ directory; FX is the preset sound-effects group (shown as FX_SHOWN in the UI), LOCAL is local audio.
  */
 object SfxGroups {
     const val FX = "效果包"
     const val FX_SHOWN = "预设音效"
     const val LOCAL = "本地"
 
-    /** 与 SoundBoard.safe 相同：去掉文件名非法字符、首尾空白，最长 40 字；空 → 默认名 */
+    /** Same as SoundBoard.safe: strip illegal filename characters and surrounding whitespace, max 40 chars; empty -> default name */
     fun safe(n: String, empty: String = "素材"): String =
         n.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(40).ifEmpty { empty }
 
-    /** 校验结果：ok 时 [name] 是规范化后的分组目录名 */
+    /** Validation result: on Ok, [name] is the normalized group directory name */
     sealed class Check {
         data class Ok(val name: String) : Check()
         object Empty : Check()
@@ -23,9 +23,9 @@ object SfxGroups {
     }
 
     /**
-     * 新分组名（改名目标 / 移动到的新分组）。[current] = 改名时的原分组（移动时为 null）。
-     * 空名（含全是空白 / 非法字符被去掉后为空）→ Empty；「本地」「效果包」「预设音效」→ Reserved（显示名「预设音效」只对应已有的预设分组）；
-     * 与原分组相同 → Same；与已有其他分组重名（忽略大小写）→ Exists。
+     * New group name (rename target / group moved to). [current] = original group on rename (null on move).
+     * Empty name (including all-whitespace / all illegal chars stripped) -> Empty; LOCAL, FX, FX_SHOWN -> Reserved (the display name FX_SHOWN only maps to the existing preset group);
+     * same as the original group -> Same; duplicates an existing other group (case-insensitive) -> Exists.
      */
     fun checkNew(input: String, existing: Collection<String>, current: String? = null): Check {
         val raw = input.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim()
@@ -37,10 +37,10 @@ object SfxGroups {
         return Check.Ok(n)
     }
 
-    /** 移动到已有分组：界面上「预设音效」对应目录「效果包」 */
+    /** Moving to an existing group: FX_SHOWN in the UI maps to the FX directory */
     fun dirOf(shown: String): String = if (shown == FX_SHOWN) FX else shown
 
-    /** 目标分组里同名时自动加「 (2)」「 (3)」… */
+    /** Append " (2)", " (3)", ... automatically when the name already exists in the target group */
     fun uniqueName(name: String, taken: (String) -> Boolean): String {
         if (!taken(name)) return name
         var k = 2
@@ -48,9 +48,9 @@ object SfxGroups {
         return "$name ($k)"
     }
 
-    /** 素材 id = "分组/名字"：分组改名后把 id 换成新分组（其他 id 不变） */
+    /** Clip id = "group/name": replace the group in the id after a group rename (other ids unchanged) */
     fun renameId(id: String, from: String, to: String): String = if (id.startsWith("$from/")) to + id.substring(from.length) else id
 
-    /** packsOff（不在悬浮窗显示的分组）随分组改名迁移；关了的分组改名后仍关着 */
+    /** packsOff (groups not shown in the floating window) migrates with a group rename; a disabled group stays disabled after rename */
     fun renameOff(off: Set<String>, from: String, to: String): Set<String> = if (from in off) off - from + to else off
 }

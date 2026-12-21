@@ -1,14 +1,14 @@
 /*
  * MicMask — GPL-3.0-or-later
  *
- * 模块防卡开机自救（2.1.4）的纯逻辑：解析模块交给 App 的 RESCUE.txt / state.txt / status，判断要不要提示，
- * 生成「分项恢复」的 su 命令。不依赖 Android、不调 tr()，附 JVM 单测 ModuleRescueTest。
+ * Pure logic of module boot-stuck self-rescue (2.1.4): parse RESCUE.txt / state.txt / status handed from the module to the App, decide whether to hint,
+ * and generate the su command for "item-by-item restore". No Android dependency, no tr() calls; JVM unit test ModuleRescueTest attached.
  *
- * 模块侧（tools/magisk-module）：
- *  - post-fs-data.sh：上次开机没完成（持续 ≥45 s，或看门狗主动重启过，或 system_server / zygote 重启 ≥2 次）→
- *    normal / partial 时「软禁用」mode=soft（skip_mount + zygisk → zygisk.off）；soft 时再失败 → mode=hard（disable）
- *  - diag-export.sh：把 RESCUE.txt、state.txt 等复制到 App 的 DE 私有目录 files/module-diag/
- *  - /dev/micmask/status 里 mode=（soft / partial 时还有 rescue=时间）
+ * Module side (tools/magisk-module):
+ *  - post-fs-data.sh: the previous boot did not finish (lasting ≥45 s, or the watchdog restarted it proactively, or system_server / zygote restarted ≥2 times) →
+ *    when normal / partial, "soft-disable" mode=soft (skip_mount + zygisk → zygisk.off); on another failure while soft → mode=hard (disable)
+ *  - diag-export.sh: copies RESCUE.txt, state.txt, etc. to the App's DE private directory files/module-diag/
+ *  - mode= in /dev/micmask/status (plus rescue=<time> when soft / partial)
  */
 package com.taocrypt.micmask.inject
 
@@ -16,13 +16,13 @@ object ModuleRescueInfo {
     const val MOD_DIR = "/data/adb/modules/micmask_privapp"
     const val DIAG_DIR = "/data/adb/micmask/diag"
 
-    /** 一次自救记录（RESCUE.txt） */
+    /** One rescue record (RESCUE.txt) */
     data class Rescue(
         val time: String,
         val epoch: Long,
-        /** 自救当时降到的级别：soft / hard */
+        /** Level dropped to at rescue time: soft / hard */
         val mode: String,
-        /** 原因猜测：privapp-allowlist / micmask-zygisk / zygisk-env / system_server-crash / watchdog-loop / unknown */
+        /** Guessed cause: privapp-allowlist / micmask-zygisk / zygisk-env / system_server-crash / watchdog-loop / unknown */
         val reason: String,
         val manager: String,
         val incident: String,
@@ -44,19 +44,19 @@ object ModuleRescueInfo {
     }
 
     /**
-     * 模块当前状态：/dev/micmask/status（本次开机，模块在跑时才有）优先，否则 DE 目录里的 state.txt（开机完成后导出；
-     * 整体停用那次由 post-fs-data 导出）。normal / soft / partial / hard；都读不到 → ""（没装新模块）。
+     * Current module state: /dev/micmask/status (this boot; present only while the module runs) takes priority, else state.txt in the DE directory (exported after boot completes;
+     * the full-disable instance is exported by post-fs-data). normal / soft / partial / hard; "" when neither can be read (new module not installed).
      */
     fun currentMode(status: String?, stateTxt: String?): String {
         kv(status.orEmpty())["mode"]?.takeIf { it.isNotEmpty() }?.let { return it }
         return kv(stateTxt.orEmpty())["mode"].orEmpty()
     }
 
-    /** 启动时要不要弹提示：有比上次已读更新的自救记录，且模块现在仍不是 normal（用户已全部恢复就不弹） */
+    /** Whether to show a hint at startup: a rescue record newer than the last read exists and the module is still not normal now (no hint once the user has fully restored) */
     fun shouldPrompt(r: Rescue?, seenEpoch: Long, mode: String): Boolean =
         r != null && r.epoch > seenEpoch && mode != "normal" && mode != ""
 
-    /** 分项恢复的 su 脚本；输出含 MM_OK mode=<新状态>，模块目录不在时输出 MM_NOMOD。重启手机后生效。 */
+    /** su script for item-by-item restore; output contains MM_OK mode=<new state>, MM_NOMOD when the module directory is absent. Takes effect after a phone restart. */
     fun restoreScript(kind: Kind): String = buildString {
         append("M=$MOD_DIR; S=$DIAG_DIR/state; ")
         append("[ -d \$M ] || { echo MM_NOMOD; exit 0; }; ")
@@ -68,10 +68,10 @@ object ModuleRescueInfo {
         append("echo MM_OK mode=\$m")
     }
 
-    /** 恢复结果里的新状态；失败 → null */
+    /** New state in the restore result; null on failure */
     fun parseRestore(out: String): String? = Regex("MM_OK mode=(\\w+)").find(out)?.groupValues?.get(1)
 
-    /** 用 su 打包完整诊断（含 KernelSU / APatch 自带的开机日志）到 stdout */
+    /** Pack the full diagnostics (including KernelSU / APatch's own boot logs) to stdout via su */
     const val PULL_SCRIPT = "cd /data/adb 2>/dev/null || exit 1; L=''; for p in micmask/diag ksu/log ap/log; do [ -e \$p ] && L=\"\$L \$p\"; done; " +
         "[ -n \"\$L\" ] || exit 1; tar -czf - \$L 2>/dev/null"
 }

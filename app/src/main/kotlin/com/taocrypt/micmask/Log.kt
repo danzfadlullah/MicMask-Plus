@@ -18,11 +18,11 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 日志：logcat（TAG = MicMask）+ 文件（每次启动一个会话文件）+ 内存环形缓冲（App 内查看）。
+ * Logging: logcat (TAG = MicMask) + files (one session file per launch) + in-memory ring buffer (viewed in-App).
  *
- * - 文件：files/logs/micmask-yyyyMMdd-HHmmss.log，单文件上限 8 MB，最多保留 12 个
- * - 写文件在独立线程，不阻塞实时链路
- * - [exportToDownloads] 把全部日志打成 zip 放到「下载/MicMask」，方便发给开发者
+ * - Files: files/logs/micmask-yyyyMMdd-HHmmss.log, max 8 MB per file, keep at most 12
+ * - File writes happen on a dedicated thread and never block the realtime chain
+ * - [exportToDownloads] zips all logs into "Downloads/MicMask" for sending to the developer
  */
 object L {
     const val TAG = "MicMask"
@@ -32,7 +32,7 @@ object L {
 
     var enabled: Boolean = true
 
-    /** shell 进程里没有文件目录：日志交给注入服务的环形缓冲 */
+    /** The shell process has no files directory: logs go to the injection service's ring buffer */
     @Volatile var sink: ((Char, String) -> Unit)? = null
 
     @Volatile private var dir: File? = null
@@ -40,10 +40,10 @@ object L {
     private val q = LinkedBlockingQueue<String>(20000)
     private val ring = ArrayDeque<Entry>(RING)
     @Volatile private var seq = 0L
-    /** 每写一行 +1，查看器据此判断有无新日志 */
+    /** +1 per line written; the viewer uses it to tell whether new log lines exist */
     @Volatile var version = 0L; private set
 
-    /** 一条日志。cat = 分类（变声/注入/TTS/音频/模型/界面/服务/系统/其他） */
+    /** One log line. cat = category (conversion/injection/TTS/audio/model/UI/service/system/other) */
     class Entry(val seq: Long, val time: String, val level: Char, val cat: String, val thread: String, val msg: String) {
         fun line() = "$time $level [$thread] {$cat} $msg"
     }
@@ -83,7 +83,7 @@ object L {
         newFile()
         Thread({ writerLoop() }, "micmask-log").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
         i(header(ctx))
-        // 崩溃：同步写入文件后交回系统处理
+        // Crash: write synchronously to file, then hand back to the system
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { th, ex ->
             runCatching {
@@ -92,7 +92,7 @@ object L {
             }
             prev?.uncaughtException(th, ex)
         }
-        // 前后台切换、页面创建销毁
+        // Foreground/background switches, page create/destroy
         (ctx.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             var started = 0
             override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { sys('I', "界面创建 ${a.javaClass.simpleName}") }
@@ -105,9 +105,9 @@ object L {
         })
         if (Build.VERSION.SDK_INT >= 30) runCatching {
             val am = ctx.getSystemService(android.app.ActivityManager::class.java)
-            // phone15：多记 importance（被杀时在前台/前台服务/后台…）、pss/rss、进程名、status，方便判断被谁杀（系统省电、厂商清理、内存不足）
+            // phone15: also record importance (foreground/foreground-service/background... when killed), pss/rss, process name and status, to tell who killed it (system power saving, vendor cleanup, low memory)
             val exits = am.getHistoricalProcessExitReasons(ctx.packageName, 0, 5)
-            // mtknpu5：非崩溃结束的 App 进程（用户结束、划掉后台、系统回收…）留下的 NPU 编译「进行中」标记不算崩溃
+            // mtknpu5: an NPU-compile "in progress" marker left by an App process that ended without crashing (user exit, swipe-away, system reclaim, ...) does not count as a crash
             runCatching {
                 val crash = setOf(android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_ANR)
                 val pids = exits.filter { it.reason !in crash }.map { it.pid }.toSet()
@@ -125,8 +125,10 @@ object L {
     }
 
     /**
-     * 后台被系统重建的服务（悬浮窗等）记一行，不开新会话：已 init 过就照常写；否则追加到最新一份会话日志末尾，
-     * 没有任何日志文件时只写 logcat。不新建文件、不轮转删除，免得每次重建都挤掉一个日志保留名额（round5）。
+     * A service rebuilt by the system in the background (floating window etc.) logs one line without starting a
+     * new session: write normally if already initialized; otherwise append to the end of the newest session log,
+     * or logcat only when no log file exists at all. No new files, no rotation/deletion, so each rebuild does not
+     * squeeze out a log-retention slot (round5).
      */
     fun note(ctx: Context, msg: String) {
         if (!enabled) return
@@ -216,7 +218,7 @@ object L {
 
     private fun sys(level: Char, msg: String) { if (enabled) { Log.i(TAG, msg); put(level, msg, cat = "系统") } }
 
-    /** 注入服务（shell 进程）搬过来的整行：「MM-dd HH:mm:ss.SSS X [shell/线程] 内容」 */
+    /** A whole line carried over from the injection service (shell process): "MM-dd HH:mm:ss.SSS X [shell/thread] content" */
     fun shell(line: String) {
         if (!enabled) return
         val m = Regex("^(\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}) (\\w) \\[([^\\]]*)\\] ([\\s\\S]*)$").find(line)
@@ -238,25 +240,25 @@ object L {
     fun w(msg: String) { if (enabled && !out('W', msg)) { Log.w(TAG, msg); put('W', msg) } }
     fun e(msg: String, t: Throwable? = null) { if (enabled && !out('E', msg, t)) { Log.e(TAG, msg, t); put('E', msg, t) } }
 
-    /** 只进文件/环形缓冲，不进 logcat（高频指标用） */
+    /** File/ring-buffer only, never logcat (for high-frequency metrics) */
     fun m(msg: String) { if (enabled && !out('M', msg)) put('M', msg) }
 
     fun recent(n: Int = 300): List<String> = synchronized(ring) { ring.toList().takeLast(n).map { it.line() } }
     fun entries(): List<Entry> = synchronized(ring) { ring.toList() }
-    /** 只清空 App 内查看用的缓冲，文件不动 */
+    /** Clear only the in-App viewer buffer; files untouched */
     fun clearView() = synchronized(ring) { ring.clear(); version++ }
 
-    /** 把日志文件 + 本进程 logcat 写进一个 zip 流（导出与反馈共用） */
+    /** Write log files + this process's logcat into one zip stream (shared by export and feedback) */
     private fun writeZip(os: java.io.OutputStream, files: List<File>, logcatLines: Int, tailBytes: Long = 0L, report: String? = null,
                          extra: List<Pair<String, File>> = emptyList()) {
         ZipOutputStream(os).use { z ->
-            // 用户填写的标题 / 问题描述（导出前弹框），放在包里第一个
+            // Title / problem description filled in by the user (dialog before export), placed first in the package
             if (report != null) {
                 z.putNextEntry(ZipEntry("report.txt"))
                 z.write(report.toByteArray(Charsets.UTF_8))
                 z.closeEntry()
             }
-            // 2.1.4：模块开机诊断（module-diag/…）
+            // 2.1.4: module boot diagnostics (module-diag/...)
             for ((name, f) in extra) runCatching {
                 z.putNextEntry(ZipEntry(name))
                 f.inputStream().use { it.copyTo(z) }
@@ -265,13 +267,13 @@ object L {
             for (f in files) {
                 z.putNextEntry(ZipEntry(f.name))
                 f.inputStream().use { ins ->
-                    // tailBytes>0：只留文件末尾（反馈附件超限时的最后手段）
+                    // tailBytes>0: keep only the file tail (last resort when a feedback attachment exceeds the limit)
                     if (tailBytes > 0 && f.length() > tailBytes) ins.skip(f.length() - tailBytes)
                     ins.copyTo(z)
                 }
                 z.closeEntry()
             }
-            // 附带本进程的系统 logcat（含原生崩溃、系统音频报错）
+            // Attach this process's system logcat (including native crashes and system audio errors)
             if (logcatLines > 0) runCatching {
                 z.putNextEntry(ZipEntry("logcat.txt"))
                 z.write(collectLogcat(logcatLines).toByteArray(Charsets.UTF_8))
@@ -281,14 +283,17 @@ object L {
     }
 
     /**
-     * phone15：logcat.txt 以前常是 0 行（vivo 等机型实测）。推断原因：普通 App 只能读到自己 uid 的日志，且部分厂商默认关闭了日志缓冲
-     * （vivo 需在拨号盘输入 *#*#112#*#* 打开「日志开关」）；以前 stderr 混在输出里、空了也不知道为什么。
-     * round11（rec3 分诊 P2）：以前只有本进程为空时才以 shell 身份抓，录音机崩溃、模块、蓝牙这些问题都看不到。现在：
-     *  1. 本进程：`logcat -d --pid=本进程`，为空再不带 --pid 读本 uid 可见的；
-     *  2. 有 Shizuku / root（注入服务那套）时**始终**追加一段系统 logcat（main/system/crash），只留：本 App、崩溃（FATAL / DEBUG / tombstone）、
-     *     MicMaskZyg（模块）、音频（AudioFlinger / AudioPolicy / AudioRecord / AudioService / AudioDeviceBroker…）、蓝牙（BtHelper / SCO / HFP / LE Audio）、
-     *     ActivityManager / lmkd，以及进程内供音白名单里的包名；
-     *  3. 都拿不到时写明原因和相关系统属性，而不是留一个空文件。
+     * phone15: logcat.txt was often 0 lines (measured on vivo etc.). Inferred cause: a normal App can only read
+     * logs of its own uid, and some vendors disable the log buffer by default (vivo needs *#*#112#*#* on the dialer
+     * to open the "log switch"); previously stderr was mixed into the output and an empty file gave no clue why.
+     * round11 (rec3 triage P2): previously the shell identity was used only when this process was empty, missing
+     * recorder crashes, the module, Bluetooth and more. Now:
+     *  1. This process: `logcat -d --pid=<this pid>`, and when empty, without --pid for what this uid can see;
+     *  2. With Shizuku / root (the injection-service set), **always** append a system logcat (main/system/crash),
+     *     keeping only: this App, crashes (FATAL / DEBUG / tombstone), MicMaskZyg (the module), audio
+     *     (AudioFlinger / AudioPolicy / AudioRecord / AudioService / AudioDeviceBroker...), Bluetooth
+     *     (BtHelper / SCO / HFP / LE Audio), ActivityManager / lmkd, and packages in the in-process audio whitelist;
+     *  3. When nothing can be captured, state the reason and related system properties instead of leaving an empty file.
      */
     private fun collectLogcat(lines: Int): String {
         val sb = StringBuilder()
@@ -320,7 +325,7 @@ object L {
             val keys = mutableListOf(" $pid ", pkg.replace(".", "\\."), "MicMask", "FATAL", "AndroidRuntime", " DEBUG ", "[Tt]ombstone", "crash_dump", "libc ",
                 "AudioFlinger", "AudioPolicy", "AudioRecord", "AudioService", "AudioDeviceBroker", "AudioSystem", "APM_", "audio_hw", "BtHelper", "[Bb]luetooth.*([Ss]co|SCO|[Hh]fp|HFP|[Hh]eadset|LeAudio|LE_AUDIO)",
                 "ActivityManager", "lmkd", "LowMemoryKiller", "ApplicationExitInfo")
-            // 进程内供音白名单里的包名（只留合法包名字符；点转义）
+            // Package names in the in-process audio whitelist (valid package-name characters only; dots escaped)
             com.taocrypt.micmask.inject.TargetSpec.pkgs(inj.zygTargets).filter { t -> t.isNotEmpty() && t.all { it.isLetterOrDigit() || it == '.' || it == '_' } }.take(30).forEach { keys += it.replace(".", "\\.") }
             val pat = keys.joinToString("|")
             inj.shellCmd("logcat -d -b main -b system -b crash -v threadtime -t 30000 | grep -E '$pat' | tail -n 4000")
@@ -344,11 +349,13 @@ object L {
 
 
     /**
-     * 2.1.4：模块开机诊断随日志导出。
-     *  - 模块 diag-export.sh 交到 App DE 私有目录 files/module-diag/ 的摘要与日志包（RESCUE.txt、state.txt、boots.txt、last-boots.tgz、
-     *    incident-latest.tgz、exported_at），不需要 root；[small]=true 时只带文本摘要（反馈附件有大小上限）
-     *  - [full]=true 且该目录存在（装了 2.1.4 起的模块）时，再经 su 拉 /data/adb/micmask/diag 完整诊断（含 KernelSU / APatch 自带开机日志）
-     *    → module-diag/full-diag.tgz（≤16 MB）；没有 root 或拒绝授权就只带上面那些
+     * 2.1.4: module boot diagnostics exported with the logs.
+     *  - Summary and log bundle (RESCUE.txt, state.txt, boots.txt, last-boots.tgz, incident-latest.tgz, exported_at)
+     *    that the module's diag-export.sh delivered to the App DE private directory files/module-diag/; needs no root;
+     *    [small]=true carries only the text summary (feedback attachments have a size cap)
+     *  - [full]=true and that directory exists (module installed since 2.1.4): also pull the full diagnostics from
+     *    /data/adb/micmask/diag via su (including KernelSU / APatch boot logs) -> module-diag/full-diag.tgz (<=16 MB);
+     *    with no root or a refused grant, only the above are carried
      */
     private fun moduleDiag(ctx: Context, full: Boolean, small: Boolean = false): List<Pair<String, File>> {
       val de = runCatching { com.taocrypt.micmask.inject.ModuleRescue.deDir(ctx) }.getOrNull()
@@ -367,8 +374,8 @@ object L {
     }
 
     /**
-     * 反馈附件：日志 zip 生成到 cache/feedback/，保证不超过 [maxBytes]。
-     * 超了就从最旧的日志开始丢；只剩最新一个还超就只留它的末尾。
+     * Feedback attachment: generate the log zip in cache/feedback/, guaranteeing it stays within [maxBytes].
+     * When over the limit, drop from the oldest log; if only the newest remains and still exceeds, keep only its tail.
      */
     fun zipForFeedback(ctx: Context, maxBytes: Long): File {
         val d = dir ?: throw IllegalStateException("日志未初始化")
@@ -400,13 +407,14 @@ object L {
         return out
     }
 
-    /** 导出文件名清洗：去掉文件系统非法字符和控制字符，压空白，限长；清洗后为空返回 null（调用方用默认时间戳名） */
+    /** Export filename sanitizing: strip filesystem-illegal and control characters, collapse whitespace, cap length; null when empty after sanitizing (caller uses a default timestamp name) */
     fun safeExportName(title: String): String? = LogExportCheck.safeExportName(title)
 
     /**
-     * 导出并分享（设置 › 日志 › 导出）：用户先填「标题」和「遇到的具体问题」，可选填「QQ」号。
-     * 标题清洗后作 zip 文件名（留空用 micmask-logs-时间）；两者写进包里的 report.txt，并在当前日志末尾追加一行标记，
-     * 然后照旧存一份到「下载/MicMask」。返回 cache/logshare/ 下的 zip（经 FileProvider 分享）和下载目录里的路径（失败为 null）。
+     * Export and share (Settings > Logs > Export): the user first fills in a "title" and "the specific problem encountered",
+     * optionally a QQ number. The sanitized title becomes the zip filename (empty uses micmask-logs-<time>); both go into
+     * report.txt in the package, a marker line is appended at the end of the current log, then a copy is saved to
+     * "Downloads/MicMask" as usual. Returns the zip under cache/logshare/ (shared via FileProvider) and the Downloads path (null on failure).
      */
     fun exportForShare(ctx: Context, title: String, problem: String, quick: Boolean = false, qq: String = "", kind: String = ""): Pair<File, String?> {
         val d = dir ?: throw IllegalStateException("日志未初始化")
@@ -414,12 +422,12 @@ object L {
         val base = LogExportCheck.exportBaseName(title, kind, ts)
         val name = "$base.zip"
         val t = title.trim(); val pb = problem.trim(); val q = qq.trim()
-        // callfail：先把注入进程留在 shell 目录的崩溃 / 异常结束记录导入日志（Shizuku / Root 不可用时直接跳过）
+        // callfail: first import the injection process's crash / abnormal-exit records left in the shell directory into the log (skipped directly when Shizuku / Root is unavailable)
         runCatching { com.taocrypt.micmask.inject.MicInjector.importGuardLog(ctx.applicationContext) }
-        // 标记行进当前日志（末尾），方便在长日志里找到用户描述问题的时刻
-        // quick = 快速导出（跳过填写），标记行与 report.txt 都写明，开发者据此知道没有用户描述
+        // Marker line goes into the current log (at the end), making the moment the user described findable in a long log
+        // quick = quick export (skips the form); the marker line and report.txt both say so, so the developer knows there is no user description
         val none = if (quick) "（快速导出，未填写）" else "（未填）"
-        // latency-help：附上最近一次延迟自检和前后台延迟统计
+        // latency-help: attach the most recent latency self-check and foreground/background latency statistics
         val lat = runCatching { LatencyProbe.exportText() }.getOrDefault("")
         if (lat.isNotEmpty()) i(lat.replace('\n', ' '))
         i("===== 用户导出日志：标题=${t.ifEmpty { none }} 遇到的具体问题=${pb.replace('\n', ' ').take(200).ifEmpty { none }}${if (q.isNotEmpty()) " QQ=$q" else ""}${if (kind.isNotEmpty()) " 问题类型=$kind" else ""} =====")
@@ -441,7 +449,7 @@ object L {
         val md = moduleDiag(ctx, full = true)
         out.outputStream().use { writeZip(it, files, 20000, report = report, extra = md) }
         val saved = runCatching {
-            // round5 lint NewApi：MediaStore.Downloads 是 API 29；Android 8 / 9 只分享，不存下载目录
+            // round5 lint NewApi: MediaStore.Downloads is API 29; Android 8 / 9 share only, no Downloads storage
             if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 及以下不支持直接存到下载目录")
             val cv = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
@@ -457,7 +465,7 @@ object L {
         return out to saved
     }
 
-    /** fork: 把会话日志以纯文本形式也存一份到「下载/MicMask」（免解压即可读）；失败只记日志，不影响 ZIP 导出 */
+    /** fork: also save session logs as plain text to "Downloads/MicMask" (readable without unzipping); failures only log, ZIP export unaffected */
     private fun exportPlainTextCopies(ctx: Context, srcDir: File) {
         runCatching {
             val plainDir = File(ctx.cacheDir, "logshare/plain").apply { mkdirs() }
@@ -477,15 +485,15 @@ object L {
         }.onFailure { w("plain-text 导出失败：${it.message}") }
     }
 
-    /** 打包全部日志到「下载/MicMask/micmask-logs-时间.zip」，返回给用户看的路径 */
+    /** Zip all logs to "Downloads/MicMask/micmask-logs-<time>.zip"; returns the path shown to the user */
     fun exportToDownloads(ctx: Context): String {
         val d = dir ?: throw IllegalStateException("日志未初始化")
         runCatching { LatencyProbe.exportText() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { i(it.replace('\n', ' ')) }
-        // 等写线程把队列写完
+        // Wait for the write thread to finish draining the queue
         flushQueue()
         val name = "micmask-logs-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
         val files = d.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: emptyList()
-        // round5 lint NewApi：MediaStore.Downloads 是 API 29
+        // round5 lint NewApi: MediaStore.Downloads is API 29
         if (Build.VERSION.SDK_INT < 29) throw IllegalStateException("Android 9 及以下不支持直接存到下载目录，请用「分享日志」")
         val cv = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)

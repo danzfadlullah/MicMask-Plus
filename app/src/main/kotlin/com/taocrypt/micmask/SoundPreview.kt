@@ -5,14 +5,14 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import java.io.File
 
-/** 页面内试听：直接走扬声器/耳机（媒体通道），不进麦克风。 */
+/** In-page preview: straight to speaker/headphones (media channel), never into the mic. */
 object SoundPreview {
     @Volatile private var track: AudioTrack? = null
     @Volatile private var gen = 0
 
     fun stop() { gen++; track?.let { t -> runCatching { t.pause(); t.flush(); t.stop() }; t.release() }; track = null }
 
-    /** 返回时长 ms；onEnd 在播完（未被打断）时回调 */
+    /** Returns duration in ms; onEnd fires when playback finishes (not interrupted) */
     fun play(f: File, gain: Float, onEnd: () -> Unit): Long {
         stop()
         val my = gen

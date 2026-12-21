@@ -36,8 +36,8 @@ internal object PthInstall {
         if (!ready.isDirectory) return
         val marker = File(ready, "voice")
         if (!marker.exists() && ready.list()?.isEmpty() == true) { Files.delete(ready.toPath()); return }
-        // 残留的 .pth-ready 不完整（alpha.3 失败留下、文件已缺等）：记一行、整个丢弃后正常返回，不抛——
-        // 否则 publish 开头的 recover 一直失败，之后导入任何音色都失败，启动时也每次刷警告（alpha.4 实机日志）
+        // Incomplete leftover .pth-ready (left by an alpha.3 failure, files already missing, etc.): log one line, discard wholesale and return normally, do not throw --
+        // otherwise recover at publish's start keeps failing, every later voice/timbre import fails, and startup warns every time (alpha.4 real-device logs)
         val voice = if (marker.isFile) runCatching { marker.readText() }.getOrNull() else null
         if (voice == null || !voiceId.matches(voice)) {
             discard(ready, "音色标记${if (voice == null) "缺失 / 读不了" else "无效（$voice）"}", log); return
@@ -51,16 +51,16 @@ internal object PthInstall {
             if (src.isFile) Files.move(src.toPath(), dst.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             check(dst.isFile && dst.length() > 0) { "缺少已转换的模型 $name" }
         }
-        // 模型已在内部目录；外部同名旧副本删不掉（外部目录属主错乱等，EACCES）只记一行，不让整个安装失败
+        // The model is already in the internal directory; a same-name stale external copy that cannot be deleted (external-directory ownership messed up, etc., EACCES) logs one line only and does not fail the whole install
         for (suffix in suffixes) dropExternal(dir, external, voice + suffix, "pth 安装", log, del)
         Files.delete(marker.toPath())
         Files.delete(ready.toPath())
     }
 
     /**
-     * 残留 ready 是否完整；不完整返回缺的文件名（null = 完整）。合法状态只有：按 [suffixes] 顺序前面几档已搬进 [dir]、
-     * 其余都还在 [ready] 里（recover 中途进程被杀）。某档在 ready 和内部都没有，或后一档已不在 ready 而前一档还在
-     * （只剩一档，这次安装本来就不完整），都算不完整、丢弃
+     * Whether leftover ready is complete; returns missing file names when incomplete (null = complete). Legal states are only: the first few tiers in [suffixes] order already moved into [dir],
+     * the rest still in [ready] (process killed mid-recover). A tier missing from both ready and internal, or a later tier gone from ready while an earlier one remains
+     * (only one tier left, this install was incomplete to begin with), counts as incomplete and is discarded
      */
     private fun incomplete(dir: File, ready: File, voice: String): String? {
         var moved = true
@@ -74,7 +74,7 @@ internal object PthInstall {
         return null
     }
 
-    /** 丢弃整个 .pth-ready（含里面残留文件）；删不掉就改名挪开，保证之后的 publish 能用 .pth-ready。都失败才抛 */
+    /** Discard the whole .pth-ready (including leftover files inside); when undeletable, rename it aside so later publishes can use .pth-ready. Throws only when both fail */
     private fun discard(ready: File, why: String, log: (String) -> Unit) {
         val left = ready.list()?.joinToString(",").orEmpty()
         val gone = ready.deleteRecursively()
@@ -85,12 +85,12 @@ internal object PthInstall {
         check(gone || moved) { "残留的待完成安装删不掉：${ready.path}" }
     }
 
-    /** 内部目录下的清单：外部删不掉、但仍看得见的同名旧副本（名\t长度\t修改时间）。查找时这些名字优先用内部文件 */
+    /** Manifest under the internal directory: same-name stale copies still visible externally that could not be deleted (name\tlength\tmtime). Lookups prefer internal files for these names */
     const val STALE = ".ext-stale"
 
     /**
-     * 新文件已写进内部目录 [internal] 后，删外部目录 [external] 里的同名旧副本。
-     * 删不掉（任何异常）只记一行；旧副本仍看得见就记进 [STALE]，之后 ModelStore 查找时跳过它、用内部的。
+     * After new files are written into the internal directory [internal], delete same-name stale copies in the external directory [external].
+     * Deletion failure (any exception) logs one line only; stale copies that remain visible are recorded in [STALE], afterwards ModelStore lookups skip them and use the internal ones.
      */
     fun dropExternal(internal: File, external: File, name: String, what: String, log: (String) -> Unit = { L.w(it) },
                      del: (java.nio.file.Path) -> Boolean = Files::deleteIfExists) {
@@ -110,7 +110,7 @@ internal object PthInstall {
         } catch (e: Exception) { log("$what：记录外部旧副本失败：${e.javaClass.simpleName}: ${e.message}") }
     }
 
-    /** 外部里仍是「当时删不掉的那份」（长度、修改时间都没变）的文件名；外部文件没了或被换过的条目顺手清掉 */
+    /** File names in external still equal to "the copy that could not be deleted then" (length and mtime unchanged); entries whose external file vanished or was replaced are cleaned up opportunistically */
     fun staleExternal(internal: File, external: File): Set<String> {
         val list = File(internal, STALE)
         if (!list.isFile) return emptySet()

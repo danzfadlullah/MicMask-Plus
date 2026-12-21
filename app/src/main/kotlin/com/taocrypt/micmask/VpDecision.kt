@@ -1,14 +1,14 @@
 package com.taocrypt.micmask
 
 /**
- * 声纹门限的判定状态机（2.1.1-alpha.6，纯 Kotlin，不依赖 Android，可在 JVM 上单测）。
+ * Decision state machine for the voiceprint gate (2.1.1-alpha.6, pure Kotlin, no Android dependency, JVM-testable).
  *
- *  - 分数平滑：最近 [smoothN] 次有效相似度（且距本块不超过 [staleSamples]）取均值；
- *  - 双阈值 + 滞回：平滑分 ≥ [passThr] → 判为本人（放行）；平滑分 < [blockThr] → 判为他人（压低）；
- *    两者之间保持上一判定。单次分数 ≥ passThr + [FAST_MARGIN] 立即放行（本人一开口别被平滑拖慢）；
- *  - 拖尾：最后一个判为本人的窗口之后 [holdSamples]（按音频时间）内一律放行，句尾/换气不被压低；
- *  - 证据过期（一段时间没有新分数，比如停顿后重新开口）：清空平滑窗，判定回到「放行」，宁可漏一点别人的开头也不吃本人的字。
- * 位置单位是样本（SpeakerGate 环形缓冲里的绝对位置）。线程：只在特征线程里调用。
+ *  - Score smoothing: mean of the last [smoothN] valid similarities (within [staleSamples] of this block);
+ *  - Dual threshold + hysteresis: smoothed score >= [passThr] -> judged as the user (pass); smoothed score < [blockThr] -> judged as someone else (attenuate);
+ *    between them, keep the previous verdict. A single score >= passThr + [FAST_MARGIN] passes immediately (don't let smoothing lag when the user starts speaking);
+ *  - Hold-over: within [holdSamples] (audio time) after the last user-judged window everything passes, so sentence tails / breaths are not attenuated;
+ *  - Stale evidence (no new scores for a while, e.g. resuming after a pause): clear the smoothing window and revert to "pass", preferring to let a bit of someone else's onset through over clipping the user's words.
+ * Positions are in samples (absolute positions in SpeakerGate's ring buffer). Threading: called only on the feature thread.
  */
 class VpDecision(
     @Volatile var passThr: Float,
@@ -18,11 +18,11 @@ class VpDecision(
     private val smoothN: Int = 2,
 ) {
     companion object {
-        /** 单次分数比放行阈值高出这么多就不等平滑，直接放行 */
+        /** A single score this far above the pass threshold passes immediately, without waiting for smoothing */
         const val FAST_MARGIN = 0.05f
-        /** 用户阈值（放行）与拦截阈值之差 */
+        /** Gap between the user threshold (pass) and the block threshold */
         const val HYST = 0.07f
-        /** 用户滑块值 → (放行, 拦截) */
+        /** User slider value -> (pass, block) */
         fun thresholds(user: Float): Pair<Float, Float> {
             val p = user.coerceIn(0.05f, 0.95f)
             return p to (p - HYST).coerceAtLeast(0.02f)
@@ -34,19 +34,19 @@ class VpDecision(
     private val posH = LongArray(smoothN.coerceAtLeast(1))
     private val simH = FloatArray(smoothN.coerceAtLeast(1))
     private var nH = 0
-    /** true = 当前判为本人（放行） */
+    /** true = currently judged as the user (pass) */
     var passing = true; private set
     var holdUntil = -1L; private set
-    /** 最近一次平滑分（没有为 NaN） */
+    /** Latest smoothed score (NaN when none) */
     var smoothed = Float.NaN; private set
     private var lastPos = -1L
 
     fun reset() { nH = 0; passing = true; holdUntil = -1L; smoothed = Float.NaN; lastPos = -1L }
 
-    /** 加一次有效分数（[end] = 该窗口结束位置）；返回这次的平滑分 */
+    /** Add one valid score ([end] = that window's end position); returns this round's smoothed score */
     fun add(end: Long, sim: Float): Float {
         if (lastPos >= 0 && end - lastPos > staleSamples) { nH = 0; passing = true }
-        // 丢掉过期的历史
+        // Drop stale history
         var k = 0
         for (i in 0 until nH) if (end - posH[i] <= staleSamples) { posH[k] = posH[i]; simH[k] = simH[i]; k++ }
         nH = k
@@ -58,12 +58,12 @@ class VpDecision(
         val pass = passThr; val block = blockThr
         if (smoothed >= pass || sim >= pass + FAST_MARGIN) passing = true
         else if (smoothed < block) passing = false
-        // 仍判为本人（含滞回区保持）的窗口都续拖尾：从最后一个本人窗口算起再放行 holdSamples
+        // Windows still judged as the user (incl. hysteresis-zone holds) extend the hold-over: pass for holdSamples from the last user window
         if (passing) holdUntil = maxOf(holdUntil, end + holdSamples)
         return smoothed
     }
 
-    /** 块 [end] 的判定 */
+    /** Verdict for block [end] */
     fun decide(end: Long): Verdict {
         val fresh = lastPos >= 0 && end - lastPos <= staleSamples
         return when {
@@ -76,16 +76,16 @@ class VpDecision(
 }
 
 /**
- * 声纹门限的建议放行阈值（after-211，纯 Kotlin，可单测）。
+ * Suggested pass threshold for the voiceprint gate (after-211, pure Kotlin, unit-testable).
  *
- * 背景（kadun-0000）：用户把放行阈值设在 0.7，而本人在实时链路上的相似度只有 0.4–0.6，一晚上把本人的声音压低了 165 块。
- * 这里用「录入之后本人说话时实测的相似度」（[VpCalib] 收集）给一个建议值：
- *   建议放行阈值 = 本人相似度第 [PCT_PERMILLE]‰ 分位（P10）− 余量 [MARGIN]，按滑块步长 [STEP] 向下取整，夹在 [LO]–[HI]。
- *  - 用低分位而不是均值：本人偶尔偏低的分数也要放行；判定是两次平滑 + 拦截阈值（放行 − 0.07），所以 P10 − 0.05 时
- *    本人只有在连续两次都低于 P10 − 0.12 时才会被压低；
- *  - 下限 [LO]=0.25（拦截 0.18）：再低基本拦不住旁人（MT6896 上旁人最高到 0.46），到下限时界面建议重新录入；
- *  - 上限 [HI]=0.70：滑块最大值；
- *  - 至少 [MIN_SAMPLES] 次有效分数才给建议。只建议、不自动改用户设的阈值（界面一键采用）。
+ * Background (kadun-0000): the user set the pass threshold at 0.7 while their own similarity on the live chain was only 0.4-0.6, attenuating their own voice for 165 blocks over one evening.
+ * Suggestion from the "measured similarities while the user speaks after enrollment" ([VpCalib] collects them):
+ *   suggested pass threshold = user's similarity [PCT_PERMILLE] permille percentile (P10) - margin [MARGIN], floored to slider step [STEP], clamped to [LO]-[HI].
+ *  - Low percentile instead of the mean: occasional low scores of the user must still pass; the verdict is two smoothed scores + block threshold (pass - 0.07), so at P10 - 0.05
+ *    the user is attenuated only after two consecutive scores below P10 - 0.12;
+ *  - Lower bound [LO]=0.25 (block 0.18): lower than that barely blocks bystanders (on MT6896 bystanders reach 0.46), so at the bound the UI suggests re-enrolling;
+ *  - Upper bound [HI]=0.70: slider maximum;
+ *  - At least [MIN_SAMPLES] valid scores before suggesting. Suggest only, never auto-change the user's threshold (one-tap adopt in the UI).
  */
 object VpSuggest {
     const val MIN_SAMPLES = 20
@@ -96,7 +96,7 @@ object VpSuggest {
     const val HI = 0.70f
     const val STEP = 0.05f
 
-    /** [clamp]：-1 到了下限，1 到了上限，0 没夹 */
+    /** [clamp]: -1 hit the lower bound, 1 hit the upper bound, 0 not clamped */
     data class Result(val thr: Float, val low: Float, val median: Float, val n: Int, val clamp: Int)
 
     fun percentile(sorted: List<Float>, permille: Int): Float {
@@ -111,7 +111,7 @@ object VpSuggest {
         val low = percentile(v, PCT_PERMILLE)
         val med = percentile(v, 500)
         val raw = low - MARGIN
-        // 向下取到滑块步长（0.05）：宁可略低也不比算出来的高；+1e-4 防浮点把 0.35 算成 0.3499
+        // Floor to the slider step (0.05): prefer slightly low over higher than computed; +1e-4 guards against float turning 0.35 into 0.3499
         val stepped = Math.floor((raw + 1e-4) / STEP).toFloat() * STEP
         val clamp = when { stepped < LO -> -1; stepped > HI -> 1; else -> 0 }
         val thr = (Math.round(stepped.coerceIn(LO, HI) * 100f) / 100f)
@@ -120,15 +120,15 @@ object VpSuggest {
 }
 
 /**
- * 收集当前声纹的实测相似度（shell 进程里一份，跨引擎重建保留；after-211）。[key] = 声纹嵌入的指纹，换了声纹（重新录入）就清空重来；
- * 只留换声纹之后的前 [cap] 个有效分数（录入后的这段时间默认是本人在说话）。线程安全。
+ * Collects measured similarities of the current voiceprint (one instance in the shell process, survives engine rebuilds; after-211). [key] = voiceprint-embedding fingerprint; a new voiceprint (re-enrollment) clears and restarts;
+ * keeps only the first [cap] valid scores after the voiceprint change (this period after enrollment is the user speaking by default). Thread-safe.
  */
 class VpCalib(private val cap: Int = VpSuggest.MAX_SAMPLES) {
     private var key = 0
     private var have = false
     private val sims = ArrayList<Float>()
 
-    /** 记一个分数；返回记下后的个数（没记返回 0，已满也返回 0） */
+    /** Record one score; returns the new count (0 if not recorded, also 0 when full) */
     @Synchronized fun note(k: Int, sim: Float): Int {
         if (!have || k != key) { key = k; have = true; sims.clear() }
         if (!sim.isFinite() || sims.size >= cap) return 0
@@ -139,7 +139,7 @@ class VpCalib(private val cap: Int = VpSuggest.MAX_SAMPLES) {
     @Synchronized fun snapshot(k: Int): List<Float> = if (have && k == key) sims.toList() else emptyList()
 
     companion object {
-        /** 声纹指纹：嵌入按 1e-4 量化后的哈希（App 与 shell 两边各自归一化，末位可能不同） */
+        /** Voiceprint fingerprint: hash of the embedding quantized at 1e-4 (App and shell normalize separately, last digits may differ) */
         fun keyOf(emb: FloatArray): Int {
             var h = 17
             for (x in emb) h = h * 31 + Math.round(x * 10000f)

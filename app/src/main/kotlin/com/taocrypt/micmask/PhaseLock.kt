@@ -7,21 +7,21 @@ import java.io.FileOutputStream
 import java.io.OutputStream
 
 /**
- * 相位锁定（借鉴 mobile-rvc 的 phase_lock，MIT）：RVC 的正弦激励每块从相位 0 起算，块与块之间相位跳变会带来轻微「嗒嗒」声。
- * 这里把合成器里 l_sin_gen 的随机初相（ScatterND，基频那一路恒为 0）换成新输入 ph0[1,1,1]（单位：周），
- * 由 LiveRvc 按上一块实际推进的相位喂进去，使相邻块的正弦相位连续。
- * 改写结果放在原模型旁 <名>.pl.onnx；没有这个结构的模型返回 null（照常用原模型）。
+ * Phase locking (borrowed from mobile-rvc's phase_lock, MIT): RVC sine excitation starts each block at phase 0, and inter-block phase jumps cause a slight "ticking" sound.
+ * Here the random initial phase of l_sin_gen in the synthesizer (ScatterND, always 0 on the fundamental-frequency path) is replaced with the new input ph0[1,1,1] (unit: cycles),
+ * fed by LiveRvc with the phase actually advanced by the previous block, making adjacent blocks' sine phases continuous.
+ * Rewrite results live beside the original model as <name>.pl.onnx; models without this structure return null (use the original model as usual).
  */
 object PhaseLock {
     const val INPUT = "ph0"
     private class F(val num: Int, val wire: Int, val start: Int, val end: Int, val vs: Int, val ve: Int)
 
-    /** round7 N2：模型改为 mmap（堆外）读取，不再整个 readBytes 进 Java 堆（vivo V2425A 每次约 38 MB，堆满后反复 OOM） */
+    /** round7 N2: models are now mmap (off-heap) read, no longer whole readBytes into the Java heap (vivo V2425A about 38 MB each time, repeated OOMs once the heap filled) */
     private class B(val bb: java.nio.ByteBuffer) {
         operator fun get(i: Int): Byte = bb.get(i)
         val size get() = bb.limit()
         fun bytes(from: Int, to: Int): ByteArray { val a = ByteArray(to - from); val d = bb.duplicate(); d.position(from); d.get(a); return a }
-        /** 把 [from, to) 原样写出（按 1 MB 分段，不整段拷进堆） */
+        /** Write [from, to) out as-is (in 1 MB segments, never copied whole into the heap) */
         fun copy(o: OutputStream, from: Int, to: Int) {
             val tmp = ByteArray(minOf(1 shl 20, maxOf(0, to - from)))
             val d = bb.duplicate(); d.position(from)
@@ -64,7 +64,7 @@ object PhaseLock {
         return msg { wb(it, 1, INPUT.toByteArray()); wb(it, 2, type) }
     }
 
-    /** 本进程里改写时内存不足过的模型（同一进程内不再反复尝试，vivo 日志里一分钟内重试十几次、每次都 OOM） */
+    /** Models this process already had insufficient memory rewriting (never retry repeatedly within the same process; vivo logs showed a dozen retries within a minute, each OOMing) */
     private val oomFailed = java.util.Collections.synchronizedSet(HashSet<String>())
 
     fun prepare(model: File): File? {
@@ -89,7 +89,7 @@ object PhaseLock {
         val top = fields(b, 0, b.size)
         val gf = top.firstOrNull { it.num == 7 && it.wire == 2 } ?: return false
         val gfs = fields(b, gf.vs, gf.ve)
-        // 找 l_sin_gen 里 ScatterND 的输出，以及吃它的 Add
+        // Find ScatterND's output in l_sin_gen, and the Add consuming it
         var scat: String? = null
         for (f in gfs) if (f.num == 1 && f.wire == 2) {
             val xs = fields(b, f.vs, f.ve)
@@ -107,7 +107,7 @@ object PhaseLock {
         val newNode = msg { o ->
             for (x in fields(b, an.vs, an.ve)) if (x.num == 1 && str(b, x) == sc) wb(o, 1, INPUT.toByteArray()) else o.write(b.bytes(x.start, x.end))
         }
-        // 新 GraphProto 的长度：原长 − 原 Add 节点字段 + 新节点字段 + 新输入字段（权重等原样流式拷贝，不在堆里拼整个图）
+        // New GraphProto length: original length - original Add node field + new node field + new input field (weights etc. stream-copied as-is, the whole graph is never assembled on the heap)
         val nodeField = msg { wb(it, 1, newNode) }
         val inField = msg { wb(it, 11, inputInfo()) }
         val glen = (gf.ve - gf.vs).toLong() - (an.end - an.start) + nodeField.size + inField.size

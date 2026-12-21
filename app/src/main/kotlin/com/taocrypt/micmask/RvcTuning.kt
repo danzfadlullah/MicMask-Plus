@@ -203,8 +203,8 @@ object RvcTuning {
     }
 
     /**
-     * 「默认绑大核」基线候选：初筛最好的那组（同模型 / 块长 / 后端）改成无测速配置时实际会跑的核心分配与线程，
-     * 让测出的配置至少和平时默认的一样好。[defaultPin] 为 null（天玑 / 不绑核 / 无法精确复现）时没有基线。
+     * "Pin to big cores by default" baseline candidate: rewrite the best group from the initial screen (same model / block length / backend) to the core assignment and threads that would actually run with no benchmark configuration,
+     * so measured configurations are at least as good as the usual default. No baseline when [defaultPin] is null (MediaTek / no pinning / not exactly reproducible).
      */
     fun baseline(measured: Map<RvcProfile, RvcQuick>, defaultPin: RvcDefaultPin.Threads?): RvcProfile? {
         val t = defaultPin ?: return null
@@ -214,7 +214,7 @@ object RvcTuning {
 
     fun finalists(measured: Map<RvcProfile, RvcQuick>, cores: Int, baseline: RvcProfile? = null): List<RvcProfile> =
         finalistsBase(measured, cores).let { l ->
-            // 基线初筛通过（负载 ≤ 1）就保证进人声回放，和其他候选同条件比较；已在名单里就不重复
+            // Baseline passing the initial screen (load <= 1) is guaranteed into voice playback replay, compared under the same conditions as other candidates; not duplicated when already listed
             if (baseline != null && baseline !in l && measured[baseline]?.let { it.load(baseline) <= 1.0 } == true) l + baseline else l
         }
 
@@ -320,7 +320,7 @@ object RvcTuning {
         }
         screen("anchors", anchors)
         screen("discovered", discovered.filterNot { it in anchors }.take(4))
-        // 「默认绑大核」基线（非天玑、开关开、无测速配置时平时就这么跑）：先于其他备选初筛，保证不被 take(10) 挤掉
+        // "Pin to big cores by default" baseline (non-MediaTek, switch on, normally runs this way with no benchmark configuration): initial-screened before other alternatives, guaranteed not squeezed out by take(10)
         val base = baseline(quick, defaultPin)
         if (base != null) {
             log("RVC-CAL baseline ${base.label()}（无测速配置时的默认绑大核）")
@@ -408,8 +408,8 @@ private val atomicLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 private val sweptDirs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
 /**
- * 原子写：先写同目录固定名「目标名.part」，写完改名覆盖目标（sidefx 修正：PR #3 原用随机名 profile-*.tmp，
- * 进程在写大模型时被杀会留下永远不清的随机名文件；固定名下次写同一目标时直接覆盖）。同一目标在进程内串行。
+ * Atomic write: write the fixed same-directory name "target.part" first, rename over the target when done (sidefx fix: PR #3 originally used a random profile-*.tmp name,
+ * a process killed while writing a large model leaves random-named files that are never cleaned; the fixed name is overwritten directly next time the same target is written). Serialized per target within a process.
  */
 internal fun writeAtomic(target: File, write: (File) -> Unit) {
     val path = target.absoluteFile.toPath()
@@ -427,8 +427,8 @@ internal fun writeAtomic(target: File, write: (File) -> Unit) {
 }
 
 /**
- * 清掉 2.1.1-alpha.28 随机名原子写留下的 profile-*.tmp（[dir] 和其下 .ortcache），每个目录每进程只扫一次；
- * 只删 10 分钟以前的，避免碰到别的进程（App / 注入进程）正在写的旧版临时文件。返回删掉的个数。
+ * Clean up profile-*.tmp left by 2.1.1-alpha.28's random-name atomic writes ([dir] and its .ortcache), each directory scanned once per process;
+ * delete only files older than 10 minutes, avoiding old-version temp files being written by other processes (app / injection process). Returns the count deleted.
  */
 internal fun sweepAtomicLeftovers(dir: File): Int {
     if (!sweptDirs.add(dir.absolutePath)) return 0
@@ -443,7 +443,7 @@ internal fun sweepAtomicLeftovers(dir: File): Int {
 
 /** Keys hash small identity fields, never the model weights. Each replacement is same-filesystem atomic. */
 object RvcProfileCache {
-    /** [rename] 非空：模型名与文件名先按它换算（大小、修改时间仍取 [models] 里的实际文件）再排序算键，用来找改名前存下的配置 */
+    /** [rename] non-empty: model and file names are converted by it first (size and mtime still taken from the actual files in [models]), then sorted to compute the key, used to find configurations stored before the rename */
     fun key(environment: List<String>, models: Map<String, File>, settings: String, rename: ((String) -> String)? = null): String {
         val parts = buildList {
             add("rvc-calibration-v3")

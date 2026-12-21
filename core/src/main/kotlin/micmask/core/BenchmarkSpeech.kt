@@ -1,6 +1,6 @@
 package micmask.core
 
-/** 同一份打包的人声用于各候选配置的回放，App 和 shell 进程均从自己的类加载器读取。 */
+/** The same bundled voice clip is used to replay each candidate configuration; both the App and shell processes read it from their own class loader. */
 object BenchmarkSpeech {
     fun read48k(): ShortArray {
         val stream = checkNotNull(BenchmarkSpeech::class.java.getResourceAsStream("/micmask/bench-speech.wav")) {

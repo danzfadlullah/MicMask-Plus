@@ -57,7 +57,7 @@ internal class RvcBlockOrder {
         return Block(samples, System.nanoTime() - start)
     }
 
-    /** 27 版调度：在途不足 [cap] 块才放行，满了返回 null（调用方丢块补静音，不等名额） */
+    /** Release-27 scheduling: only proceed when in-flight is below [cap] blocks, return null when full (callers drop the block and pad silence, never wait for a slot) */
     fun tryAcquire(samples: Int, cap: Int): Block? {
         require(samples > 0)
         if (pending >= cap.coerceIn(1, capacity)) return null
@@ -222,17 +222,17 @@ internal fun fitRvcOutput(wave: FloatArray, needed: Int): FloatArray = when {
 }
 
 /**
- * 输入排队上限（rt-overload，2026-12-03）：PR #3 把「在途满就丢块补静音」换成了 [RvcBlockOrder] 背压 + 录音 FIFO 排队，
- * 热限频时排队一路涨到 1.5–3 s，最后录音环（3 s）被覆盖、随机吞掉约 300 ms 原声（RVC_CAPTURE_OVERRUN）。
- * 这里在每块凑齐、拿到在途名额之后看还没取走的录音积压：超过 [MAX_QUEUE_PERMILLE]‰ 块长就从积压最前面（最旧）
- * 整块丢掉，接缝两边各 [FADE_MS] ms 淡出 / 淡入，绝不等到录音环被覆盖。
+ * Input queue cap (rt-overload, 2026-12-03): PR #3 replaced "drop block and pad silence when in-flight is full" with [RvcBlockOrder] backpressure + recording FIFO queueing,
+ * under thermal throttling the queue grew all the way to 1.5-3 s, finally overwriting the recording ring (3 s) and randomly swallowing about 300 ms of original audio (RVC_CAPTURE_OVERRUN).
+ * Here, once a block is assembled and takes an in-flight slot, look at untaken recording backlog: beyond [MAX_QUEUE_PERMILLE] per-mille of block length, drop whole blocks from the backlog front (oldest)
+ * with [FADE_MS] ms fade-out / fade-in on both seam sides, never waiting until the recording ring is overwritten.
  *
- * 上限取 1.5 块（300 ms 块 = 450 ms，500 ms 块 = 750 ms）的理由：
- *  - 流水线正常时拉取几乎不等，块凑齐时积压只有一次录音回调（10–20 ms）；在途 3 块的背压偶尔让拉取多等一块，积压 ≤ 1 块属正常；
- *  - 1 块就丢会把单次尖峰（GC、抢核，日志里合成偶发 466 ms）也变成断句；2 块以上用户已能明显听出「慢半拍」；
- *  - 1.5 块 + 在途最多约 2 块 ≈ 1.1–1.4 s 的最坏延迟，低于 alpha.28/29 实测 p95 1.5–1.8 s，且远离 3 s 录音环。
- * 开始后 [GRACE_MS] ms 内不丢（冷启动首块常慢，与 alpha.26 的「开始 2 s 内多容 1 块」一致）。
- * 每次丢整块：一次把延迟拉回上限以内，又不会一点点地反复切小段（每次都是一处接缝）。
+ * The 1.5-block cap rationale (300 ms block = 450 ms, 500 ms block = 750 ms):
+ *  - In steady pipeline operation pulls barely wait; at block assembly the backlog is only one recording callback (10-20 ms); 3-block in-flight backpressure occasionally makes a pull wait one extra block, backlog <= 1 block is normal;
+ *  - Dropping at 1 block would turn single spikes (GC, core contention, occasional 466 ms synthesis in logs) into sentence breaks too; at 2+ blocks users already clearly hear "half a beat late";
+ *  - 1.5 blocks + at most ~2 blocks in flight ≈ worst-case latency 1.1-1.4 s, below alpha.28/29 measured p95 1.5-1.8 s, and far from the 3 s recording ring.
+ * Nothing is dropped within [GRACE_MS] ms of starting (cold-start first blocks are often slow, consistent with alpha.26's "allow 1 extra block within 2 s of start").
+ * Each drop removes whole blocks: one pass pulls latency back within the cap without repeatedly nibbling small segments (each nibble is a seam).
  */
 internal object RvcInputCap {
     const val MAX_QUEUE_PERMILLE = 1500
@@ -241,28 +241,28 @@ internal object RvcInputCap {
 
     fun limitSamples(block: Int) = (block.toLong() * MAX_QUEUE_PERMILLE / 1000).toInt()
 
-    /** 返回要丢的样本数（整块的倍数），0 = 不丢。[queued] = 录音 FIFO 里还没取走的样本 */
+    /** Returns samples to drop (multiple of a whole block), 0 = drop nothing. [queued] = samples in the recording FIFO not yet taken */
     fun drop(queued: Int, block: Int, rate: Int, sinceStartMs: Long): Int {
         if (block <= 0 || rate <= 0 || sinceStartMs < GRACE_MS) return 0
         val limit = limitSamples(block)
         if (queued <= limit) return 0
         val fade = rate * FADE_MS / 1000
         var k = ((queued - limit + block - 1) / block).coerceAtLeast(1)
-        // 接缝前要留 fade 个样本做淡出、之后至少 fade 个做淡入
+        // Leave fade samples before the seam for fade-out, at least fade samples after for fade-in
         while (k > 0 && queued - k.toLong() * block < 2L * fade) k--
         return k * block
     }
 }
 
 /**
- * NPU 声码器校验灰区（rt-overload）：QnnVocoder 的 SNR 落在 [LOW_DB, HIGH_DB) 且判为不可用时，
- * 不再直接退到 ORT int8 整图（主机实测 QDQ dec 与 fp32 只有 0.2–13.5 dB），先试 NEON fp16（与 fp32 约 51–55 dB）：
- * 加载时测得的 NEON 合成耗时在预算内才用，否则仍是 ORT。低于 [LOW_DB] 维持原逻辑（自动按测速、指定 NPU 落 ORT）。
+ * NPU vocoder verification gray zone (rt-overload): when QnnVocoder's SNR falls in [LOW_DB, HIGH_DB) and is judged unavailable,
+ * no longer fall straight back to the ORT int8 full graph (host-measured QDQ dec vs fp32 is only 0.2-13.5 dB); try NEON fp16 first (about 51-55 dB against fp32):
+ * use it only when the NEON synthesis time measured at load fits the budget, otherwise still ORT. Below [LOW_DB] keep the original logic (auto follows benchmark, specified NPU falls to ORT).
  */
 internal object RvcNpuGrey {
     const val LOW_DB = 15.0
     const val HIGH_DB = 20.0
-    /** 并行：合成 ≤ 块长 × 75%；串行：特征 + 合成 ≤ 块长 × 90%。加载时测速偏乐观（冷机、独占），所以留 25% 余量 */
+    /** Parallel: synthesis <= block length x 75%; serial: feature + synthesis <= block length x 90%. Load-time benchmarks read optimistic (cold, exclusive), so leave 25% headroom */
     const val NEON_PARALLEL_PERMILLE = 750
     const val NEON_SERIAL_PERMILLE = 900
 
@@ -284,10 +284,10 @@ internal object RvcNpuGrey {
 }
 
 /**
- * ADPF（PerformanceHint）目标（rt-overload）：alpha.27/PR #3 把目标设成整块（300 ms），而实际关键路径只有约 190 ms，
- * 系统看到「还有 1/3 余量」可能主动降频，热限频时余量先被吃掉。默认改成块长 × [TIGHT_PERMILLE]‰：
- * 实测特征耗时 p95/p50 ≈ 1.7（170/294 ms），p50 落在 60% 块长时 p95 才刚好在块长内，所以用 60%（审查报告建议的 0.6）。
- * 没有真机 A/B，做成可回退：高级里的开关关掉 = 旧行为（目标 = 整块）。
+ * ADPF (PerformanceHint) target (rt-overload): alpha.27/PR #3 set the target to a whole block (300 ms), while the actual critical path is only about 190 ms,
+ * the system seeing "1/3 headroom left" may actively downclock, and under thermal throttling the headroom is eaten first. Default changed to block length x [TIGHT_PERMILLE] per-mille:
+ * measured feature-time p95/p50 ≈ 1.7 (170/294 ms), p50 landing at 60% of block length puts p95 just inside the block length, hence 60% (review report suggested 0.6).
+ * No real-device A/B, so made reversible: advanced switch off = old behavior (target = whole block).
  */
 internal object RvcAdpf {
     const val TIGHT_PERMILLE = 600
@@ -296,7 +296,7 @@ internal object RvcAdpf {
     fun label(tight: Boolean) = if (tight) "块长×${TIGHT_PERMILLE / 10}%" else "整块"
 }
 
-/** 每 20 块汇总里的「声码器实际后端」（rt-overload）：NPU / NEON fp16 / ORT int8 整图（qdq）/ ORT 整图（fp32、d8、兼容） */
+/** "Actual vocoder backend" in the every-20-blocks summary (rt-overload): NPU / NEON fp16 / ORT int8 full graph (qdq) / ORT full graph (fp32, d8, compat) */
 internal fun rvcBackendLabel(vocKind: String?, residentOrt: Boolean, graph: String?): String = when {
     vocKind == "NPU" && !residentOrt -> "NPU"
     vocKind == "NEON" && !residentOrt -> "NEON fp16"
@@ -305,9 +305,9 @@ internal fun rvcBackendLabel(vocKind: String?, residentOrt: Boolean, graph: Stri
 }
 
 /**
- * 调度方式（alpha.31）：自动 = 天玑走 PR #3 调度（系统调度 + 联合测速配置 + 积压/起播处理 + 过载保护），
- * 其余机型（骁龙等）走 alpha.27 调度（c29129b：绑大核、按在途块数丢块、不读 PR #3 测速配置、注入侧不做 PR #3 的输入裁剪/起播缓冲）。
- * 诊断用：「AI → 高级 → 实验功能」里可强制 27 版 / PR #3。下面几项的默认值都跟着「实际生效的调度方式」走。
+ * Scheduling method (alpha.31): auto = MediaTek uses PR #3 scheduling (system scheduling + joint-benchmark configuration + backlog/start handling + overload protection),
+ * other models (Snapdragon, etc.) use alpha.27 scheduling (c29129b: pin to big cores, drop blocks by in-flight count, does not read PR #3 benchmark configurations, injection side does no PR #3 input trimming/start buffering).
+ * Diagnostics: force release-27 / PR #3 under "AI -> Advanced -> Experimental". The defaults of the items below all follow the "actually effective scheduling method".
  */
 object RvcSched {
     const val AUTO = 0
@@ -318,17 +318,17 @@ object RvcSched {
     fun usePr3(mode: Int, mediaTek: Boolean): Boolean = when (mode) { A27 -> false; PR3 -> true; else -> mediaTek }
     fun label(mode: Int): String = when (mode) { A27 -> "27 版调度"; PR3 -> "PR #3 调度"; else -> "自动" }
     fun pathLabel(pr3: Boolean): String = if (pr3) "PR #3 调度" else "27 版调度"
-    /** 输入积压处理默认：PR #3 路径 3 块（静音优先），27 版路径关（alpha.27 不丢积压） */
+    /** Input-backlog handling default: PR #3 path 3 blocks (silence first), release-27 path off (alpha.27 dropped no backlog) */
     fun defaultBacklog(pr3: Boolean): Int = if (pr3) RvcBacklog.CAP_3 else RvcBacklog.OFF
-    /** ADPF 收紧目标默认：PR #3 路径开（块长 60%），27 版路径关（整块，alpha.27 行为） */
+    /** ADPF tightening target default: PR #3 path on (block length 60%), release-27 path off (whole block, alpha.27 behavior) */
     fun defaultAdpfTight(pr3: Boolean): Boolean = pr3
-    /** NPU 校验灰区退 NEON 默认：PR #3 路径开，27 版路径关（alpha.27 没有这一步） */
+    /** NPU verification gray-zone NEON fallback default: PR #3 path on, release-27 path off (alpha.27 had no such step) */
     fun defaultNpuGrey(pr3: Boolean): Boolean = pr3
 
-    /** tune Parcel 末尾的一个 int：魔数 + 调度方式 + 积压处理 + NPU 退 NEON。旧版 shell 不读，旧版 App 不传 → 全按默认 */
+    /** One int at the end of the tune Parcel: magic number + scheduling method + backlog handling + NPU-to-NEON fallback. Old shells do not read it, old apps do not send it -> all defaults */
     fun pack(mode: Int, backlog: Int, npuGrey: Boolean): Int =
         (MAGIC shl 16) or ((if (npuGrey) 1 else 0) shl 4) or ((backlog and 3) shl 2) or (mode and 3)
-    /** 返回 (调度方式, 积压处理, NPU 退 NEON)；不是本格式返回 null */
+    /** Returns (scheduling method, backlog handling, NPU-to-NEON fallback); null when not this format */
     fun unpack(v: Int): Triple<Int, Int, Boolean>? {
         if (v ushr 16 != MAGIC) return null
         val mode = v and 3; val backlog = (v shr 2) and 3
@@ -338,10 +338,10 @@ object RvcSched {
 }
 
 /**
- * 输入积压处理（alpha.31，取代 alpha.30 固定的「1.5 块丢最旧」[RvcInputCap]）：
- * 录音积压超过 1.5 块（[silenceTrigger]）时 ① 先压缩积压里的句间静音（低于静音门限、连续 ≥ [MIN_RUN_MS] 的段，两头各留 [KEEP_MS]），目标追平到 1 块；
- * ② 压完仍超过上限，才丢说话段（积压里最旧的整块，接缝淡出淡入），单独计数并记日志。
- * 模式：[OFF] 不处理（alpha.27 行为）/ [CAP_1_5] 上限 1.5 块 / [CAP_3] 上限 3 块（静音优先）。开局 [GRACE_MS] 内不处理。
+ * Input backlog handling (alpha.31, replacing alpha.30's fixed "drop oldest over 1.5 blocks" [RvcInputCap]):
+ * when recording backlog exceeds 1.5 blocks ([silenceTrigger]) (1) first compress inter-sentence silence inside the backlog (below the silence threshold, continuous >= [MIN_RUN_MS] segments, keeping [KEEP_MS] at both ends), targeting leveling to 1 block;
+ * (2) if still over the cap after compression, drop speech segments (oldest whole blocks in the backlog, seam fade-out/fade-in), counted and logged separately.
+ * Modes: [OFF] no handling (alpha.27 behavior) / [CAP_1_5] cap 1.5 blocks / [CAP_3] cap 3 blocks (silence first). No handling within [GRACE_MS] of start.
  */
 object RvcBacklog {
     const val OFF = 0
@@ -350,17 +350,17 @@ object RvcBacklog {
     const val FADE_MS = 10
     const val GRACE_MS = 2000L
     const val FRAME_MS = 10
-    /** 只压缩 ≥200 ms 的静音段（句间停顿）；字间的短停顿不动 */
+    /** Compress only silence segments >=200 ms (inter-sentence pauses); short inter-word pauses untouched */
     const val MIN_RUN_MS = 200
-    /** 每段静音两头各留 60 ms：压缩后的停顿至少约 120 ms，不会把两句话粘在一起 */
+    /** Keep 60 ms at both ends of each silence segment: the compressed pause is at least ~120 ms, so two sentences never glue together */
     const val KEEP_MS = 60
 
-    /** alpha.8（ph-1645）：目标 App 没在录音、或开麦后 [HOLD_AFTER_OPEN_MS] 内，说话段上限放宽到 [HOLD_LIMIT_MS]（只压静音，不丢说话），
-     *  免得按语音键前说的话被当成「最旧积压」丢掉；超过这个仍丢（防止无限积压） */
-    const val HOLD_LIMIT_MS = 2500   // 输入环 micRing 只有 3 s，再大就变成环覆盖丢最旧
+    /** alpha.8 (ph-1645): when the target app is not recording, or within [HOLD_AFTER_OPEN_MS] after mic-open, relax the speech-segment cap to [HOLD_LIMIT_MS] (compress silence only, never drop speech),
+     * so words spoken before pressing the voice key are not dropped as "oldest backlog"; beyond this still drop (preventing unbounded backlog) */
+    const val HOLD_LIMIT_MS = 2500   // The input ring micRing is only 3 s; larger becomes ring-overwrite dropping the oldest
     const val HOLD_AFTER_OPEN_MS = 2000L
     fun holdSamples(rate: Int): Int = rate * HOLD_LIMIT_MS / 1000
-    /** [rec] 目标录音数（-1 = 不知道 / 不适用）；[sinceOpenMs] 距最近一次开麦（0→≥1）毫秒，没有为 Long.MAX_VALUE */
+    /** [rec] target recording count (-1 = unknown / not applicable); [sinceOpenMs] milliseconds since the most recent mic-open (0->>=1), Long.MAX_VALUE when none */
     fun hold(rec: Int, sinceOpenMs: Long): Boolean = rec == 0 || (rec > 0 && sinceOpenMs < HOLD_AFTER_OPEN_MS)
 
     fun valid(mode: Int) = mode in OFF..CAP_3
@@ -368,18 +368,18 @@ object RvcBacklog {
     fun limitSamples(mode: Int, block: Int): Int = when (mode) { CAP_1_5 -> block * 3 / 2; CAP_3 -> block * 3; else -> Int.MAX_VALUE }
 
     /**
-     * 开始压缩静音的积压：1.5 块。「3 块（仅静音优先）」在 1.5–3 块之间只压静音、不丢说话段，超过 3 块才丢说话段；
-     * 「1.5 块」两者都是 1.5 块。（只在上限处才压静音的话，一句话长于上限时积压里全是说话，压不到停顿就只能丢说话段）
+     * Backlog at which silence compression starts: 1.5 blocks. "3 blocks (silence only first)" compresses silence only between 1.5-3 blocks without dropping speech, dropping speech only beyond 3 blocks;
+     * "1.5 blocks" uses 1.5 blocks for both. (If silence were compressed only at the cap, a sentence longer than the cap leaves the backlog all speech, leaving nothing to compress but dropping speech.)
      */
     fun silenceTrigger(mode: Int, block: Int): Int = minOf(limitSamples(mode, block), block * 3 / 2)
 
-    /** 要压缩掉的静音量（积压超过 [silenceTrigger] 时追平到 1 块）；0 = 不处理 */
+    /** Amount of silence to compress (level back to 1 block when backlog exceeds [silenceTrigger]); 0 = no handling */
     fun silenceWant(mode: Int, queued: Int, block: Int, sinceStartMs: Long): Int {
         if (mode == OFF || block <= 0 || sinceStartMs < GRACE_MS || queued <= silenceTrigger(mode, block)) return 0
         return queued - block
     }
 
-    /** 静音压缩之后积压仍为 [queued]：要丢的说话段样本数（整块倍数）；不超上限或留不出淡入淡出空间返回 0 */
+    /** Backlog still [queued] after silence compression: speech samples to drop (whole-block multiple); 0 when within cap or no room for fade-in/fade-out */
     fun speechDrop(mode: Int, queued: Int, block: Int, rate: Int, sinceStartMs: Long, hold: Boolean = false): Int {
         if (mode == OFF || block <= 0 || rate <= 0 || sinceStartMs < GRACE_MS) return 0
         val limit = if (hold) maxOf(limitSamples(mode, block), holdSamples(rate)) else limitSamples(mode, block)
@@ -391,9 +391,9 @@ object RvcBacklog {
     }
 
     /**
-     * 在 pcm[keepHead, size) 里找可压缩的静音段。按 [frame] 样本一帧算均方能量（dBFS，与静音门限同口径），
-     * 连续静音帧总长 ≥ [minRun] 的段去掉两头各 [keep] 之后的中间部分；最旧的段先压，总量不超过 [want]。
-     * 返回升序、不重叠的 [start, end)（pcm 下标）
+     * Find compressible silence segments in pcm[keepHead, size). Per [frame]-sample frame compute mean-square energy (dBFS, same scheme as the silence threshold),
+     * segments whose continuous silent frames total >= [minRun] drop their middle part after removing [keep] at both ends; oldest segments compress first, total never exceeds [want].
+     * Returns ascending, non-overlapping [start, end) (pcm indices)
      */
     fun planSilence(pcm: ShortArray, keepHead: Int, want: Int, frame: Int, thresholdDb: Float, minRun: Int, keep: Int): List<IntRange> {
         require(frame > 0 && minRun >= 0 && keep >= 0 && keepHead >= 0)
@@ -423,7 +423,7 @@ object RvcBacklog {
         return cuts
     }
 
-    /** 去掉 [cuts]，每个接缝前 [fade] 个样本淡出、后 [fade] 个淡入（接缝在静音里，淡变只为防万一的咔声） */
+    /** Remove [cuts], fading out [fade] samples before each seam and in [fade] samples after (seams sit in silence, the fade only guards against accidental clicks) */
     fun applyCuts(pcm: ShortArray, cuts: List<IntRange>, fade: Int): ShortArray {
         if (cuts.isEmpty()) return pcm
         val removed = cuts.sumOf { it.last - it.first + 1 }
@@ -450,29 +450,29 @@ object RvcBacklog {
 }
 
 /**
- * alpha.27 的在途块上限（c29129b pumpLoop，「27 版调度」原样沿用）：开始后 2 s 内、或稳态有余量时容 3 块在途，否则 2 块；
- * 在途已满就丢这一块、补一块静音（不排队等名额，延迟不会越积越多）
+ * alpha.27 in-flight block cap (c29129b pumpLoop, reused verbatim by "release-27 scheduling"): within 2 s of start, or with steady-state headroom, allow 3 blocks in flight, otherwise 2;
+ * when in-flight is full, drop this block and pad one block of silence (never queue waiting for a slot, so latency never piles up further)
  */
 internal object Rvc27Admit {
     fun cap(sinceStartNs: Long, steadyHeadroom: Boolean): Int = if (sinceStartNs < 2_000_000_000L || steadyHeadroom) 3 else 2
-    /** 稳态余量：最近窗口（≥8 块）特征 / 合成中位数都不超过块长的 75% */
+    /** Steady-state headroom: recent-window (>=8 blocks) feature / synthesis medians both at most 75% of block length */
     fun headroom(featP50: Long, synP50: Long, samples: Int, blockMs: Int): Boolean =
         samples >= 8 && featP50 <= blockMs * 3 / 4 && synP50 <= blockMs * 3 / 4
 }
 
 /**
- * 降档试用「证据不足」时的保留判定（after-211）。
+ * Retained judgement when a downgrade trial ends on "insufficient evidence" (after-211).
  *
- * 背景（kadun-0000，Xiaomi 23046PNC9C 天玑 MT6896）：300 ms 档合成 p50≈340 ms、已持续超预算并断流，自动降到 500 ms 后，
- * 用户恰好没在连续说话，[RvcTierTrial] 凑不满 4 块连续完成，14 个块长后以 insufficient-contiguous-speech 撤回到 300 ms，
- * 于是一晚上停在跟不上的 300 ms 档。这里在「开始试用」那一刻给原档拍一张超预算 / 断流快照：试用因证据不足结束、
- * 而原档在试用前已经持续超预算时，不撤回，保留大块长（reason=[REASON]）。比出「更慢 / 没收益 / 断流变多」仍照常撤回。
+ * Background (kadun-0000, Xiaomi 23046PNC9C MediaTek MT6896): 300 ms tier synthesis p50≈340 ms, continuously over budget and breaking streams, auto-downgraded to 500 ms, but
+ * the user happened not to speak continuously, [RvcTierTrial] could not gather 4 consecutive completed blocks, and after 14 block lengths it reverted to 300 ms on insufficient-contiguous-speech,
+ * so it stayed all night on the 300 ms tier it could not keep up with. Here, at the moment the trial starts, snapshot the original tier's over-budget / stream-break state: when the trial ends on insufficient evidence
+ * while the original tier was already continuously over budget before the trial, do not revert -- keep the larger block length (reason=[REASON]). Still revert normally when measured "slower / no gain / more breaks".
  *
- * 判定（只看原档块长的推理块，静音跳过的块不算）：
- *  - 样本：最近 [MAX_BLOCKS] 个、且在 [MAX_AGE_MS] 内的推理块，至少 [MIN_BLOCKS] 个；
- *  - 超预算块 = 关键路径（并行取特征 / 合成较慢一段，串行取两段之和，与「吞吐超预算」同口径）> 块长；
- *  - 持续超预算：超预算块占比 ≥ [OVER_PERMILLE]‰（即关键路径中位数已超过块长）；
- *  - 或：近 [TROUBLE_WINDOW_MS] ms 内断流 / 丢块 ≥ [MIN_TROUBLES] 次，且超预算块占比 ≥ [TROUBLE_OVER_PERMILLE]‰。
+ * Judgement (original tier's inference blocks only, silence-skipped blocks excluded):
+ *  - Samples: the most recent [MAX_BLOCKS] inference blocks within [MAX_AGE_MS], at least [MIN_BLOCKS] of them;
+ *  - Over-budget block = critical path (parallel takes slower of feature/synthesis, serial takes sum, same scheme as "throughput over budget") > block length;
+ *  - Continuously over budget: over-budget block share >= [OVER_PERMILLE] per-mille (i.e. critical-path median already exceeds block length);
+ *  - Or: stream breaks / dropped blocks >= [MIN_TROUBLES] within the recent [TROUBLE_WINDOW_MS] ms, and over-budget share >= [TROUBLE_OVER_PERMILLE] per-mille.
  */
 internal class RvcTierOverload {
     data class Snapshot(val blockMs: Int, val samples: Int, val overBudget: Int, val workP50: Long, val troubles: Int) {
@@ -496,7 +496,7 @@ internal class RvcTierOverload {
             samples >= MIN_BLOCKS && (overBudget * 1000L >= samples.toLong() * OVER_PERMILLE ||
                 (troubles >= MIN_TROUBLES && overBudget * 1000L >= samples.toLong() * TROUBLE_OVER_PERMILLE))
 
-        /** 试用以 [reason] 结束、要求撤回时：true = 保留大块长 */
+        /** When a trial ends with [reason] asking for revert: true = keep the larger block length */
         fun hold(reason: String, before: Snapshot?): Boolean = reason == INSUFFICIENT && before?.overloaded == true
     }
 
@@ -506,21 +506,21 @@ internal class RvcTierOverload {
 
     @Synchronized fun clear() { blocks.clear(); troubles.clear() }
 
-    /** 一块推理完成：[workMs] = 关键路径耗时 */
+    /** One inference block completed: [workMs] = critical-path time */
     @Synchronized fun block(nowMs: Long, blockMs: Int, workMs: Long) {
         blocks.addLast(Done(nowMs, blockMs, workMs))
         while (blocks.size > 4 * MAX_BLOCKS) blocks.removeFirst()
     }
 
-    /** 一次断流 / 丢块 */
+    /** One stream break / dropped block */
     @Synchronized fun trouble(nowMs: Long) {
         troubles.addLast(nowMs)
         while (troubles.size > 64) troubles.removeFirst()
     }
 
     /**
-     * 2.1.4-alpha.1（参考 PR #5）：天玑从 300 ms 换更长块之前要求「持续过载」——采集积压在增长，或 [snapshot] 判为 overloaded。
-     * 一阵前台抢占 / 冷启动卡顿引起的几次断流不再直接去加载更长块的模型（加载本身也会卡一下，换完延迟高约 200 ms）。
+     * 2.1.4-alpha.1 (see PR #5): MediaTek requires "sustained overload" before swapping from 300 ms to a longer block -- recording backlog growing, or [snapshot] judging overloaded.
+     * A few breaks from a burst of foreground preemption / cold-start jank no longer directly load a longer-block model (loading itself janks briefly, latency ~200 ms higher after swapping).
      */
     fun canTryLarger(nowMs: Long, blockMs: Int, captureGrowing: Boolean): Boolean =
         captureGrowing || snapshot(nowMs, blockMs).overloaded
@@ -535,18 +535,18 @@ internal class RvcTierOverload {
 }
 
 /**
- * 同一次变声会话里已降档成功（试用 KEEP，或 [RvcTierOverload] 判为保留）的记录（after-211）：[from] = 原档合成器，[to] = 降档后的合成器。
- * 注入服务保存到用户停止变声（或换音色）为止；这期间改参数重载模型时，自动档本来会选 [from] 就直接换成 [to]，不再从 300 ms 起再试一次。
+ * Record of a successful in-session downgrade (trial KEEP, or [RvcTierOverload] judged retained) in the same voice-conversion session (after-211): [from] = original tier synthesizer, [to] = downgraded synthesizer.
+ * The injection service keeps it until the user stops conversion (or changes voice/timbre); when parameters change and reload the model meanwhile, auto tier would originally pick [from], so swap directly to [to] instead of retrying from 300 ms.
  */
 internal data class RvcSessionTier(val from: String, val to: String, val toBlockMs: Int) {
-    /** 本次加载原本选中 [chosen]（自动档、无测速配置、不是性能测试）时是否改用 [to] */
+    /** Whether, when this load originally selected [chosen] (auto tier, no benchmark configuration, not a performance test), to use [to] instead */
     fun applies(chosen: String?, tier: Int, fixedProfile: Boolean, force: Boolean, toAvailable: Boolean): Boolean =
         chosen == from && to != from && tier == 0 && !fixedProfile && !force && toAvailable
 }
 
 /**
- * mtknpu8：自动档什么时候直接用高级 0.25s。测速值是暖机后的单独测速（实时里还会被别的线程抢），所以留一半余量：
- * 并行（特征 / 合成分线程）看较慢一段 ≤ 块长 250 ms 的 50%；串行看两段之和 ≤ 70%。测速缺值（≤ 0）不改。
+ * mtknpu8: when auto tier directly uses advanced 0.25s. Benchmark values are post-warmup standalone measurements (in realtime other threads still contend), so leave half headroom:
+ * parallel (feature/synthesis on separate threads) looks at slower segment <= 50% of the 250 ms block length; serial looks at sum of both <= 70%. Missing benchmark values (<= 0) change nothing.
  */
 internal object RvcAutoCut {
     const val BLOCK_MS = 250

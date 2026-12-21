@@ -10,10 +10,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 带限（Kaiser 窗 sinc）重采样器。
+ * Band-limited (Kaiser-windowed sinc) resampler.
  *
- * PC 端基准用的是 ffmpeg swr（也是 windowed-sinc 一族），这里用等效质量的实现，
- * 保证 44.1k→16k 下变频后 HuBERT/音高特征不退化。
+ * The PC-side reference uses ffmpeg swr (also windowed-sinc family); this is an equivalent-quality implementation
+ * that keeps HuBERT/pitch features from degrading after 44.1k->16k conversion.
  */
 class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
 
@@ -21,18 +21,18 @@ class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
     private val ratio = dstRate.toDouble() / srcRate
     private val up = dstRate >= srcRate
 
-    // 抗混叠截止（相对源 Nyquist）
+    // Anti-alias cutoff (relative to source Nyquist)
     private val cutoff = if (up) 1.0 else ratio
     private val beta = kaiserBeta(8.0)
     private val kernelHalf: Double = if (up) taps.toDouble() else (taps / ratio)
-    // fork: I0(beta) 只算一次（旧实现每个抽头都重算整个级数，整首歌重采样慢数十倍）
+    // fork: compute I0(beta) once only (the old implementation recomputed the whole series per tap, making full-song resampling tens of times slower)
     private val besselBeta: Double = besselI0(beta)
 
     /**
-     * fork: 多相查表版 —— 采样率比 dst/src 约分后只有 p 个相位（44100→16000 时 p=160），
-     * 每个相位的 Kaiser-sinc 权重只算一次，主循环只剩乘加。数学上与逐样计算完全一致
-     * （含边缘：越界抽头权重照样计入 wsum 的归一化，和旧实现相同）。
-     * 相位周期过大（非常规采样率）时回落到逐样计算。
+     * fork: polyphase table version -- after reducing dst/src there are only p phases (p=160 for 44100->16000),
+     * and each phase's Kaiser-sinc weights are computed once, leaving only multiply-adds in the main loop. Mathematically identical to per-sample computation
+     * (including edges: out-of-range tap weights still count toward the wsum normalization, as in the old implementation).
+     * Falls back to per-sample computation when the phase period is too large (unconventional sample rates).
      */
     fun resample(x: FloatArray): FloatArray {
         val outLen = (x.size.toLong() * dstRate / srcRate).toInt()
@@ -42,7 +42,7 @@ class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
         val p = dstRate / g
         val q = srcRate / g
         if (p > 4096) return resampleDirect(x, out, outLen)
-        // 建表：相位 ph 对应分数部分 f = ph/p，中心取 f（整数部分 0），相对抽头偏移 rel = j - floor(center)
+        // Build table: phase ph corresponds to fractional part f = ph/p, center taken as f (integer part 0), relative tap offset rel = j - floor(center)
         val relStart = IntArray(p)
         val weights = Array(p) { DoubleArray(0) }
         val wsums = DoubleArray(p)
@@ -79,7 +79,7 @@ class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
         return out
     }
 
-    /** 逐样计算（相位周期过大时的回落路径），与旧实现一致但用预计算的 I0(beta)。 */
+    /** Per-sample computation (fallback when the phase period is too large); same as the old implementation but uses precomputed I0(beta). */
     private fun resampleDirect(x: FloatArray, out: FloatArray, outLen: Int): FloatArray {
         val invRatio = 1.0 / ratio
         for (i in 0 until outLen) {
@@ -121,7 +121,7 @@ class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
             return if (x == 0) 1 else x
         }
         private fun kaiserBeta(atten: Double): Double {
-            // 经验式：8 dB 余量，atten ≈ 80 dB -> beta ≈ 8
+            // Empirical formula: 8 dB margin, atten ~= 80 dB -> beta ~= 8
             return if (atten > 50) 0.1102 * (atten - 8.7) else 0.0
         }
 
@@ -138,16 +138,16 @@ class Resampler(val srcRate: Int, val dstRate: Int, tapsPerZero: Int = 16) {
             return sum
         }
 
-        /** 便捷函数：任意源采样率 -> 目标采样率 */
+        /** Convenience: arbitrary source sample rate -> target sample rate */
         fun convert(x: FloatArray, srcRate: Int, dstRate: Int): FloatArray =
             if (srcRate == dstRate) x else Resampler(srcRate, dstRate).resample(x)
     }
 }
 
 /**
- * 线性插值到指定长度。对应 torch 的 F.interpolate(mode="linear")，
- * 这里用于把 f0 从 100Hz 网格对齐到特征帧网格（本管线中 f0 与特征帧率一致，
- * 主要用于兜底对齐）。
+ * Linear interpolation to a target length. Corresponds to torch's F.interpolate(mode="linear");
+ * here used to align f0 from the 100Hz grid to the feature-frame grid (in this pipeline f0 already matches the feature frame rate,
+ * so this is mainly a fallback alignment).
  */
 object LinearInterp {
     fun toLength(x: FloatArray, n: Int): FloatArray {

@@ -7,8 +7,8 @@ import java.nio.ByteOrder
 import java.util.zip.Inflater
 
 /**
- * 只读 zip（支持 ZIP64、stored/deflate）。PyTorch 的 .pth 用它而不用 java.util.zip.ZipFile：
- * 安卓的 ZipFile 对 PyTorch 写出的 zip（对齐用的额外字段、ZIP64 等）会直接拒绝，电脑上的 JDK 却能打开。
+ * Read-only zip (ZIP64, stored/deflate supported). Used for PyTorch .pth files instead of java.util.zip.ZipFile:
+ * Android's ZipFile rejects PyTorch-written zips outright (alignment extra fields, ZIP64, etc.), while the desktop JDK opens them fine.
  */
 class MiniZip(f: File) : AutoCloseable {
     class Entry(val name: String, val method: Int, val csize: Long, val size: Long, val lho: Long)

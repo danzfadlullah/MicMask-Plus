@@ -11,19 +11,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * 手机上直接导入 RVC .pth（借鉴 mobile-rvc 的思路，代码自写）。
+ * Import RVC .pth files directly on the phone (idea borrowed from mobile-rvc, code written from scratch).
  *
- * 做法：电脑上用随机权重为每种结构（v1/v2 × 32k/40k/48k × 标准/省电档）各导出一份「模板」——
- *   <k>_f32.onnx（无权重的 fp32 图）、<k>_qdq.onnx（无权重与量化参数的 QDQ 图）、<k>.plan（每个初始化器的算法）。
- * 手机端：解析 .pth（PyTorch zip + pickle）→ 按配方算出 fp32 权重 → 拼成 fp32 模型并带上中间张量输出 →
- * 用几段内置人声特征校准，得到每个激活的 min/max → 算出 int8 权重、int32 偏置、uint8 激活量化参数 → 拼成 QDQ 模型。
+ * Approach: on a PC, export one "template" per architecture (v1/v2 x 32k/40k/48k x standard/power-saving tier) using random weights --
+ *   <k>_f32.onnx (weightless fp32 graph), <k>_qdq.onnx (weightless QDQ graph without quantization params), <k>.plan (the algorithm for each initializer).
+ * On device: parse the .pth (PyTorch zip + pickle) -> compute fp32 weights per the recipe -> assemble the fp32 model with intermediate-tensor outputs ->
+ * calibrate with a few built-in voice-feature clips to get each activation's min/max -> compute int8 weights, int32 biases, uint8 activation quantization params -> assemble the QDQ model.
  *
- * 拼模型不需要 protobuf 库：ONNX 是 protobuf，两个序列化后的 ModelProto 直接首尾相接，解析时会按规则合并
- * （单个子消息 graph 合并、repeated 的 initializer / output 追加），所以模板字节后面逐个追加只含一个初始化器的 ModelProto 即可。
+ * Assembling needs no protobuf library: ONNX is protobuf, and two serialized ModelProtos concatenated end-to-end merge by the parsing rules
+ * (singleton submessage graph merges; repeated initializer / output appends), so simply append single-initializer ModelProtos one by one after the template bytes.
  */
 object PthImport {
 
-    // ======================================================================= .pth（PyTorch zip）解析
+    // ======================================================================= .pth (PyTorch zip) parsing
 
     class Storage(val type: String, val key: String)
     class Tensor(val storage: Storage, val offset: Long, val shape: IntArray, val stride: IntArray) {
@@ -91,7 +91,7 @@ object PthImport {
         return if (s == 1) -v else v
     }
 
-    /** 够用的 pickle（协议 2–5）解释器：只认 torch.save 会用到的指令 */
+    /** Good-enough pickle (protocols 2-5) interpreter: only recognizes opcodes torch.save emits */
     @Suppress("UNCHECKED_CAST")
     private fun unpickle(b: ByteArray): Any? {
         val bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
@@ -132,7 +132,7 @@ object PthImport {
                 0x4a -> st.add(bb.int)                               // BININT
                 0x8a -> { val n = bb.get().toInt() and 0xff; var v = 0L; for (i in 0 until n) v = v or ((bb.get().toLong() and 0xff) shl (8 * i))
                           if (n in 1..7 && (v shr (8 * n - 1)) and 1L == 1L) v = v or (-1L shl (8 * n)); st.add(v) }   // LONG1
-                0x47 -> st.add(ByteBuffer.wrap(ByteArray(8).also { bb.get(it) }).double)   // BINFLOAT（大端）
+                0x47 -> st.add(ByteBuffer.wrap(ByteArray(8).also { bb.get(it) }).double)   // BINFLOAT (big-endian)
                 0x4e -> st.add(null)                                 // NONE
                 0x88 -> st.add(true); 0x89 -> st.add(false)          // NEWTRUE / NEWFALSE
                 0x74 -> st.add(popMark())                            // TUPLE
@@ -150,7 +150,7 @@ object PthImport {
                 0x52 -> { val a = pop() as List<Any?>; val g = pop(); st.add(if (g is Global) call(g, a) else Reduced(Global("?", "?"), a)) }   // REDUCE
                 0x81 -> { val a = pop() as List<Any?>; val g = pop() as Global; st.add(call(g, a)) }   // NEWOBJ
                 0x62 -> { val s = pop(); val o = st.last(); if (o is MutableMap<*, *> && s is Map<*, *>) (o as MutableMap<Any?, Any?>).putAll(s) }   // BUILD
-                0x51 -> { val pid = pop() as List<Any?>   // BINPERSID: ('storage', 类型, key, 设备, 元素数)
+                0x51 -> { val pid = pop() as List<Any?>   // BINPERSID: ('storage', type, key, device, numel)
                           val t = pid[1]; st.add(Storage(if (t is Global) t.name else t.toString(), pid[2].toString())) }
                 0x2e -> return pop()                                 // STOP
                 else -> throw IllegalArgumentException("pickle 指令 0x${op.toString(16)} 不支持")
@@ -158,7 +158,7 @@ object PthImport {
         }
     }
 
-    // ======================================================================= 模型信息
+    // ======================================================================= Model info
 
     class Info(val version: String, val sr: Int, val f0: Int, val upsample: List<Int>)
 
@@ -172,12 +172,12 @@ object PthImport {
         return Info(d["version"]?.toString() ?: "v1", sr, f0, ups)
     }
 
-    // ======================================================================= 配方
+    // ======================================================================= Recipe
 
     class R(val name: String, val src: String, val op: String, val dims: LongArray)
     class Plan(val recipe: List<R>, val w: List<Pair<String, Int>>, val bias: List<Triple<String, String, String>>, val acts: List<String>, val f32: List<String>)
 
-    /** <k>.plan：每行一条，空格分隔。R 名 源 算法 维度(逗号) / W 名 轴 / B 名 激活 权重 / A 名 / F 名 */
+    /** <k>.plan: one entry per line, space-separated. R name src op dims(comma) / W name axis / B name activation weight / A name / F name */
     fun parsePlan(text: String): Plan {
         val r = ArrayList<R>(); val w = ArrayList<Pair<String, Int>>(); val b = ArrayList<Triple<String, String, String>>()
         val a = ArrayList<String>(); val f = ArrayList<String>()
@@ -194,7 +194,7 @@ object PthImport {
         return Plan(r, w, b, a, f)
     }
 
-    /** 按配方从 .pth 算出 fp32 权重（weight_norm 折叠 / 转置 / 说话人嵌入取第 0 行） */
+    /** Computes fp32 weights from the .pth per the recipe (weight_norm folding / transpose / speaker embedding row 0) */
     fun weights(p: Pth, plan: Plan): Map<String, FloatArray> {
         val ws = p.weight
         fun t(k: String) = ws[k] ?: throw IllegalArgumentException("模型缺少 $k，结构和模板不一致")
@@ -224,7 +224,7 @@ object PthImport {
         return out
     }
 
-    // ======================================================================= protobuf 追加
+    // ======================================================================= protobuf appending
 
     private class Pb { val b = ByteArrayOutputStream()
         fun varint(v0: Long) { var v = v0; while (true) { if (v and 0x7fL.inv() == 0L) { b.write(v.toInt()); return }; b.write(((v and 0x7f) or 0x80).toInt()); v = v ushr 7 } }
@@ -235,7 +235,7 @@ object PthImport {
     }
     const val FLOAT = 1; const val UINT8 = 2; const val INT8 = 3; const val INT32 = 6
 
-    /** 一个只含 graph.initializer[0] 的 ModelProto */
+    /** A ModelProto containing only graph.initializer[0] */
     private fun initMsg(name: String, dt: Int, dims: LongArray, raw: ByteArray): ByteArray {
         val t = Pb(); dims.forEach { t.int(1, it) }; t.int(2, dt.toLong()); t.bytes(8, name.toByteArray()); t.bytes(9, raw)
         val g = Pb(); g.bytes(5, t.out())
@@ -247,9 +247,9 @@ object PthImport {
     private fun f32(a: FloatArray) = ByteBuffer.allocate(a.size * 4).order(ByteOrder.LITTLE_ENDIAN).also { it.asFloatBuffer().put(a) }.array()
     private fun i32(a: IntArray) = ByteBuffer.allocate(a.size * 4).order(ByteOrder.LITTLE_ENDIAN).also { it.asIntBuffer().put(a) }.array()
 
-    // ======================================================================= 校准 + 量化
+    // ======================================================================= Calibration + quantization
 
-    /** 校准数据：n 段，每段 phone[100×emb](fp16)、pitch[100](int16)、pitchf[100](f32)；文件 cal.bin 里先 768 维再 256 维两组 */
+    /** Calibration data: n clips, each with phone[100xemb](fp16), pitch[100](int16), pitchf[100](f32); file cal.bin holds the 768-dim group first, then the 256-dim group */
     class Cal(val phone: List<FloatArray>, val pitch: List<LongArray>, val pitchf: List<FloatArray>)
 
     fun readCal(f: File, emb: Int): Cal {
@@ -265,13 +265,13 @@ object PthImport {
     }
 
     /**
-     * 生成一个档位的 QDQ 模型。
-     * @param tplF32 / tplQdq 模板文件；@param tmp 临时 fp32 模型路径（校准用，完成后删除）
+     * Builds one tier's QDQ model.
+     * @param tplF32 / tplQdq template files; @param tmp temporary fp32 model path (for calibration, deleted when done)
      */
     fun build(env: OrtEnvironment, plan: Plan, w: Map<String, FloatArray>, tplF32: File, tplQdq: File, cal: Cal, emb: Int,
               tmp: File, out: File, threads: Int = 4, progress: (String, Float) -> Unit = { _, _ -> }) {
         val dims = plan.recipe.associate { it.name to it.dims }
-        // 1) fp32 + 中间输出
+        // 1) fp32 + intermediate outputs
         progress("拼装 fp32", 0f)
         tmp.outputStream().buffered(1 shl 20).use { o ->
             o.write(tplF32.readBytes())
@@ -303,7 +303,7 @@ object PthImport {
             }
         }
         tmp.delete()
-        // 2) QDQ：激活 uint8 非对称（MinMax），权重 int8 按通道对称，偏置 int32 = 激活 scale × 权重 scale
+        // 2) QDQ: activations uint8 asymmetric (MinMax), weights int8 per-channel symmetric, biases int32 = activation scale x weight scale
         progress("量化", 0.85f)
         val aScale = HashMap<String, Float>(); val wScale = HashMap<String, FloatArray>()
         out.outputStream().buffered(1 shl 20).use { o ->

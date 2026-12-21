@@ -1,9 +1,11 @@
-// MicMask 翻页手势让位：主页横向翻页（HorizontalPager）在屏幕左右边缘的系统返回手势区域内不抢横向拖动，
-// 让系统返回手势先拿到。思路参考 katiusu/MiuixExample（Unlicense）ui/util/PagerSwipeOverride.kt 与
-// miuix PagerGestureUtils 的「在 Initial 阶段先判定手势归属」，实现为 MicMask 自写（GPL-3.0）：
-// 按下点落在 WindowInsets.systemGestures 的左 / 右区内时，本次手势里以横向为主的移动在 Initial 阶段被消费，
-// Pager 的拖动检测看到已消费事件即放弃；纵向为主的移动（列表滚动）不受影响，点按也不受影响。
-// 三键导航时系统手势区宽度为 0，本修饰符什么都不做。
+// MicMask page-swipe yielding: home horizontal paging (HorizontalPager) does not grab horizontal drags inside the
+// system back-gesture areas at the left/right screen edges, letting the system back gesture win. Approach follows
+// katiusu/MiuixExample (Unlicense) ui/util/PagerSwipeOverride.kt and miuix PagerGestureUtils' "decide gesture
+// ownership in the Initial pass", implemented as original MicMask code (GPL-3.0): when the down point falls inside
+// the left / right zones of WindowInsets.systemGestures, predominantly horizontal movement in this gesture is
+// consumed in the Initial pass, and the Pager's drag detection gives up on seeing the consumed event;
+// predominantly vertical movement (list scrolling) and taps are unaffected. With three-button navigation the
+// system gesture area width is 0, and this modifier does nothing.
 package com.taocrypt.micmask.ui2.chrome
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,7 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlin.math.abs
 
-/** 加在包住 HorizontalPager 的全屏容器上（坐标与屏幕一致） */
+/** Applied to the full-screen container wrapping HorizontalPager (coordinates match the screen) */
 @Composable
 fun Modifier.yieldEdgeToSystemBack(enabled: Boolean = true): Modifier {
     if (!enabled) return this
@@ -45,8 +47,8 @@ fun Modifier.yieldEdgeToSystemBack(enabled: Boolean = true): Modifier {
                 acc += c.positionChange()
                 val ax = abs(acc.x)
                 val ay = abs(acc.y)
-                if (ay > slop && ay >= ax) break          // 纵向滚动：不再干预
-                if (ax > slop * 0.5f && ax > ay) c.consume()  // 横向为主：让给系统返回手势，Pager 不翻页
+                if (ay > slop && ay >= ax) break          // Vertical scrolling: stop intervening
+                if (ax > slop * 0.5f && ax > ay) c.consume()  // Predominantly horizontal: yield to the system back gesture, Pager does not change page
             }
         }
     }

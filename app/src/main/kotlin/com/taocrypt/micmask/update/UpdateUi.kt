@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 private fun mb(b: Long) = "%.1f MB".format(b / 1048576.0)
 private fun speed(bps: Double) = if (bps >= 1048576) "%.1f MB/s".format(bps / 1048576) else "%.0f KB/s".format(bps / 1024)
 
-/** 发布说明（CHANGELOG 小节）简单渲染：### 标题加粗，- 列表变圆点 */
+/** Simple rendering of release notes (CHANGELOG section): ### headings bolded, - list items become bullets */
 @Composable
 private fun Notes(md: String) {
     val text = buildAnnotatedString {
@@ -63,7 +63,7 @@ private fun Notes(md: String) {
     Text(text, fontSize = 13.sp, lineHeight = 19.sp)
 }
 
-/** 全局更新对话框：V2App 里挂一次，Updater.dialog 控制显示。底部有推荐位 update（一行文字链接；强制更新与变声中不显示） */
+/** Global update dialog: mounted once in V2App, visibility controlled by Updater.dialog. At the bottom is the "update" recommendation slot (a one-line text link; hidden during forced updates and voice conversion) */
 @Composable
 fun UpdateDialog(liveOn: Boolean = false) {
     val ctx = LocalContext.current
@@ -74,9 +74,9 @@ fun UpdateDialog(liveOn: Boolean = false) {
         is Updater.State.Newer -> s.r
         is Updater.State.Downloading -> s.r
         is Updater.State.Downloaded -> s.r
-        else -> forcedRel  // 强制更新：下载失败后对话框也不能消失
+        else -> forcedRel  // Forced update: the dialog must not disappear even after a download failure
     }
-    // 通知权限（Android 13+）：没有就只在 App 内显示进度，不影响下载
+    // Notification permission (Android 13+): if not granted, show progress only inside the app; downloading is unaffected
     val notifPerm = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { _ -> r?.let { Updater.download(ctx, it) } }
     val startDl: (Updater.Release) -> Unit = { rel ->
@@ -131,7 +131,7 @@ fun UpdateDialog(liveOn: Boolean = false) {
     }
 }
 
-/** 下载镜像设置页 */
+/** Download mirror settings page */
 @Composable
 fun MirrorPage() {
     val ctx = LocalContext.current

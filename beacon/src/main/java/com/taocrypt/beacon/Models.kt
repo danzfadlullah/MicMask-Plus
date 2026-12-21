@@ -10,21 +10,21 @@ data class Notice(
     /** dialog | banner */ val style: String,
     /** once | every_launch | daily */ val frequency: String,
     val priority: Int, val rev: Long,
-    /** none 普通 | ack 必须点「我已阅读」| block 生效期间 App 不可用 */ val force: String = "none",
-    /** force=ack 时的阅读倒计时（秒） */ val ackSeconds: Int = 0,
-    /** normal 普通公告 | important 重要公告 | risk 风险提醒 | event 活动通知 */ val kind: String = "normal",
-    /** 头图地址，可空 */ val image: String? = null,
+    /** none normal | ack must tap "I have read it" | block: app unusable while active */ val force: String = "none",
+    /** Reading countdown in seconds when force=ack */ val ackSeconds: Int = 0,
+    /** normal normal notice | important important notice | risk risk alert | event event notice */ val kind: String = "normal",
+    /** Header image URL, nullable */ val image: String? = null,
 )
 
-/** 轮播图，已按权重从大到小排好 */
+/** Banner, already sorted by weight descending */
 data class Banner(
     val id: Long,
-    /** normal 普通（图上文下）| large 大封面（文字压图）| small 小封面（左图右文） */ val style: String,
-    /** 大标题 */ val title: String,
-    /** 小标题 */ val subtitle: String,
-    /** 标签，如 广告 / 推荐 / 上新，可空 */ val tag: String,
-    /** 按钮文案，空=不显示按钮 */ val button: String,
-    /** 点击后的弹窗内容（Markdown），空=直接跳转 */ val popup: String,
+    /** normal normal (image above text) | large large cover (text over image) | small small cover (image left, text right) */ val style: String,
+    /** Main title */ val title: String,
+    /** Subtitle */ val subtitle: String,
+    /** Tag, e.g. ad / recommended / new, nullable */ val tag: String,
+    /** Button text; empty = hide the button */ val button: String,
+    /** Popup content shown on tap (Markdown); empty = navigate directly */ val popup: String,
     val image: String, val url: String?,
 )
 
@@ -78,7 +78,7 @@ class BeaconConfig internal constructor(val raw: JSONObject) {
     fun flag(key: String, default: String): String = if (flags.has(key)) flags.optString(key, default) else default
     fun flagJson(key: String): Any? = if (flags.has(key)) flags.opt(key) else null
 
-    /** 按优先级取最高的一组，再按权重随机选一条 */
+    /** Take the highest-priority group, then pick one at random weighted by weight */
     fun pickSlot(position: String): Slot? {
         val list = slots.filter { it.position == position }
         if (list.isEmpty()) return null

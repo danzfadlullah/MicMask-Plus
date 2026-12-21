@@ -158,18 +158,18 @@ fun FloatingBottomBar(
     selectedIndex: () -> Int,
     onSelected: (index: Int) -> Unit,
     backdrop: LayerBackdrop?,
-    // 点在当前选中的指示器上（没拖动）：选中栏下面的按钮被指示器盖住收不到点击，由这里转发
+    // Tap on the currently selected indicator (no drag): the button under the selected tab is covered by the indicator and does not receive the click, so it is forwarded here
     onReselect: () -> Unit = {},
     tabsCount: Int,
     isBlurEnabled: Boolean = true,
-    // 液态玻璃关闭时的普通高斯模糊
+    // Plain Gaussian blur used when liquid glass is off
     isGaussianBlurEnabled: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isInLightTheme = colorScheme.background.luminance() >= 0.5f
     val isDark = colorScheme.background.luminance() < 0.5f
     val accentColor = colorScheme.primary
-    // 液态玻璃关闭但开了模糊时, 底色交给模糊的混合色, 自身保持透明
+    // When liquid glass is off but blur is enabled, use the blur's blended color as the background and keep this transparent
     val gaussianBlurBackdrop = if (!isBlurEnabled && isGaussianBlurEnabled) backdrop else null
     val containerColor = when {
         isBlurEnabled -> colorScheme.surfaceContainer.copy(0.4f)
@@ -207,7 +207,7 @@ fun FloatingBottomBar(
     }
 
     val holder = remember { DampedDragAnimationHolder() }
-    val tapTrack = remember { floatArrayOf(0f, 0f) }  // [累计拖动 px, 按下时间 ms]
+    val tapTrack = remember { floatArrayOf(0f, 0f) }  // [cumulative drag px, press time ms]
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     val dampedDragAnimation = remember(animationScope, tabsCount, density, isLtr) {

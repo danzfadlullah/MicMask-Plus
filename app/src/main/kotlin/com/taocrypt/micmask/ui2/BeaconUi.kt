@@ -85,14 +85,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /*
- * Beacon 相关界面：首启同意弹窗、dialog 公告、横幅、推荐位卡片、反馈页、隐私说明页。
- * BeaconHub.enabled=false（源码 / 本地构建）时：同意弹窗只剩免责声明，公告/横幅/推荐位不显示，反馈页换成 QQ 群、腾讯频道与 GitHub Issues。
+ * Beacon-related UI: first-launch consent dialog, dialog announcements, banner, promo slot cards, feedback page, privacy notes page.
+ * When BeaconHub.enabled=false (source / local build): the consent dialog only keeps the disclaimer, announcements/banner/promo slots are not shown, and the feedback page is replaced with QQ group, Tencent Channel, and GitHub Issues.
  */
 
 
-// ------------------------------------------------------------------ 说明文字（同意弹窗与隐私页共用）
+// ------------------------------------------------------------------ Explanatory text (shared by the consent dialog and privacy page)
 
-/** 信息收集说明：标题 to 正文 */
+/** Information collection notes: title to body text */
 internal fun privacySections(): List<Pair<String, String>> = listOf(
     tr("Basic stats (on while you use the app)") to tr("• App launches (to count active users)\n• Views and clicks of announcements and recommendations\n• App version, system language, a random install ID\nNo device model, OS version or feature usage."),
     tr("Anonymous analytics (optional) also collects") to tr("• App version, phone model and OS version, processor (SoC) model and core count\n• Feature usage events, such as starting/stopping AI voice changing (ai_start / ai_stop), switching voices, applying presets, file conversion and text-to-speech, with numbers like duration, tier, inference time and load (used to pick default tiers per device)\n• On a crash, the exception class name and a few stack frames of this app\n• A randomly generated install ID (not linked to your identity; changes when you reinstall)"),
@@ -101,10 +101,10 @@ internal fun privacySections(): List<Pair<String, String>> = listOf(
     tr("You can always") to tr("Turn off anonymous analytics in About → Other. \"Allow anonymous analytics\" is checked by default in the consent dialog; uncheck it to keep only basic stats."),
 )
 
-/** 免责声明要点（完整版见 关于 → 免责声明） */
+/** Disclaimer key points (full text: see About → Disclaimer) */
 internal fun disclaimerPoints(): String = tr("• MicMask is for entertainment and learning only\n• Do not use it for fraud, impersonation, harassment, infringing others' voice or likeness rights, or any other illegal purpose\n• Third-party voice models, sounds and assets belong to their original authors/rights holders; make sure you are authorized before use\n• You bear all consequences of using this software; the author and contributors accept no liability")
 
-// ------------------------------------------------------------------ 简单 markdown：# 标题、- 列表、**粗体**、[文字](链接)
+// ------------------------------------------------------------------ Simple markdown: # heading, - list, **bold**, [text](link)
 
 private val inlineMd = Regex("""\*\*(.+?)\*\*|\[([^\]]+)]\((https?://[^)\s]+)\)""")
 
@@ -137,18 +137,18 @@ private fun md(src: String): AnnotatedString {
     }
 }
 
-// ------------------------------------------------------------------ 首启同意弹窗
+// ------------------------------------------------------------------ First-launch consent dialog
 
 /**
- * 首次启动（或 CONSENT_VERSION 提升后）的同意弹窗。[show] 由 V2App 控制：导入弹窗、更新弹窗都结束后才为 true。
- * 「同意并继续」→ acceptConsent(勾选状态)；「不同意」→ 退出 App。
+ * Consent dialog shown on first launch (or after CONSENT_VERSION is bumped). [show] is controlled by V2App: it becomes true only after the import dialog and update dialog have both finished.
+ * "Agree and continue" → acceptConsent(checked state); "Disagree" → exit the App.
  */
 @Composable
 fun BeaconConsentDialog(show: Boolean, onDone: () -> Unit) {
     if (!show) return
     val ctx = LocalContext.current
     val beacon = BeaconHub.enabled
-    var stats by remember { mutableStateOf(true) }  // 首次默认勾选（alpha94），可取消
+    var stats by remember { mutableStateOf(true) }  // Checked by default on first launch (alpha94), can be unchecked
     WindowDialog(show = true, title = if (beacon) tr("Please read before use") else tr("Disclaimer"),
         onDismissRequest = {}) {
         Column {
@@ -189,9 +189,9 @@ fun BeaconConsentDialog(show: Boolean, onDone: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ dialog 公告
+// ------------------------------------------------------------------ dialog announcements
 
-/** 公告类型标签：normal 不显示；important 重要公告 / risk 风险提醒 / event 活动通知（颜色同 SDK 自带弹窗） */
+/** Announcement type label: normal is not shown; important = important announcement / risk = risk alert / event = event notice (colors match the SDK built-in dialog) */
 @Composable
 private fun NoticeKindTag(n: Notice, modifier: Modifier = Modifier) {
     val (label, color) = when (n.kind) {
@@ -205,8 +205,8 @@ private fun NoticeKindTag(n: Notice, modifier: Modifier = Modifier) {
 }
 
 /**
- * 公告头图：加载成功才占位，宽度铺满，按原图比例（限制在 [minRatio]:1 ~ 3:1 之间），圆角裁切。
- * 不要再叠 heightIn：和 aspectRatio 冲突时图片会画出自身边界、盖住标题和正文（alpha93 横幅的问题）。
+ * Announcement header image: only takes up space once loaded successfully, width fills the available space, keeps the original aspect ratio (clamped between [minRatio]:1 ~ 3:1), rounded-corner crop.
+ * Do not also add heightIn: when it conflicts with aspectRatio the image is drawn beyond its own bounds, covering the title and body (the alpha93 banner problem).
  */
 @Composable
 private fun NoticeHeaderImage(n: Notice, modifier: Modifier = Modifier, minRatio: Float = 1f) {
@@ -217,7 +217,7 @@ private fun NoticeHeaderImage(n: Notice, modifier: Modifier = Modifier, minRatio
     }
 }
 
-/** 弹窗正文：类型标签 + 头图 + Markdown 正文（可滚动） */
+/** Dialog body: type label + header image + Markdown body (scrollable) */
 @Composable
 private fun NoticeBody(n: Notice) {
     Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
@@ -231,11 +231,11 @@ private fun NoticeBody(n: Notice) {
 private val KINDS = setOf("important", "risk", "event")
 
 /**
- * dialog 公告逐条弹出（强制阅读 ack 排最前）；[blocked]（变声中、同意弹窗/更新弹窗/导入中、阻断公告显示中）时不弹。
- * - 普通：可关闭；按钮点了也关闭。
- * - force=ack 强制阅读：不能点外部/返回关闭；倒计时 ackSeconds 结束后第一个按钮（缺省「我已阅读」）才可点，
- *   点了 markNoticeAcked（同一 rev 不再弹，后台改内容会重新要求确认）并打开它的链接；其余按钮只打开链接、不关闭。
- *   变声中同普通公告一样等停止后再弹（不打断通话）；被打断后再弹时倒计时重新开始。
+ * dialog announcements pop up one by one (forced-read ack first); do not pop up when [blocked] (voice conversion in progress, consent/update/import dialog in progress, blocking announcement showing).
+ * - Normal: dismissible; tapping a button also dismisses.
+ * - force=ack forced read: cannot be dismissed by tapping outside / back; the first button (defaults to "I have read it") becomes tappable only after the ackSeconds countdown ends,
+ *   tapping it calls markNoticeAcked (same rev will not pop up again; a backend content change requires confirmation again) and opens its link; other buttons only open their link without dismissing.
+ *   During voice conversion, like normal announcements, wait until it stops before popping up (do not interrupt a call); if interrupted and shown again later, the countdown restarts.
  */
 @Composable
 fun BeaconNoticeDialogs(blocked: Boolean) {
@@ -244,7 +244,7 @@ fun BeaconNoticeDialogs(blocked: Boolean) {
     if (blocked || n == null) return
     LaunchedEffect(n.id) { BeaconHub.noticeShown(n) }
     val ack = n.force == "ack"
-    // 「不再提示」：只给会重复弹的普通公告（daily / every_launch）；勾上后关闭时记下，同一版本不再弹
+    // "No longer prompt": only for normal announcements that pop up repeatedly (daily / every_launch); when checked, recorded on dismissal so the same version will not pop up again
     val canMute = !ack && n.frequency != "once"
     var mute by remember(n.id) { mutableStateOf(false) }
     val close = {
@@ -284,9 +284,9 @@ fun BeaconNoticeDialogs(blocked: Boolean) {
 }
 
 /**
- * 阻断公告（force=block，停服维护等）：生效期间盖住整个 App，返回/点外部都关不掉；
- * 按钮只打开链接（弹窗留着），「重新检查」重新拉配置（后台下线/到期即自动消失），「退出」结束 App。
- * [blocked]：变声中（不打断正在进行的通话，停止后立即弹；期间 toggleLive 拒绝开始新的变声）、导入/更新弹窗时先不弹。
+ * Blocking announcement (force=block, e.g. service shutdown maintenance): covers the whole App while in effect, back / tapping outside cannot dismiss it;
+ * buttons only open links (the dialog stays), "Recheck" re-fetches the config (automatically disappears when taken offline/expired on the backend), "Exit" ends the App.
+ * [blocked]: during voice conversion (do not interrupt an ongoing call, pop up immediately after it stops; toggleLive rejects starting new voice conversion in the meantime), defer while import/update dialogs are showing.
  */
 @Composable
 fun BeaconBlockDialog(blocked: Boolean): Boolean {
@@ -328,9 +328,9 @@ private fun NoticeButtons(n: Notice, primaryLast: Boolean, after: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ 横幅
+// ------------------------------------------------------------------ Banner
 
-/** 变声页顶部的横幅公告（style=banner 且非强制），可关闭（本次启动内不再显示）；有类型时标题前加标签，有头图时显示在正文上方 */
+/** Banner announcement at the top of the voice conversion page (style=banner and not forced), dismissible (not shown again within this launch); with a type, a label is added before the title, with a header image it is shown above the body */
 @Composable
 fun BeaconBanners() {
     if (!BeaconHub.enabled) return
@@ -346,7 +346,7 @@ fun BeaconBanners() {
                         Icon(MiuixIcons.Close, tr("Close"), tint = Dim, modifier = Modifier.size(18.dp))
                     }
                 }
-                NoticeHeaderImage(n, Modifier.padding(end = 12.dp, bottom = 8.dp), minRatio = 2.2f)  // 横幅压成宽条
+                NoticeHeaderImage(n, Modifier.padding(end = 12.dp, bottom = 8.dp), minRatio = 2.2f)  // Banner compressed into a wide strip
                 if (n.body.isNotBlank()) Text(md(n.body), fontSize = 13.sp, lineHeight = 19.sp, color = Dim, modifier = Modifier.padding(end = 12.dp))
                 if (n.buttons.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -358,8 +358,8 @@ fun BeaconBanners() {
 }
 
 /**
- * 推荐位 banner（alpha97）：外形同横幅公告，标题前固定「推广」标签，slot.image 作头图、subtitle 作正文；
- * 点卡片打开链接，关闭只隐藏这一条到当天 24:00；变声中隐藏。
+ * Promo slot banner (alpha97): same appearance as a banner announcement, fixed "Promo" label before the title, slot.image as header image, subtitle as body;
+ * tapping the card opens the link, dismissing only hides this item until 24:00 today; hidden during voice conversion.
  */
 @Composable
 fun BeaconSlotBanner(liveOn: Boolean) {
@@ -390,11 +390,11 @@ fun BeaconSlotBanner(liveOn: Boolean) {
     }
 }
 
-// ------------------------------------------------------------------ 推荐位
+// ------------------------------------------------------------------ Promo slots
 
 /**
- * 推荐位图标 / 公告头图共用的图片缓存：LruCache 按字节计（最多 maxMemory/16），失败的地址本次启动不再重试。
- * 图片来自后台上传（/v1/img/<app>/<sha256>.<ext>，单张 ≤5MB）或任意 https 地址。
+ * Shared image cache for promo slot icons / announcement header images: LruCache measured in bytes (at most maxMemory/16), failed addresses are not retried within this launch.
+ * Images come from backend uploads (/v1/img/<app>/<sha256>.<ext>, single image ≤5MB) or any https address.
  */
 private val imgCache = object : android.util.LruCache<String, ImageBitmap>(((Runtime.getRuntime().maxMemory() / 1024) / 16).toInt()) {
     override fun sizeOf(key: String, value: ImageBitmap) = (value.width * value.height * (if (value.config == androidx.compose.ui.graphics.ImageBitmapConfig.Rgb565) 2 else 4)) / 1024
@@ -408,7 +408,7 @@ private fun httpGet(url: String, limit: Int): ByteArray? = runCatching {
     }
     try {
         if (c.responseCode != 200) null else c.inputStream.use { input ->
-            // 边读边限长，超限直接放弃（不把超大文件整个读进内存）
+            // Limit length while reading; give up directly when over the limit (do not read a huge file entirely into memory)
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16384); var total = 0
             while (true) { val n = input.read(buf); if (n < 0) break; total += n; if (total > limit) return@use null; out.write(buf, 0, n) }
@@ -418,8 +418,8 @@ private fun httpGet(url: String, limit: Int): ByteArray? = runCatching {
 }.getOrNull()
 
 /**
- * 按 SponsorWall 的写法：先读尺寸，再按 2 的幂降采样到不小于 [minSide]（短边）/ [maxW]（宽）；
- * [opaque]=true 用 RGB_565 省内存（小图标），头图保留 ARGB（PNG 透明）。
+ * Following SponsorWall approach: first read the size, then downsample by powers of 2 to no smaller than [minSide] (short side) / [maxW] (width);
+ * [opaque]=true uses RGB_565 to save memory (small icons), header images keep ARGB (PNG transparency).
  */
 private suspend fun loadBeaconImage(url: String, minSide: Int, maxW: Int, opaque: Boolean): ImageBitmap? {
     if (!url.startsWith("https://") && !url.startsWith("http://")) return null
@@ -442,7 +442,7 @@ private suspend fun loadBeaconImage(url: String, minSide: Int, maxW: Int, opaque
     return bmp
 }
 
-/** 推荐位图标：短边降到 ~160px */
+/** Promo slot icon: short side downsampled to ~160px */
 private suspend fun loadSlotImage(url: String): ImageBitmap? = loadBeaconImage(url, 160, 4096, true)
 
 @Composable
@@ -456,9 +456,9 @@ private fun rememberBeaconImage(url: String?, header: Boolean): ImageBitmap? {
 }
 
 /**
- * 推荐位公共规则（三种样式共用）：变声中（[liveOn]）隐藏；SDK 关闭、该位置已被关闭或没有内容时不显示；
- * 曝光与关闭的频控在 [BeaconHub.slot] / [BeaconHub.slotViewed] / [BeaconHub.dismissSlotItem]。
- * 不要放进悬浮窗、常驻通知、Shizuku 授权/权限引导、开屏/插屏。
+ * Common promo slot rules (shared by all three styles): hidden during voice conversion ([liveOn]); not shown when the SDK is off, the slot has been dismissed, or there is no content;
+ * impression and dismissal frequency control lives in [BeaconHub.slot] / [BeaconHub.slotViewed] / [BeaconHub.dismissSlotItem].
+ * Do not place in the floating window, persistent notification, Shizuku authorization/permission guidance, or splash/interstitial screens.
  */
 @Composable
 private fun rememberSlot(position: String, liveOn: Boolean): Slot? {
@@ -489,7 +489,7 @@ private fun SlotClose(onClose: () -> Unit) {
 private fun slotImage(s: Slot): ImageBitmap? = rememberBeaconImage(s.image, header = false)
 
 /**
- * 自营推荐位卡片。position：home_bottom / file_result / about / model_download。
+ * Self-operated promo slot card. position: home_bottom / file_result / about / model_download.
  */
 @Composable
 fun BeaconSlotCard(position: String, liveOn: Boolean, modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -516,14 +516,14 @@ fun BeaconSlotCard(position: String, liveOn: Boolean, modifier: Modifier = Modif
     }
 }
 
-/** 音色仓库列表里的推荐位（repo_list）：外形同仓库音色项，标题旁带「推广」，右侧关闭 */
+/** Promo slot in the voice repository list (repo_list): same appearance as a repository voice item, with a "Promo" label beside the title and a dismiss button on the right */
 @Composable
 fun BeaconSlotRepoItem(position: String, liveOn: Boolean, modifier: Modifier) {
     val s = rememberSlot(position, liveOn) ?: return
     SlotRepoItemBody(s, modifier) { BeaconHub.dismissSlotItem(s, position) }
 }
 
-/** 多条位置里的一条（alpha91 repo_list）：曝光按 日期|id|位置 去重，关闭只隐藏这一条当天 */
+/** One item among multiple slots (alpha91 repo_list): impressions deduplicated by date|id|position, dismissing hides only this item today */
 @Composable
 fun BeaconSlotRepoItem(s: Slot, position: String, liveOn: Boolean, modifier: Modifier) {
     if (liveOn) return
@@ -554,7 +554,7 @@ private fun SlotRepoItemBody(s: Slot, modifier: Modifier, onClose: () -> Unit) {
     }
 }
 
-/** 一行文字链接（update：更新弹窗底部） */
+/** One-line text link (update: bottom of the update dialog) */
 @Composable
 fun BeaconSlotLink(position: String, liveOn: Boolean, modifier: Modifier = Modifier.fillMaxWidth()) {
     val s = rememberSlot(position, liveOn) ?: return
@@ -568,12 +568,12 @@ fun BeaconSlotLink(position: String, liveOn: Boolean, modifier: Modifier = Modif
     }
 }
 
-// ------------------------------------------------------------------ 赞赏
+// ------------------------------------------------------------------ Sponsorship
 
 /**
- * 点「赞赏支持」弹出：选档位跳爱发电（链接自动带本设备 ID，用户什么都不用填），
- * 或「已赞助？输入订单号」把网页付款 / 换机 / 重装后的设备绑上。
- * 只在 Beacon 启用时弹；本地构建直接打开爱发电。
+ * Tapping "Sponsor/support" pops up: choose a tier to jump to Afdian (the link automatically carries this device ID, the user fills in nothing),
+ * or "Already sponsored? Enter order number" to bind the device after web payment / device change / reinstall.
+ * Only pops up when Beacon is enabled; local builds open Afdian directly.
  */
 @Composable
 fun SponsorDialog(show: Boolean, onDismiss: () -> Unit) {
@@ -654,7 +654,7 @@ fun SponsorDialog(show: Boolean, onDismiss: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ 隐私说明页
+// ------------------------------------------------------------------ Privacy notes page
 
 @Composable
 fun PrivacyPage() {
@@ -677,7 +677,7 @@ fun PrivacyPage() {
     }
 }
 
-// ------------------------------------------------------------------ 反馈页
+// ------------------------------------------------------------------ Feedback page
 
 private const val MB = 1L shl 20
 private const val MAX_FILE = 8 * MB
@@ -713,7 +713,7 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf("") }
     val toast = { m: String -> Toast.makeText(ctx, m, Toast.LENGTH_LONG).show() }
-    // round9（用户 12-15 16:48）：反馈接口返回 405 时弹窗，引导去腾讯频道「bug反馈」板块
+    // round9 (user 12-15 16:48): when the feedback API returns 405, show a dialog guiding to the Tencent Channel "bug feedback" section
     var fb405 by remember { mutableStateOf(false) }
     if (fb405) WindowDialog(show = true, title = tr("Feedback not sent"), onDismissRequest = { fb405 = false }) {
         Column {

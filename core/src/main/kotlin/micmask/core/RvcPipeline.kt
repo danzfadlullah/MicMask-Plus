@@ -11,36 +11,36 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 
 data class RvcConfig(
-    /** 输出采样率。net_g 固定输出 40k，如需其它采样率由上层再重采样 */
+    /** Output sample rate. net_g always outputs 40k; resample at a higher layer for other sample rates */
     val outSampleRate: Int = 40000,
-    /** 变调半音数（RVC 的 f0_up_key） */
+    /** Pitch-shift semitones (RVC's f0_up_key) */
     val pitchShift: Float = 0f,
-    /** 检索特征混合比例（index_rate），0 = 不用 index */
+    /** Retrieval-feature blend ratio (index_rate); 0 = do not use the index */
     val indexRate: Float = 0.3f,
-    /** 无声段回落权重，<0.5 才会启用保护混合 */
+    /** Silence fallback weight; protective blending only enables below 0.5 */
     val protect: Float = 0.33f,
-    /** 说话人 id（emb_g 索引） */
+    /** Speaker id (emb_g index) */
     val sid: Int = 0,
-    /** 重叠帧数，越大拼接越平滑但越慢 */
+    /** Overlapping frames; larger means smoother splices but slower */
     val overlapFrames: Int = 64,
-    /** 检索邻居数 */
+    /** Number of retrieval neighbors */
     val topK: Int = 8,
-    /** 随机激励种子 */
+    /** Random excitation seed */
     val seed: Long = 1234L,
-    /** 记录中间产物（逐级对齐验证用），正式运行请关掉 */
+    /** Record intermediate artifacts (for stage-by-stage alignment checks); keep off in production runs */
     val captureDebug: Boolean = false,
 )
 
 /**
- * RVC 离线转换管线（全 ONNX / INT8）。与 tools/onnx_infer.py 一一对应：
+ * RVC offline conversion pipeline (all ONNX / INT8). One-to-one with tools/onnx_infer.py:
  *
- *   1. HuBERT 内容特征           (16k -> 50Hz x 768)
- *   2. faiss index 检索混合
- *   3. 最近邻上采样 x2           (50Hz -> 100Hz)
- *   4. RMVPE 音高                (mel -> onnx -> decode)
+ *   1. HuBERT content features        (16k -> 50Hz x 768)
+ *   2. faiss index retrieval blend
+ *   3. Nearest-neighbor upsample x2   (50Hz -> 100Hz)
+ *   4. RMVPE pitch                    (mel -> onnx -> decode)
  *   5. f0 -> (pitch, pitchf)
- *   6. protect 混合
- *   7. net_g 分块推理 + 重叠相加  -> 40k 波形
+ *   6. protect blend
+ *   7. net_g chunked inference + overlap-add -> 40k waveform
  */
 class RvcPipeline(
     private val env: OrtEnvironment,
@@ -53,18 +53,18 @@ class RvcPipeline(
 
     val debug = LinkedHashMap<String, Any>()
 
-    /** 分阶段耗时（毫秒），用于性能归因 */
+    /** Per-stage timings (ms), for performance attribution */
     val timings = LinkedHashMap<String, Long>()
 
-    /** net_g 的固定块长（帧），来自模型输入的静态维度 */
+    /** net_g's fixed block length (frames), from the model's static input dim */
     val blockFrames: Int by lazy {
         val info = netG.inputInfo.values.first().info as TensorInfo
         info.shape[1].toInt()
     }
 
     /**
-     * net_g 的输入名。⚠️ 不能依赖 inputInfo 这个 Map 的迭代顺序，
-     * 必须按名字取；名字不对会让波形整段跑偏（特征却完全对得上）。
+     * net_g input names. Warning: never rely on the iteration order of the inputInfo map;
+     * must look up by name -- a wrong name shifts the whole waveform while features still match perfectly.
      */
     private val nPhone = pickName(netG, "phone", 0)
     private val nLens = pickName(netG, "phone_lengths", 1)
@@ -82,16 +82,16 @@ class RvcPipeline(
         "rnd" to nRnd,
     )
 
-    /** 验证时用来喂固定的噪声块（对齐 Python 基准） */
+    /** Feeds fixed noise blocks during verification (aligned with the Python reference) */
     var rndProvider: ((block: Int) -> FloatArray?)? = null
 
     /**
-     * net_g 分块并行度（1 = 串行，与改造前行为完全一致）。
+     * net_g block parallelism (1 = serial, identical behavior to before the change).
      *
-     * 背景：实测（真机天玑 9400 / 20 秒音频 / 3 块）单次 `netG.run` 只用约 3.5 个核，
-     * 8 核里有近一半闲置。块与块之间无依赖，并发 run 可以把剩余核心用起来。
-     * 同一 OrtSession 并发 run 是 ORT 支持的用法。
-     * 数值上应与串行版【逐位一致】——每块的输入张量完全相同，只是执行顺序变了。
+     * Background: measured on a real device (Dimensity 9400 / 20 s audio / 3 blocks), a single `netG.run` uses only ~3.5 cores,
+     * leaving nearly half of the 8 cores idle. Blocks are independent, so concurrent runs can use the remaining cores.
+     * Concurrent runs on the same OrtSession are a supported ORT usage.
+     * Numerically this must be "bitwise identical" to the serial version -- each block's input tensors are exactly the same, only execution order changes.
      */
     var blockParallelism: Int = 4
 
@@ -108,7 +108,7 @@ class RvcPipeline(
         timings["hubert"] = (System.nanoTime() - t) / 1_000_000
         if (cap) debug["hubert_feat"] = flatten(feats)
 
-        // ---------- 2. index 检索混合 ----------
+        // ---------- 2. index retrieval blend ----------
         var cur = feats
         if (index != null && cfg.indexRate > 0f) {
             onProgress("音色检索", 0.25f)
@@ -120,7 +120,7 @@ class RvcPipeline(
 
         val feats0 = if (cfg.protect < 0.5f) feats else null
 
-        // ---------- 3. 最近邻上采样 x2 ----------
+        // ---------- 3. Nearest-neighbor upsample x2 ----------
         cur = Rmvpe.nearestUp2(cur)
         val up = if (feats0 != null) Rmvpe.nearestUp2(feats0) else null
         if (cap) {
@@ -128,7 +128,7 @@ class RvcPipeline(
             if (up != null) debug["feat0_interp"] = flatten(up)
         }
 
-        // ---------- 4. RMVPE 音高 ----------
+        // ---------- 4. RMVPE pitch ----------
         onProgress("提取音高", 0.5f)
         t = System.nanoTime()
         val mel = Mel.logMel(audio16k)
@@ -152,7 +152,7 @@ class RvcPipeline(
             debug["pitchf"] = pitchf
         }
 
-        // ---------- 6. protect 混合 ----------
+        // ---------- 6. protect blend ----------
         val finalFeats: Array<FloatArray>
         if (up != null) {
             val w = FloatArray(tf) { if (pitchf[it] > 0f) 1f else cfg.protect }
@@ -166,7 +166,7 @@ class RvcPipeline(
         }
         if (cap) debug["feat_final"] = flatten(finalFeats)
 
-        // ---------- 7. net_g 分块推理 ----------
+        // ---------- 7. net_g chunked inference ----------
         onProgress("合成波形", 0.6f)
         t = System.nanoTime()
         val out = runNetG(finalFeats, pitch, pitchf, cfg, tf)
@@ -232,7 +232,7 @@ class RvcPipeline(
         val acc = DoubleArray(total + upp)
         val wsum = DoubleArray(total + upp)
         val fade = overlap * upp
-        val fadeDen = maxOf(1, fade - 1).toDouble()   // 对齐 np.linspace 的分母
+        val fadeDen = maxOf(1, fade - 1).toDouble()   // matches np.linspace's denominator
         val d = feats[0].size
 
         val rng = Random(cfg.seed)
@@ -243,8 +243,8 @@ class RvcPipeline(
 
         val blockPhone = ArrayList<FloatArray>()
 
-        // ---------- 阶段 A：顺序准备每块的输入 ----------
-        // 必须顺序执行：rnd 由共享 Random 按块序生成，顺序一变激励就全变了。
+        // ---------- Stage A: prepare each block's inputs sequentially ----------
+        // Must run sequentially: rnd is generated by a shared Random in block order; any reordering changes all excitation noise.
         class Blk(
             val s: Int, val n: Int, val e: Int,
             val phone: FloatArray, val pitch: LongArray,
@@ -269,7 +269,7 @@ class RvcPipeline(
             }
             fillRnd(rng, rndBuf, nblk)
             if (cap) blockPhone.add(phoneBuf.copyOf())
-            // 每块独占输入缓冲，避免并发 run 时互相踩内存
+            // Each block owns its input buffers exclusively, avoiding cross-talk under concurrent runs
             blocks.add(
                 Blk(s, n, e, phoneBuf.copyOf(), pitchBuf.copyOf(), pitchfBuf.copyOf(), rndBuf.copyOf())
             )
@@ -278,7 +278,7 @@ class RvcPipeline(
             s += hop
         }
 
-        // ---------- 阶段 B：分块推理（blockParallelism > 1 时并发） ----------
+        // ---------- Stage B: chunked inference (concurrent when blockParallelism > 1) ----------
         val results = arrayOfNulls<FloatArray>(blocks.size)
         val nThr = blockParallelism.coerceIn(1, maxOf(1, blocks.size))
         if (nThr <= 1) {
@@ -307,7 +307,7 @@ class RvcPipeline(
             }
         }
 
-        // ---------- 阶段 C：顺序重叠相加 ----------
+        // ---------- Stage C: sequential overlap-add ----------
         val blockAudio = ArrayList<FloatArray>()
         val blockLens = ArrayList<Int>()
         for ((idx, b) in blocks.withIndex()) {
@@ -359,7 +359,7 @@ class RvcPipeline(
         return out
     }
 
-    /** 单块 net_g 推理。并发调用时各块持有独立输入缓冲，互不共享。 */
+    /** Single-block net_g inference. Under concurrent calls each block holds its own input buffers, never shared. */
     private fun runNetGBlock(
         phone: FloatArray,
         pitch: LongArray,
@@ -400,9 +400,9 @@ class RvcPipeline(
     }
 
     /**
-     * 噪声激励 rnd = randn(1,192,T0) * 0.66666。
-     * 这个 0.66666 是原版 PyTorch 内部的缩放，而 ONNX 版噪声由外部传入且不乘
-     * （官方 onnx_inference.py 也漏了）—— 不补 cos 会掉到 0.87。
+     * Noise excitation rnd = randn(1,192,T0) * 0.66666.
+     * That 0.66666 is an internal scaling of the original PyTorch version, while the ONNX version takes noise from outside with no multiplication
+     * (the official onnx_inference.py misses it too) -- without the compensation, cos drops to 0.87.
      */
     private fun fillRnd(rng: Random, buf: FloatArray, block: Int) {
         val provided = rndProvider?.invoke(block)
@@ -430,7 +430,7 @@ class RvcPipeline(
     }
 
     private companion object {
-        /** 优先按名字取；名字不在就退回按位置取（保证老模型也能跑） */
+        /** Prefer lookup by name; fall back to position when the name is absent (so old models still run) */
         fun pickName(session: OrtSession, preferred: String, idx: Int): String {
             val keys = session.inputInfo.keys.toList()
             return if (keys.contains(preferred)) preferred else keys.getOrElse(idx) { preferred }

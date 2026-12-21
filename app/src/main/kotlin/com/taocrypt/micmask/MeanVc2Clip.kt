@@ -4,9 +4,9 @@ import android.content.Context
 import java.io.File
 
 /**
- * MeanVC2 试听素材与 WAV 输出（「提取音色」页的试听用）。
- * 输入：内置 CC0 男声（assets/meanvc2/src_male16.pcm，16 kHz 单声道 int16 LE）。
- * 原 P0「实验：MeanVC2 测速」（MeanVc2Bench）已随设置里的入口一并删除，这里只留试听还在用的两个函数。
+ * MeanVC2 preview material and WAV output (for preview on the "extract voice" page).
+ * Input: built-in CC0 male voice (assets/meanvc2/src_male16.pcm, 16 kHz mono int16 LE).
+ * The old P0 "Experimental: MeanVC2 benchmark" (MeanVc2Bench) was deleted together with its Settings entry; only the two functions still used by preview remain here.
  */
 object MeanVc2Clip {
     internal fun source(ctx: Context): FloatArray {

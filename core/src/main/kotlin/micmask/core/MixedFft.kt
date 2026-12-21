@@ -5,18 +5,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 固定长度的混合基数复数 FFT（Stockham 自动排序，基数 4/2/3/5），供 [FormantEnvShifter] 用。
+ * Fixed-length mixed-radix complex FFT (Stockham auto-sorting, radices 4/2/3/5), for [FormantEnvShifter].
  *
- * 为什么不直接用 [Fft]：那个只支持 2 的幂，旋转因子缓存在全局 HashMap（多线程同时首次取不同长度不安全），
- * 每次还要现算位反转。共振峰移相器在合成线程里每 10 ms 要做四十多次变换，长度是 48k 下的 960 / 480
- * （n_fft = 1920 = 4 × 10 ms，正好让帧移等于 RVC 的 480 样本、块长是帧移整数倍，不多一个帧移的缓冲延迟），
- * 所以这里按实例预计算每一级的旋转因子，计算时不分配内存。实例不是线程安全的：一个线程一个实例。
+ * Why not use [Fft] directly: it only supports powers of 2, caches twiddle factors in a global HashMap (unsafe when multiple threads first fetch different lengths concurrently),
+ * and recomputes bit-reversal each time. The formant shifter runs on the synthesis thread and needs 40+ transforms every 10 ms, at lengths 960 / 480 at 48k
+ * (n_fft = 1920 = 4 x 10 ms, conveniently making the hop equal RVC's 480 samples with block length a hop multiple, adding no extra hop of buffering delay),
+ * so here each instance precomputes every stage's twiddle factors and allocates nothing while computing. Instances are not thread-safe: one instance per thread.
  *
- * 约定：正变换 X[k] = Σ x[j]·e^{-2πijk/n}，不做归一化。
+ * Convention: forward transform X[k] = Sum x[j]*e^{-2pijkn}, no normalization.
  */
 class MixedFft(val n: Int) {
     private val radices: IntArray
-    /** 每一级的旋转因子：下标 j*(p-1)+(k-1) 处为 e^{-2πi·j·k/len}，len 为该级子序列长度 */
+    /** Per-stage twiddle factors: entry j*(p-1)+(k-1) holds e^{-2pi*i*j*k/len}, len = that stage's subsequence length */
     private val twRe: Array<DoubleArray>
     private val twIm: Array<DoubleArray>
     private val bRe = DoubleArray(n)
@@ -47,7 +47,7 @@ class MixedFft(val n: Int) {
         }
     }
 
-    /** 原地正变换（re/im 长度必须为 n） */
+    /** In-place forward transform (re/im length must be n) */
     fun forward(re: DoubleArray, im: DoubleArray) {
         require(re.size >= n && im.size >= n)
         if (n == 1) return
@@ -112,7 +112,7 @@ class MixedFft(val n: Int) {
                         }
                     }
                 }
-                else -> { // 5：直接做 5 点 DFT（只有一级，开销可忽略）
+                else -> { // 5: direct 5-point DFT (only one such stage, negligible cost)
                     for (j in 0 until m) for (q in 0 until s) {
                         val o = q + s * (p * j)
                         for (k in 0 until p) {
@@ -147,8 +147,8 @@ class MixedFft(val n: Int) {
 }
 
 /**
- * 实信号 FFT（长度 n 偶数，内部用 n/2 点复数 FFT + 拆分）。正变换输出 n/2+1 个 bin；
- * [inverse] 是归一化逆变换（inverse(forward(x)) = x）。
+ * Real-signal FFT (even length n, internally an n/2-point complex FFT + split). Forward outputs n/2+1 bins;
+ * [inverse] is the normalized inverse transform (inverse(forward(x)) = x).
  */
 class RealFft(val n: Int) {
     init { require(n >= 2 && n % 2 == 0) { "实 FFT 长度必须为偶数" } }
@@ -173,7 +173,7 @@ class RealFft(val n: Int) {
         }
     }
 
-    /** 由 n/2+1 个 bin 还原实信号（含 1/n 归一化） */
+    /** Reconstructs the real signal from n/2+1 bins (includes 1/n normalization) */
     fun inverse(re: DoubleArray, im: DoubleArray, out: DoubleArray) {
         for (k in 0 until h) {
             val xr = re[k]; val xi = im[k]; val yr = re[h - k]; val yi = -im[h - k]
@@ -182,7 +182,7 @@ class RealFft(val n: Int) {
             val c = cw[k]; val s = sw[k]
             // Fo = d · e^{+2πik/n}
             val fr = dr * c - di * s; val fi = dr * s + di * c
-            // Z = Fe + i·Fo，再取共轭做正变换 = 逆变换
+            // Z = Fe + i*Fo, then conjugate + forward transform = inverse transform
             zr[k] = er - fi; zi[k] = -(ei + fr)
         }
         fft.forward(zr, zi)
@@ -192,9 +192,9 @@ class RealFft(val n: Int) {
 }
 
 /**
- * DCT-I（长度 m+1，m 为偶数）：X[k] = ½(x[0] + (-1)^k x[m]) + Σ_{j=1}^{m-1} x[j]·cos(πjk/m)。
- * 用 m 点实 FFT（内部 m/2 点复数 FFT）算，比直接对 2m 点偶延拓做 FFT 省一半。
- * 两次 DCT-I = (m/2) × 原序列。对称实谱 ↔ 实倒谱的往返正好是它（见 [FormantEnvShifter]）。
+ * DCT-I (length m+1, m even): X[k] = 0.5*(x[0] + (-1)^k x[m]) + Sum_{j=1}^{m-1} x[j]*cos(pi*j*k/m).
+ * Computed with an m-point real FFT (internally an m/2-point complex FFT), half the cost of FFT-ing the 2m-point even extension directly.
+ * Two DCT-Is = (m/2) x the original sequence. The symmetric real-spectrum <-> real-cepstrum round trip is exactly this (see [FormantEnvShifter]).
  */
 class Dct1(val m: Int) {
     init { require(m >= 4 && m % 2 == 0) }
@@ -205,7 +205,7 @@ class Dct1(val m: Int) {
     private val sinT = DoubleArray(m) { sin(PI * it / m) }
     private val cosT = DoubleArray(m) { cos(PI * it / m) }
 
-    /** x、out 长度 m+1；可以是同一个数组 */
+    /** x and out have length m+1; they may be the same array */
     fun transform(x: DoubleArray, out: DoubleArray) {
         val x0 = x[0]; val xm = x[m]
         y[0] = 0.5 * (x0 + xm)

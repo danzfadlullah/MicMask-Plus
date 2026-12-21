@@ -9,13 +9,13 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * FCPE（torchfcpe 0.0.4 自带 fcpe_c_v001，MIT，© 2023 CN_ChiTu）的 log-mel 前端。
- * 与现有 [Mel]（RMVPE 用）不同的地方（逐项对齐 torchfcpe.mel_extractor.MelModule，keyshift=0）：
- *  - Slaney 梅尔刻度（librosa 默认 htk=False）+ slaney 面积归一化，fmin=0、fmax=8000
- *  - 不居中：左右各反射填充 432 = (1024-160)/2；只有右填充 ≥ 信号长度时改补零
- *  - 幅度 sqrt(re²+im²+1e-9)，log(clamp(1e-5))
- *  - 帧数 1+(N+864-1024)/160，再按 N/160+1 截断或补最后一帧（与 RMVPE 同为 100 帧/秒，1.02 s 窗口 103 帧）
- *  - 输出按 [T][128] 时间在前展平，不补到 32 的倍数
+ * Log-mel frontend for FCPE (torchfcpe 0.0.4's bundled fcpe_c_v001, MIT, (c) 2023 CN_ChiTu).
+ * Differences from the existing [Mel] (used by RMVPE), item by item aligned with torchfcpe.mel_extractor.MelModule, keyshift=0:
+ *  - Slaney mel scale (librosa default htk=False) + slaney area normalization, fmin=0, fmax=8000
+ *  - Not centered: reflect-pad 432 = (1024-160)/2 on each side; only when the right pad >= signal length switch to zero padding
+ *  - Magnitude sqrt(re^2+im^2+1e-9), log(clamp(1e-5))
+ *  - Frame count 1+(N+864-1024)/160, then truncate or repeat the last frame to N/160+1 (100 frames/s like RMVPE; 103 frames for a 1.02 s window)
+ *  - Output flattened time-major as [T][128], not padded to a multiple of 32
  */
 object FcpeMel {
     const val SR = 16000
@@ -31,7 +31,7 @@ object FcpeMel {
 
     private val hann: DoubleArray by lazy { DoubleArray(N_FFT) { 0.5 - 0.5 * cos(2.0 * PI * it / N_FFT) } }
 
-    // librosa.hz_to_mel / mel_to_hz（htk=False，Slaney）
+    // librosa.hz_to_mel / mel_to_hz (htk=False, Slaney)
     private const val F_SP = 200.0 / 3
     private const val MIN_LOG_HZ = 1000.0
     private const val MIN_LOG_MEL = MIN_LOG_HZ / F_SP
@@ -62,14 +62,14 @@ object FcpeMel {
         Sparse(start, w)
     }
 
-    /** torch F.pad(mode="reflect")：边界样本不重复 */
+    /** torch F.pad(mode="reflect"): boundary samples are not repeated */
     private fun reflect(i: Int, n: Int): Int {
         var k = i
         while (k < 0 || k >= n) { if (k < 0) k = -k; if (k >= n) k = 2 * (n - 1) - k }
         return k
     }
 
-    /** 16 kHz 单声道 → log-mel，按 [T][128] 展平（T = [frames]） */
+    /** 16 kHz mono -> log-mel, flattened as [T][128] (T = [frames]) */
     fun logMel(x: FloatArray): FloatArray {
         val n = x.size
         require(n > 1) { "音频太短" }
@@ -100,25 +100,25 @@ object FcpeMel {
                 out[o + m] = ln(max(acc, CLAMP)).toFloat()
             }
         }
-        // 帧数不足：补最后一帧
+        // Too few frames: repeat the last frame
         for (fr in nf until t) System.arraycopy(out, (nf - 1) * N_MELS, out, fr * N_MELS, N_MELS)
         return out
     }
 }
 
-/** FCPE salience [T][360] → f0（Hz，0 = 清音）；local_argmax 解码，与 RVC 实时 / torchfcpe infer(decoder_mode="local_argmax", threshold=0.006) 一致 */
+/** FCPE salience [T][360] -> f0 (Hz, 0 = unvoiced); local_argmax decoding, consistent with RVC realtime / torchfcpe infer(decoder_mode="local_argmax", threshold=0.006) */
 object Fcpe {
     const val N_CLASS = 360
-    /** RVC WebUI / Applio 实时的取值。阈值很宽松，气声也可能判浊；真机试听后再决定要不要调高 */
+    /** Value used by RVC WebUI / Applio realtime. The threshold is very lenient and breathy sounds may be judged voiced; decide whether to raise it after listening on a real device */
     const val THRESH = 0.006f
 
-    /** cent 表：linspace(1200·log2(32.70/10), 1200·log2(1975.5/10), 360) */
+    /** cent table: linspace(1200*log2(32.70/10), 1200*log2(1975.5/10), 360) */
     private val cents: DoubleArray by lazy {
         val a = 1200.0 * ln(32.70 / 10) / ln(2.0); val b = 1200.0 * ln(1975.5 / 10) / ln(2.0)
         DoubleArray(N_CLASS) { a + (b - a) * it / (N_CLASS - 1) }
     }
 
-    /** [sal] 按 [T][360] 展平；argmax ±4 格（越界钳到 0 / 359，不补零）加权平均音分；max ≤ [thr] 判清音 */
+    /** [sal] flattened as [T][360]; weighted-average cents over argmax +/-4 bins (clamped to 0 / 359, no zero padding); max <= [thr] judged unvoiced */
     fun decode(sal: FloatArray, t: Int, thr: Float = THRESH): FloatArray {
         val c = cents
         val f0 = FloatArray(t)

@@ -34,7 +34,7 @@ private val CoverPagePad = PaddingValues(horizontal = 12.dp)
 
 private val CoverSummary @Composable get() = MiuixTheme.colorScheme.onSurfaceVariantSummary
 
-/** fork: 歌曲翻唱页 —— 导入歌曲 → 自动分离人声 → 换声 → 与伴奏混音 → 导出 WAV/MP3 */
+/** fork: song cover page —— import a song → automatically separate vocals → change voice → mix with the accompaniment → export WAV/MP3 */
 @Composable
 fun CoverPage(vm: MainViewModel, st: UiState) {
     val ctx = LocalContext.current

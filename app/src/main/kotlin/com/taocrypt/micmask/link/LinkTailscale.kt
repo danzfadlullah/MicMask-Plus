@@ -20,7 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
-/** 远程连接（Tailscale，实验）界面状态 */
+/** Remote connection (Tailscale, experimental) UI state */
 data class TsUi(
     val enabled: Boolean = false,
     val phase: Int = LinkTailscale.OFF,
@@ -33,26 +33,26 @@ data class TsUi(
     val peers: List<TsPeer> = emptyList(),
     val pluginVersion: String = "",
     val health: List<String> = emptyList(),
-    /** 开关关着也要显示的提示（插件崩溃后自动停用等） */
+    /** Hints to show even with the switch off (e.g. after the plugin crashed and auto-disabled) */
     val notice: String = "",
 )
 
 /**
- * 手机端「远程连接（Tailscale，实验）」（第 5 轮，与电脑版 DeskTailscale 同一套做法）：
- *  - 插件**在线下载、不内置**：按 GitHub Release「[PLUGIN_TAG]」的 manifest.json 下载 android-arm64-v8a 的 .so 到 App 私有目录
- *    （filesDir/plugins/tailscale/<版本>/），下载顺序与应用内更新相同（用户镜像 / 直连与候选镜像测速），按清单里的 SHA-256 与大小校验，
- *    加载前再校验一次；清单优先直连 GitHub，直连不通时要求至少两个镜像返回完全相同的清单。Release 未发布（404）时提示「插件尚未发布」。
- *  - 登录：节点给出 login.tailscale.com 网址，用系统浏览器打开；也支持自建 Headscale（控制服务器地址）。遥测上传关（插件默认）。
- *  - Android 不能在 Go 里枚举网卡：启动后与每次网络变化时把 java.net 网卡列表交给插件（setInterfaces）。
- *  - 接入共享协议：在线后把插件侧共用的 [TsLinkAdapter] 设为 [TsBridge.current] → 本机 tailnet 地址并入「本机地址」与二维码，
- *    接收端口经 expose 暴露到 tailnet，发送连 tailnet 地址时经插件 dial 的本机端口；发送卡列出 tailnet 里的设备（tailnet 没有组播，搜不到 mDNS）。
- *  - 节点跑在 App 进程里，靠传音的前台服务保活；App 被冻结 / 杀掉时 tailnet 连接会断（见 plugins/tailscale/README.md「Android 注意事项」）。
- *  - 2.1.1-alpha.17：插件 .so 只在独立进程 :ts 里加载（[TsService] / [RemoteTsNode]），插件崩溃不再带崩 App；
- *    alpha.16 在主进程里加载，Go 运行时一出事整个 App 闪退，且启动时自动加载导致每次打开都闪退。
+ * Phone-side "Remote connection (Tailscale, experimental)" (round 5, same approach as the PC-side DeskTailscale):
+ *  - The plugin is **downloaded online, not bundled**: per the GitHub Release "[PLUGIN_TAG]" manifest.json, download the android-arm64-v8a .so into the app-private directory
+ *    (filesDir/plugins/tailscale/<version>/), in the same order as in-app updates (user mirror / direct connection, with candidate-mirror speed tests), verified against the SHA-256 and size in the manifest,
+ *    and verified once more before loading; the manifest prefers a direct connection to GitHub, and when the direct connection fails at least two mirrors must return an identical manifest. When the Release is unpublished (404), show "plugin not yet published".
+ *  - Login: the node gives a login.tailscale.com URL, opened in the system browser; a self-hosted Headscale (control-server URL) is also supported. Telemetry upload off (plugin default).
+ *  - Android cannot enumerate network interfaces inside Go: after startup and on every network change, hand the java.net interface list to the plugin (setInterfaces).
+ *  - Joins the shared protocol: once online, set the plugin-side shared [TsLinkAdapter] as [TsBridge.current] -> this device's tailnet address joins "local addresses" and the QR code,
+ *    the receive port is exposed to the tailnet via expose, and sending to a tailnet address goes through the plugin's dialed local port; the send card lists tailnet devices (the tailnet has no multicast, so mDNS finds nothing).
+ *  - The node runs in the app process, kept alive by the link foreground service; if the app is frozen / killed the tailnet connection drops (see "Android notes" in plugins/tailscale/README.md).
+ *  - 2.1.1-alpha.17: the plugin .so loads only in the separate :ts process ([TsService] / [RemoteTsNode]); a plugin crash no longer takes the app down with it;
+ *    alpha.16 loaded it in the main process, so any Go runtime failure crashed the whole app, and auto-loading at startup crashed it on every launch.
  */
 @SuppressLint("StaticFieldLeak")
 object LinkTailscale {
-    /** 插件 Release 标签（发插件时改这里，与电脑版 DeskTailscale.PLUGIN_TAG 一致；暂无该 Release 时界面显示「插件尚未发布」） */
+    /** Plugin Release tag (change here when publishing the plugin, kept consistent with the PC-side DeskTailscale.PLUGIN_TAG; while that Release does not exist the UI shows "plugin not yet published") */
     const val PLUGIN_TAG = "ts-plugin-v0.1.1"
     const val MANIFEST_GH = "https://github.com/Taocrypt/MicMask/releases/download/$PLUGIN_TAG/manifest.json"
     const val TERMS = "https://tailscale.com/terms"
@@ -60,7 +60,7 @@ object LinkTailscale {
 
     const val OFF = 0; const val CHECKING = 1; const val NOT_PUBLISHED = 2; const val DOWNLOADING = 3; const val STARTING = 4
     const val NEEDS_LOGIN = 5; const val RUNNING = 6; const val ERROR = 7
-    /** 开关开着，但本次启动没有自动启动节点（安全模式 / 本版本还没确认插件能正常跑），点「启动」 */
+    /** Switch on, but the node was not auto-started this launch (safe mode / this version has not yet confirmed the plugin runs normally); tap "Start" */
     const val PAUSED = 8
 
     private val _state = MutableStateFlow(TsUi())
@@ -69,7 +69,7 @@ object LinkTailscale {
 
     @Volatile private var app: Context? = null
     @Volatile private var node: TsNode? = null
-    /** :ts 进程里的插件宿主（2.1.1-alpha.17：插件不再加载进主进程） */
+    /** Plugin host in the :ts process (2.1.1-alpha.17: the plugin no longer loads into the main process) */
     @Volatile private var remote: RemoteTsNode? = null
     @Volatile private var adapter: TsLinkAdapter? = null
     @Volatile private var gen = 0
@@ -84,15 +84,15 @@ object LinkTailscale {
     private val dir: File get() = File(app!!.filesDir, "plugins/tailscale").apply { mkdirs() }
     private val stateDir get() = File(dir, "state")
 
-    /** 本机能不能用（只有 arm64 手机有插件版本） */
+    /** Whether this device can use it (only arm64 phones have a plugin build) */
     fun supported(): Boolean = TsPlugin.platformId() != null
 
     /**
-     * App 启动（LinkHub.init）。2.1.1-alpha.17 起：
-     *  - 上次插件在加载 / 启动中把进程带崩了（:ts 进程留下的组件标记）→ 自动关掉开关并提示；
-     *  - 安全模式，或本版本 App + 这份插件还没确认能正常跑起来（ts_ok）→ 不自动启动，只显示「启动」；
-     *    alpha.16 装了插件后覆盖安装新版本时走这条，保证能打开 App（不用清数据）；
-     *  - 否则延迟 3 秒在 :ts 进程里启动（不在主进程启动路径上加载任何原生库）。
+     * App startup (LinkHub.init). Since 2.1.1-alpha.17:
+     *  - The plugin crashed the process while loading / starting last time (component marker left by the :ts process) -> turn the switch off automatically and show a hint;
+     *  - Safe mode, or this app version + this plugin have not yet been confirmed to run normally (ts_ok) -> do not auto-start, only show "Start";
+     *    alpha.16 installing the plugin then overwriting with a new version takes this path, guaranteeing the app still opens (no data wipe needed);
+     *  - Otherwise start in the :ts process after a 3-second delay (no native library is loaded on the main-process startup path).
      */
     fun init(ctx: Context) {
         if (app != null) return
@@ -119,7 +119,7 @@ object LinkTailscale {
         }
     }
 
-    /** 已知崩溃原因的人话说明（其余原样给出 panic 行） */
+    /** Plain-language explanation of known crash causes (everything else is shown as the raw panic line) */
     private fun reasonText(panic: String): String = when {
         "no safe place found to store log state" in panic -> tr("The plugin could not find a writable log directory ({0}). This version prepares the directories before starting the plugin; tap Retry, and export logs if it still fails", panic)
         else -> panic
@@ -130,7 +130,7 @@ object LinkTailscale {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_LONG).show() } }, 1500)
     }
 
-    /** :ts 进程死了（插件崩溃 / 被系统杀）：主进程不受影响；加载 / 启动中死的自动关开关 */
+    /** The :ts process died (plugin crash / killed by the system): the main process is unaffected; dying during loading/startup auto-turns the switch off */
     private fun onHostDied(r: RemoteTsNode) {
         if (remote !== r) return
         remote = null
@@ -142,7 +142,7 @@ object LinkTailscale {
         node = null
         dropAdapter(); unwatchNet()
         LinkHub.refreshIps()
-        // 第 6 轮：读 :ts 的 stderr 最后一个 panic 行，给出具体原因（alpha.17 实测：logpolicy「no safe place found to store log state」）
+        // Round 6: read the last panic line of :ts's stderr and give the concrete cause (alpha.17 measured: logpolicy "no safe place found to store log state")
         val why = TsProc.lastPanic(ctx.filesDir)
         if (why != null) L.w("传音：Tailscale：插件崩溃原因：$why")
         val whyUi = why?.let { reasonText(it) }
@@ -152,11 +152,11 @@ object LinkTailscale {
                 else tr("The Tailscale plugin crashed while loading, so remote connection was turned off (the app itself is fine). Export logs in Settings › Logs and send them to the developer.")) }
             if (wasOn) toastLater(tr("The Tailscale plugin crashed; remote connection was turned off"))
         } else if (wasOn) upd { it.copy(phase = ERROR, progress = -1f, loginUrl = null, message = if (whyUi != null) tr("Plugin crashed: {0}. Tap Retry to start again", whyUi) else tr("The plugin process quit unexpectedly (possibly a crash). Tap \"Retry\" to start it again")) }
-        // 系统要过一会儿才记下退出原因：稍后整理成崩溃报告（含 :ts 的 stderr 尾部）
+        // The system takes a moment to record the exit reason: shortly after, assemble it into a crash report (including the tail of :ts's stderr)
         Thread({ runCatching { Thread.sleep(2000); CrashGuard.collectExits(ctx) } }, "mm-ts-exit").apply { isDaemon = true; start() }
     }
 
-    /** 拿到（必要时拉起）:ts 进程并加载插件 */
+    /** Obtain (starting if needed) the :ts process and load the plugin */
     private fun host(inst: TsPlugin.Installed): TsNode {
         val ctx = app ?: throw IllegalStateException("not initialized")
         val r = remote?.takeIf { !it.dead } ?: RemoteTsNode.connect(ctx) { remote?.let { onHostDied(it) } }.also { remote = it }
@@ -165,10 +165,10 @@ object LinkTailscale {
         return r
     }
 
-    /** tailnet 地址或名字（规则在共享适配层） */
+    /** Tailnet address or name (rules live in the shared adapter layer) */
     fun isTailnet(host: String): Boolean = TsLinkAdapter.isTailnet(host, _state.value.peers)
 
-    /** 用户打开开关（已同意说明）：没装插件就下载，然后启动节点 */
+    /** User turned the switch on (notes already accepted): download the plugin if absent, then start the node */
     fun enable() {
         if (app == null) return
         prefs()?.edit()?.putBoolean("ts_on", true)?.apply()
@@ -177,7 +177,7 @@ object LinkTailscale {
         Thread({ runCatching { bringUp(g, true) }.onFailure { fail(g, it) } }, "mm-ts").apply { isDaemon = true; start() }
     }
 
-    /** 关掉：停节点（保留登录状态与插件，下次打开不用重新下载 / 登录） */
+    /** Turn off: stop the node (keep login state and plugin; next time neither re-download nor re-login is needed) */
     fun disable() {
         prefs()?.edit()?.putBoolean("ts_on", false)?.apply(); gen++
         val b = node
@@ -187,14 +187,14 @@ object LinkTailscale {
         if (b != null) Thread({ runCatching { b.stop() }.onFailure { log("停止出错：${it.message}") }; log("已停止（登录状态保留）") }, "mm-ts-stop").apply { isDaemon = true; start() }
     }
 
-    /** 登出 tailnet 并删除插件与状态文件（已加载的 .so 要重启 App 后才从磁盘删掉） */
+    /** Log out of the tailnet and delete the plugin and state files (a loaded .so is removed from disk only after an app restart) */
     fun logoutAndRemove() {
         val b = node
         disable()
         setConsented(false)
         Thread({
             runCatching { b?.logout(true) }.onFailure { log("登出出错：${it.message}") }
-            // 结束 :ts 进程：已加载的 .so 随之卸掉，删文件后下次打开开关重新下载、不用重启 App
+            // End the :ts process: the loaded .so is unloaded with it, so after deleting the files re-enabling the switch re-downloads without an app restart
             remote?.let { r -> remote = null; r.kill() }
             node = null
             runCatching { TsPlugin.uninstall(dir, keepState = false) }
@@ -251,7 +251,7 @@ object LinkTailscale {
         runCatching { b.setLogFile(File(ctx.filesDir, "logs/tailscale-plugin.log").also { it.parentFile?.mkdirs() }.path) }
         upd { it.copy(phase = STARTING, progress = -1f, pluginVersion = ver, message = tr("Starting the node…")) }
         val host = TsLinkAdapter.hostName(LinkHub.deviceName(), "micmask-phone")
-        // 启动前先给一次网卡列表：插件 netmon 一上来就用真实列表，不走「拨 8.8.8.8 猜出口地址」的合成网卡
+        // Hand over the interface list once before starting: the plugin's netmon uses the real list from the outset instead of a synthetic interface guessed by "dialing 8.8.8.8"
         runCatching { b.setInterfaces(TsInterfaces.currentJson()) }
         val url = b.start(stateDir.path, host, null, controlUrl.ifBlank { null }, ephemeral = false, waitMs = 15_000)
         runCatching { b.setInterfaces(TsInterfaces.currentJson()) }
@@ -260,7 +260,7 @@ object LinkTailscale {
         poll(g, b)
     }
 
-    /** 网络变化时把网卡列表交给插件（Android 上 Go 自己枚举不了） */
+    /** Hand the interface list to the plugin on network changes (Go cannot enumerate interfaces itself on Android) */
     private fun watchNet(b: TsNode) {
         val cm = app?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         unwatchNet()
@@ -278,7 +278,7 @@ object LinkTailscale {
         runCatching { (app?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.unregisterNetworkCallback(cb) }
     }
 
-    /** 状态轮询：登录前 2 秒一次，在线后 5 秒一次（含 peers） */
+    /** Status polling: every 2 seconds before login, every 5 seconds once online (including peers) */
     private fun poll(g: Int, b: TsNode) {
         var wasRunning = false
         var okMarked = false
@@ -287,7 +287,7 @@ object LinkTailscale {
             if (g != gen) return
             if (!okMarked && (st.running || st.loginUrl != null)) {
                 okMarked = true
-                // 本版本 App + 这份插件能正常跑：之后启动 App 时才自动启动
+                // This app version + this plugin run normally: auto-start on later app launches from now on
                 runCatching { val ctx = app!!; TsPlugin.installed(dir)?.let { prefs()?.edit()?.putString("ts_ok", "${CrashGuard.versionCode(ctx)}:${it.sha256}")?.apply() } }
             }
             val peers = st.peers.sortedWith(compareByDescending<TsPeer> { it.online }.thenBy { it.name })
@@ -313,12 +313,12 @@ object LinkTailscale {
         val s = _state.value
         log("在线：tailnet ${s.tailnet.ifEmpty { "?" }}，本机 ${s.ips.joinToString()}（${s.selfName}），peers ${s.peers.size}")
         LinkHub.refreshIps()
-        // 接收已开着（端口先于插件监听）：补一次暴露；之后开接收时由共享协议的 MmLinkServer.start 调 expose
+        // Receive already open (the port listened before the plugin): expose once more; later receive starts call expose via the shared protocol's MmLinkServer.start
         if (LinkHub.state.value.rxOn && LinkHub.proto == LinkHub.PROTO_MM)
             runCatching { if (a.expose(MmLink.DEFAULT_PORT)) log("端口 ${MmLink.DEFAULT_PORT} 已暴露到 tailnet（TCP + UDP）") }.onFailure { log("暴露端口失败：${it.message}") }
     }
 
-    // ------------------------------------------------------------ 清单
+    // ------------------------------------------------------------ Manifest
 
     private fun get(url: String, timeoutMs: Int): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -332,7 +332,7 @@ object LinkTailscale {
         } finally { c.disconnect() }
     }
 
-    /** 直连 GitHub 取清单；404 = 未发布。直连不通时要两个不同镜像给出相同内容（防止单个镜像篡改 sha256） */
+    /** Fetch the manifest directly from GitHub; 404 = unpublished. When the direct connection fails, two different mirrors must return identical content (to stop a single mirror tampering with the sha256) */
     private fun fetchManifest(gh: String = MANIFEST_GH): TsPlugin.Manifest {
         val ctx = app!!
         val direct = runCatching { get(gh, 8000) }

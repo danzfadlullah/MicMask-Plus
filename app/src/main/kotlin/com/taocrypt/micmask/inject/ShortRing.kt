@@ -8,7 +8,7 @@ internal inline fun ShortRing.pullForSession(maxSamples: Int, current: () -> Boo
     result
 }
 
-/** 简单的线程安全 16bit 环形缓冲（满了丢最旧的）。 */
+/** Simple thread-safe 16-bit ring buffer (drops the oldest when full). */
 class ShortRing(cap: Int) {
     init { require(cap > 0) }
     private val buf = ShortArray(cap)
@@ -45,7 +45,7 @@ class ShortRing(cap: Int) {
         writtenSamples += len
     }
 
-    /** 读最多 len 个，返回实际个数 */
+    /** Read at most len samples, returning the actual count */
     @Synchronized fun read(dst: ShortArray, off: Int, len: Int): Int {
         require(off in 0..dst.size && len in 0..dst.size - off)
         val k = minOf(len, n)
@@ -73,8 +73,8 @@ class ShortRing(cap: Int) {
     }
 
     /**
-     * after-211：AI 静音块常输出底噪而不是纯 0，[trimSilentPrefix] 裁不动，积压一直挂 1 s 以上（vivo V2417A 日志「丢掉 0ms」刷屏）。
-     * 按 [frame] 个样本一帧从开头数「峰值 ≤ [peakMax]」的安静帧，整帧裁掉，最多 [maxDrop]，裁后至少留 [keep]。返回实际丢掉的样本数
+     * after-211: AI silence blocks often output ground noise rather than pure 0, so [trimSilentPrefix] cannot trim them and the backlog stays stuck above 1 s (vivo V2417A log spammed with "dropped 0ms").
+     * Count quiet frames of [frame] samples from the head whose "peak ≤ [peakMax]", drop whole frames, at most [maxDrop], keeping at least [keep] after trimming. Returns the actual number of samples dropped
      */
     @Synchronized fun trimQuietPrefix(keep: Int, maxDrop: Int, frame: Int, peakMax: Int): Int {
         require(keep >= 0 && maxDrop >= 0 && frame > 0 && peakMax >= 0)
@@ -92,8 +92,8 @@ class ShortRing(cap: Int) {
     }
 
     /**
-     * 输入排队上限（rt-overload）：保留最前面 [keepHead] 个样本，丢掉其后的 [drop] 个（积压里最旧的一段），
-     * 接缝前 [fade] 个样本线性淡出、接缝后 [fade] 个淡入。计入 [trimmedSamples]（录制预览按它对齐）。返回实际丢掉的样本数
+     * Input queue limit (rt-overload): keep the first [keepHead] samples, drop the following [drop] (the oldest chunk of the backlog),
+     * linearly fade out [fade] samples before the seam and fade in [fade] after it. Counted into [trimmedSamples] (the recording preview aligns by it). Returns the actual number of samples dropped
      */
     @Synchronized fun spliceOut(keepHead: Int, drop: Int, fade: Int): Int {
         require(keepHead >= 0 && drop >= 0 && fade >= 0)
@@ -113,8 +113,8 @@ class ShortRing(cap: Int) {
     }
 
     /**
-     * 输入积压处理（alpha.31，[com.taocrypt.micmask.RvcBacklog]）：保留最前面 [keepHead] 个样本，在其后的积压里压缩句间静音，
-     * 最多去掉 [want] 个；接缝淡出/淡入 [fade] 个。计入 [trimmedSamples]（录制预览按它对齐）。返回实际去掉的样本数
+     * Input backlog handling (alpha.31, [com.taocrypt.micmask.RvcBacklog]): keep the first [keepHead] samples, compress inter-sentence silence in the backlog that follows,
+     * removing at most [want] samples; fade out/in [fade] samples at the seams. Counted into [trimmedSamples] (the recording preview aligns by it). Returns the actual number of samples removed
      */
     @Synchronized fun compressSilence(keepHead: Int, want: Int, frame: Int, thresholdDb: Float, minRun: Int, keep: Int, fade: Int): Int {
         require(keepHead >= 0 && want >= 0 && fade >= 0)

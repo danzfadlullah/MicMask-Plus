@@ -10,21 +10,21 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 /**
- * uiround2：快捷设置磁贴（uiround3：名称改为「MicMask」，两种语言一致不翻译；图标改用 MicMask 标志的单色矢量 ic_qs_micmask（由官方标志 SVG 生成），系统按亮暗着色）——点一下开 / 关实时变声，磁贴亮暗随变声状态同步。
+ * uiround2: Quick Settings tile (uiround3: renamed to "MicMask", identical in both languages and not translated; icon switched to the monochrome vector ic_qs_micmask from the official MicMask logo (generated from the official logo SVG), tinted by the system for light/dark) -- one tap toggles realtime voice conversion, tile light/dark follows the conversion state.
  *
- * - 关：直接复用 MainViewModel.toggleLive()（App 进程里没有界面时退回 MicInjector.stopLive + LiveService.stop），停止不需要前台权限。
- * - 开：Android 12+ 不允许后台启动前台服务、Android 14 起麦克风类前台服务还要求在前台时启动，所以统一经 MainActivity：
- *   startActivityAndCollapse 打开 App（带 [EXTRA_TOGGLE]），App 在前台调用与「开始」按钮相同的 toggleLive()；
- *   启动后没有弹出缺模型 / 权限等说明就自动退回原来的应用（MainActivity.runTileToggle）。
- *   未就绪（缺模型、没授权 Shizuku、阻断公告等）时停在 App 里显示原有的提示与弹窗。
- * 状态同步：MainViewModel 在 liveOn 变化时调用 [requestUpdate]；磁贴每次被系统拉起监听（下拉快捷设置）时也会重读。
+ * - Off: reuses MainViewModel.toggleLive() directly (falls back to MicInjector.stopLive + LiveService.stop when no UI exists in the App process); stopping needs no foreground permission.
+ * - On: Android 12+ forbids starting a foreground service from the background and since Android 14 microphone-type foreground services must also start in the foreground, so everything goes through MainActivity:
+ *   startActivityAndCollapse opens the App (with [EXTRA_TOGGLE]) and the App, now in the foreground, calls the same toggleLive() as the "Start" button;
+ *   if after starting no missing-model / permission explanation popped up, it automatically returns to the previous app (MainActivity.runTileToggle).
+ *   When not ready (missing model, Shizuku not authorized, blocking announcement, etc.) it stays in the App showing the existing hints and dialogs.
+ * State sync: MainViewModel calls [requestUpdate] when liveOn changes; the tile also re-reads state every time the system wakes it to listen (when Quick Settings is pulled down).
  */
 class LiveTileService : TileService() {
 
     companion object {
         const val EXTRA_TOGGLE = "tile_toggle_live"
 
-        /** 变声状态变了：请系统尽快让磁贴重读状态（没添加磁贴时系统忽略） */
+        /** Voice-conversion state changed: ask the system to re-read tile state promptly (ignored by the system if the tile was not added) */
         fun requestUpdate(ctx: Context) {
             runCatching { requestListeningState(ctx.applicationContext, ComponentName(ctx.applicationContext, LiveTileService::class.java)) }
         }

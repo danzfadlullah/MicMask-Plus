@@ -95,23 +95,23 @@ import java.io.RandomAccessFile
 import kotlin.math.abs
 
 /**
- * 快捷录音（feat/meanvc2 P3）：可拖动的系统悬浮窗（开始 / 停止 / 计时 / 完成 / 关闭），录完把 WAV 交回调用方。
- * 可复用：提取音色、音效包「添加音效」、本地音频「导入」都用它，[QuickRec.target] 区分调用方，结果经 [QuickRec.result] 交给 MainViewModel。
+ * Quick recording (feat/meanvc2 P3): a draggable system floating window (start / stop / timer / done / close); hands the finished WAV back to the caller.
+ * Reusable: voice extraction, sound-pack "add effect", and local-audio "import" all use it; [QuickRec.target] distinguishes callers, results go to MainViewModel via [QuickRec.result].
  *
- * 录音源：
- *  - 麦克风：App 进程 AudioRecord（MIC），48 kHz 单声道 16 bit；
- *  - 其他 App 正在播放的声音（Android 10+）：MediaProjection + AudioPlaybackCaptureConfiguration（媒体 / 游戏 / 未知用途），
- *    需要用户同意「屏幕录制」授权（只取声音，不录画面）。对禁止捕获的 App（allowAudioPlaybackCapture=false / setAllowedCapturePolicy、
- *    通话等非 MEDIA/GAME/UNKNOWN 用途；实测抖音即如此）录到的是全 0，连续 3 秒静音悬浮窗用 error 色提示并给出「改用麦克风」按钮，
- *    录完全是静音时不交回（「完成」隐藏，只留「重录」与「改用麦克风」）。点「改用麦克风」[switchToMic]：丢弃本段、释放 MediaProjection、
- *    录音源切到麦克风、回到待录状态（不自动开始）。
- *    开始 / 停止时把正在播放的音频（usage / contentType / 捕获策略）写日志。按双声道录、混成单声道写盘。Android 9 及以下只有麦克风。
- * 前台服务类型：麦克风 = microphone，系统声音 = mediaProjection（Android 14 起拿 MediaProjection 前必须已是该类型的前台服务）。
- * 悬浮窗权限沿用 [FloatingPlayService.canDraw]（OverlayPerm 三路判断）。
+ * Recording sources:
+ *  - Microphone: app-process AudioRecord (MIC), 48 kHz mono 16-bit;
+ *  - Other apps' currently playing audio (Android 10+): MediaProjection + AudioPlaybackCaptureConfiguration (media / game / unknown usages),
+ *    requires user consent to the "screen recording" authorization (audio only, no screen capture). For capture-forbidden apps (allowAudioPlaybackCapture=false / setAllowedCapturePolicy,
+ *    call usages other than MEDIA/GAME/UNKNOWN; measured Douyin is such a case) what is recorded is all zeros: 3 seconds of continuous silence shows an error-colored prompt on the floating window with a "switch to microphone" button,
+ *    and when the whole recording is silence it is not handed back ("done" hidden, only "re-record" and "switch to microphone" remain). Tapping "switch to microphone" [switchToMic]: discards this segment, releases MediaProjection,
+ *    switches the recording source to the microphone, returns to the ready-to-record state (does not auto-start).
+ *    Start / stop logs the currently playing audio (usage / contentType / capture policy). Records stereo and writes mono to disk. Android 9 and below: microphone only.
+ * Foreground service types: microphone = microphone, system audio = mediaProjection (since Android 14 MediaProjection requires already being such a foreground service).
+ * Floating-window permission reuses [FloatingPlayService.canDraw] (OverlayPerm three-way judgement).
  *
- * 界面：ComposeView + 与 App 相同的 Miuix 主题（[MicMaskTheme]：深浅色 / 动态取色 / 主色 / 纯黑跟随「外观」设置），
- * Miuix Card / Text / Button + Material Icons Outlined；Service 里没有 Activity，用 [OverlayOwner] 给 view tree 提供生命周期与状态保存。
- * 拖动由外层 [DragFrame] 处理：按下后移动超过 touch slop 才拦截成拖动，点按钮不会误拖。
+ * UI: ComposeView + the same Miuix theme as the app ([MicMaskTheme]: light/dark / dynamic color / primary color / pure black following the "appearance" setting),
+ * Miuix Card / Text / Button + Material Icons Outlined; a Service has no Activity, so [OverlayOwner] provides lifecycle and state saving for the view tree.
+ * Dragging is handled by the outer [DragFrame]: movement past touch slop after pressing intercepts into a drag, so tapping buttons never mistriggers.
  */
 class QuickRecService : Service() {
     companion object {
@@ -124,14 +124,14 @@ class QuickRecService : Service() {
         private const val CH_NAME = "快捷录音"
         private const val NOTI_ID = 0xA772
         const val SR = 48000
-        /** 最长 5 分钟 */
+        /** At most 5 minutes */
         const val MAX_MS = 5 * 60_000L
-        /** 最短 1 秒才能完成 */
+        /** At least 1 second to finish */
         const val MIN_MS = 1000L
 
         @Volatile var running = false; private set
 
-        /** 启动悬浮窗。[src] 0 麦克风 / 1 其他 App 的声音（需 [code]/[data] = 屏幕录制授权结果） */
+        /** Start the floating window. [src] 0 microphone / 1 other apps' audio (requires [code]/[data] = screen-recording authorization result) */
         fun start(ctx: Context, target: String, src: Int, code: Int = 0, data: Intent? = null) {
             val i = Intent(ctx, QuickRecService::class.java).putExtra(EXTRA_TARGET, target).putExtra(EXTRA_SRC, src)
             if (data != null) i.putExtra(EXTRA_CODE, code).putExtra(EXTRA_DATA, data)
@@ -144,30 +144,30 @@ class QuickRecService : Service() {
     private var root: View? = null
     private var owner: OverlayOwner? = null
 
-    // 悬浮窗界面状态（只在主线程改，Compose 自动重组）
-    /** 0 未开始 / 1 录音中 / 2 已停止 */
+    // Floating-window UI state (main thread only, Compose recomposes automatically)
+    /** 0 not started / 1 recording / 2 stopped */
     private var phase by mutableIntStateOf(0)
     private var timeText by mutableStateOf("00:00")
     private var hintText by mutableStateOf("")
-    /** 提示行用警示色（静音 / 太短 / 启动失败） */
+    /** Hint row in warning color (silence / too short / start failure) */
     private var hintWarn by mutableStateOf(false)
     private var doneOk by mutableStateOf(false)
-    /** 录其他 App 录到静音（录音中连续 3 秒 / 停止后整段峰值 0）：显示「改用麦克风」按钮 */
+    /** Recorded silence from other apps (3 continuous seconds while recording / whole-segment peak 0 after stopping): show the "switch to microphone" button */
     private var canSwitch by mutableStateOf(false)
 
     private var target = ""
-    /** 0 麦克风 / 1 其他 App 的声音；Compose 状态（标题行跟着变），只在主线程改 */
+    /** 0 microphone / 1 other apps' audio; Compose state (the title row follows), main thread only */
     private var src by mutableIntStateOf(0)
     private var projection: MediaProjection? = null
     @Volatile private var recording = false
     @Volatile private var recMs = 0L
     @Volatile private var peak = 0
     @Volatile private var silentMs = 0L
-    /** 本次录音的声道数（系统声音录双声道再混成单声道写盘；麦克风单声道） */
+    /** Channel count of this recording (system audio recorded stereo then mixed to mono on disk; microphone mono) */
     private var recCh = 1
-    /** 开始录音时正在播放的音频（usage / contentType / 捕获策略），停止时连同峰值写日志，定位「录到全零」 */
+    /** Audio playing at recording start (usage / contentType / capture policy), logged with the peak at stop time, to locate "all-zero recording" */
     private var playingAtStart = ""
-    /** 连续静音提示已写过日志（每次录音只写一次） */
+    /** Continuous-silence prompt already logged (once per recording) */
     private var silentLogged = false
     private var th: Thread? = null
     private var out: File? = null
@@ -214,7 +214,7 @@ class QuickRecService : Service() {
             .addAction(Notification.Action.Builder(null, tr("Close"), close).build())
             .setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) {
-            // 录系统声音也要 RECORD_AUDIO，一并声明 microphone
+            // Recording system audio also needs RECORD_AUDIO; declare microphone together
             val type = if (src == 1) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             startForeground(NOTI_ID, n, type)
         } else startForeground(NOTI_ID, n)
@@ -242,7 +242,7 @@ class QuickRecService : Service() {
         root = frame
     }
 
-    /** 外层容器：移动超过 touch slop 才拦截为拖动（子按钮收到 CANCEL，不会误点），松手记住位置 */
+    /** Outer container: movement past touch slop intercepts as a drag (child buttons receive CANCEL, no mistaps), release remembers position */
     @SuppressLint("ViewConstructor")
     private inner class DragFrame(ctx: Context, val w: WindowManager, val p: WindowManager.LayoutParams) : FrameLayout(ctx) {
         private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
@@ -268,18 +268,18 @@ class QuickRecService : Service() {
         }
     }
 
-    /** 悬浮窗内容：与 App 一致的 Miuix 卡片 */
+    /** Floating-window content: Miuix card consistent with the app */
     @Composable
     private fun Panel() {
         val cs = MiuixTheme.colorScheme
         val shape = RoundedCornerShape(16.dp)
         val summary = cs.onSurfaceVariantSummary
         val recRed = Color(0xFFE5484D)
-        // 外留 8dp 给阴影
+        // Leave 8dp margin outside for the shadow
         Box(Modifier.padding(8.dp)) {
             Card(Modifier.width(232.dp).shadow(6.dp, shape).border(0.5.dp, cs.dividerLine, shape), cornerRadius = 16.dp,
                 insideMargin = PaddingValues(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)) {
-                // 标题行：录音圆点 + 音源 + 关闭
+                // Title row: recording dot + source + close
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (phase == 1) {
                         val t = rememberInfiniteTransition(label = "dot")
@@ -298,7 +298,7 @@ class QuickRecService : Service() {
                         style = MiuixTheme.textStyles.main.copy(fontFeatureSettings = "tnum"))
                     Text(hintText, Modifier.fillMaxWidth().padding(top = 2.dp), fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
                         color = if (hintWarn) cs.error else summary)
-                    // 录其他 App 录到静音：提示行下方给次级按钮「改用麦克风」
+                    // Recorded silence from other apps: secondary button under the hint row, "switch to microphone"
                     if (canSwitch && src == 1) {
                         PanelBtn(Icons.Outlined.Mic, tr("Switch to microphone"), false, true, Modifier.fillMaxWidth().padding(top = 8.dp)) { switchToMic() }
                     }
@@ -309,7 +309,7 @@ class QuickRecService : Service() {
                             2 -> PanelBtn(Icons.Outlined.Refresh, tr("Re-record"), recPrimary, true, Modifier.weight(1f)) { startRec() }
                             else -> PanelBtn(Icons.Outlined.Mic, tr("Start"), true, true, Modifier.weight(1f)) { startRec() }
                         }
-                        // 停止后录其他 App 全是静音：不给「完成」，只留「重录」和上面的「改用麦克风」
+                        // Other-app recording stopped and all silence: no "done", only "re-record" and the "switch to microphone" above
                         if (!(phase == 2 && canSwitch && src == 1))
                             PanelBtn(Icons.Outlined.Check, tr("Done"), phase == 2 && doneOk, doneOk && phase != 1, Modifier.weight(1f)) { finish() }
                     }
@@ -318,7 +318,7 @@ class QuickRecService : Service() {
         }
     }
 
-    /** 右侧留出与标题行关闭按钮对齐的边距（卡片 end 内边距只有 6dp，内容区补到 14dp） */
+    /** Margin on the right aligning with the title-row close button (card end padding is only 6dp, content area topped up to 14dp) */
     @Composable
     private fun PanelBody(content: @Composable () -> Unit) {
         androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(end = 8.dp)) { content() }
@@ -341,9 +341,9 @@ class QuickRecService : Service() {
     }
 
     /**
-     * 录系统声音（MediaProjection）：只能匹配 USAGE_MEDIA / GAME / UNKNOWN —— 系统对 AudioPlaybackCapture 只放行这三种 usage，
-     * 其他 usage（通话、闹钟、通知、导航、助手等）即使 addMatchingUsage 也不会被捕获（并且部分系统版本直接抛 IllegalArgumentException），所以不扩。
-     * 声道：系统声音按双声道录（与 scrcpy 等主流实现一致，避免个别 ROM 的 submix 单声道兼容问题），读出后混成单声道写盘；失败再回退单声道。
+     * Record system audio (MediaProjection): only USAGE_MEDIA / GAME / UNKNOWN can match -- the system allows AudioPlaybackCapture only these three usages,
+     * other usages (calls, alarms, notifications, navigation, assistants, etc.) are never captured even with addMatchingUsage (and some system versions throw IllegalArgumentException directly), so do not expand.
+     * Channels: system audio is recorded stereo (consistent with mainstream implementations like scrcpy, avoiding submix mono compatibility issues on individual ROMs), mixed to mono on disk after reading; on failure fall back to mono.
      */
     @SuppressLint("MissingPermission")
     private fun buildRecord(ch: Int): AudioRecord {
@@ -359,7 +359,7 @@ class QuickRecService : Service() {
         return b.build()
     }
 
-    /** 系统声音：先试双声道，建不出来 / 未初始化再退单声道；麦克风直接单声道 */
+    /** System audio: try stereo first, fall back to mono when it cannot be created / uninitialized; microphone directly mono */
     private fun openRecord(): AudioRecord {
         if (src == 1) {
             val st = runCatching { buildRecord(2) }.onFailure { L.w("快捷录音：双声道 AudioRecord 创建失败（${it.message}），改单声道") }.getOrNull()
@@ -370,7 +370,7 @@ class QuickRecService : Service() {
         return buildRecord(1)
     }
 
-    /** 当前正在播放的音频：usage / contentType / 捕获策略（非系统 App 拿到的是匿名化副本，没有包名，但属性还在） */
+    /** Currently playing audio: usage / contentType / capture policy (non-system apps get an anonymized copy, no package name, but attributes remain) */
     private fun playingDesc(): String = runCatching {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val l = am.activePlaybackConfigurations
@@ -411,7 +411,7 @@ class QuickRecService : Service() {
             try {
                 RandomAccessFile(f, "rw").use { raf ->
                     raf.setLength(0); raf.write(ByteArray(44))
-                    // 每次读 20 ms；双声道时 buf 按帧交错（L R L R…），写盘前混成单声道
+                    // Read 20 ms each time; stereo buf is frame-interleaved (L R L R...), mixed to mono before writing to disk
                     val buf = ShortArray(SR / 50 * ch); val bb = ByteArray(SR / 50 * 2)
                     rec.startRecording()
                     while (recording && recMs < MAX_MS) {
@@ -444,7 +444,7 @@ class QuickRecService : Service() {
         if (src == 1) L.i("快捷录音：开始时正在播放：$playingAtStart")
     }
 
-    /** 回填 44 字节 WAV 头（PCM 16 bit 单声道 [SR]） */
+    /** Backfill the 44-byte WAV header (PCM 16-bit mono [SR]) */
     private fun wavHeader(raf: RandomAccessFile, pcm: Long) {
         val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         b.put("RIFF".toByteArray()); b.putInt((36 + pcm).toInt()); b.put("WAVEfmt ".toByteArray()); b.putInt(16)
@@ -457,7 +457,7 @@ class QuickRecService : Service() {
         if (!recording) return
         val s = recMs / 1000
         timeText = "%02d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
-        // 连续 3 秒全是静音（每 20 ms 一块，峰值都 < 4）→ 提示行用 error 色
+        // 3 continuous seconds of full silence (20 ms per block, peaks all < 4) -> hint row in error color
         if (src == 1 && silentMs >= 3000) {
             hintText = tr("No sound captured: apps like Douyin/TikTok block recording. Switch to the microphone instead"); hintWarn = true; canSwitch = true
             if (!silentLogged) { silentLogged = true; L.w("快捷录音：已连续 ${silentMs}ms 静音，此刻正在播放：${playingDesc()}") }
@@ -471,7 +471,7 @@ class QuickRecService : Service() {
         recording = false
         runCatching { th?.join(1500) }; th = null
         val ok = recMs >= MIN_MS
-        // 录其他 App 整段静音（峰值 < 4，实测禁止捕获时是 0）：不能完成，给「改用麦克风」
+        // Other-app recording entirely silent (peak < 4, measured 0 when capture is forbidden): cannot finish, offer "switch to microphone"
         val silentAll = src == 1 && peak < 4
         phase = 2; doneOk = ok && !silentAll; canSwitch = silentAll
         val s = recMs / 1000
@@ -488,8 +488,8 @@ class QuickRecService : Service() {
     }
 
     /**
-     * 「改用麦克风」：停止并丢弃当前这段（删临时 WAV，不交回）、释放 MediaProjection、录音源切到麦克风、前台服务类型改为只有 microphone，
-     * 悬浮窗回到「开始」待录状态。不自动开始录音。（调用方没有「偏好录音源」pref，每次在选择框里选，这里只改本服务的录音源。）
+     * "Switch to microphone": stop and discard the current segment (delete the temp WAV, do not hand back), release MediaProjection, switch recording source to the microphone, foreground service type becomes microphone only,
+     * floating window returns to the "start" ready state. Does not auto-start recording. (Callers have no "preferred recording source" pref; selection happens in a dialog each time, so only this service's source changes here.)
      */
     private fun switchToMic() {
         if (src != 1) return
@@ -497,11 +497,11 @@ class QuickRecService : Service() {
         if (recording) { recording = false; runCatching { th?.join(1500) }; th = null }
         out?.delete(); out = null
         L.i("快捷录音：用户切换到麦克风（原因 静音 ${reasonMs}ms）")
-        // 先清掉 projection 再 stop：onStop 回调里 recording 已为 false，不会再走 stopRec
+        // Clear projection before stop: in onStop recording is already false, stopRec will not run again
         val pj = projection; projection = null
         runCatching { pj?.stop() }.onFailure { L.w("快捷录音：释放 MediaProjection 失败 ${it.message}") }
         src = 0
-        // 重新 startForeground：类型只留 microphone，通知文案换成麦克风
+        // Re-run startForeground: type microphone only, notification text replaced with microphone wording
         runCatching { startFg() }.onFailure { L.w("快捷录音：切到麦克风后更新前台服务失败 ${it.message}") }
         recMs = 0; peak = 0; silentMs = 0; silentLogged = false; playingAtStart = ""
         phase = 0; timeText = "00:00"; doneOk = false; canSwitch = false
@@ -515,7 +515,7 @@ class QuickRecService : Service() {
         if (peak < 4) { Toast.makeText(this, tr("The recording is all silence and was not used: the playing app may block audio capture"), Toast.LENGTH_LONG).show(); return }
         QuickRec.result.value = QuickRec.Result(target, f, src, recMs)
         L.i("快捷录音：完成，交回 $target（${f.name} ${recMs}ms）")
-        // 回到调用方：把 MicMask 拉回前台（有悬浮窗权限，后台启动 Activity 不受限）
+        // Back to the caller: bring MicMask back to the foreground (with floating-window permission, background Activity starts are unrestricted)
         runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
             .onFailure { L.w("快捷录音：回到 MicMask 失败 ${it.message}") }
         close(true)
@@ -536,21 +536,21 @@ class QuickRecService : Service() {
     override fun onDestroy() { running = false; if (root != null) close(false); super.onDestroy() }
 }
 
-/** 快捷录音的调用方约定与结果（App 进程内单例） */
+/** Quick-recording caller conventions and results (app-process singleton) */
 object QuickRec {
     const val TARGET_MV2 = "mv2"
     const val TARGET_SFX = "sfx"
     const val TARGET_LOCAL = "local"
-    /** round5：文件变声页「悬浮窗录音」，录完作为待转换文件 */
+    /** round5: file voice-conversion page "floating-window recording", handed back as the pending-conversion file when done */
     const val TARGET_FILE = "file"
     class Result(val target: String, val file: File, val src: Int, val ms: Long)
     val result = MutableStateFlow<Result?>(null)
-    /** 录屏授权意图（只用于拿 MediaProjection 录声音） */
+    /** Screen-recording authorization intent (MediaProjection used only to record audio) */
     fun captureIntent(ctx: Context): Intent = (ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager).createScreenCaptureIntent()
     val playbackSupported get() = Build.VERSION.SDK_INT >= 29
 }
 
-/** Service 里给 ComposeView 用的生命周期 / 状态保存 / ViewModelStore 宿主：随悬浮窗创建与销毁驱动 */
+/** Lifecycle / state-saving / ViewModelStore host for ComposeView inside a Service: driven by floating-window creation and destruction */
 private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val reg = LifecycleRegistry(this)
     private val ssc = SavedStateRegistryController.create(this)

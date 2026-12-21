@@ -1,15 +1,15 @@
 package micmask.core
 
 /**
- * 无声段保护（RVC 的 protect），实时变声用；与 [RvcPipeline] 第 6 步同一口径：
- *   w = (f0 > 0) ? 1 : protect；feat = 检索后特征 · w + 原特征 · (1 - w)
- * 只在检索开启（index_rate > 0）且 protect < 0.5 时有意义：清音 / 辅音 / 气声帧少用检索特征，
- * 减少咬字被检索「抹糊」、呼吸声被唱成音高。protect = 0.5 等于关闭（RVC 原版约定）。
+ * Silence protection (RVC's protect) for realtime voice conversion; same convention as step 6 of [RvcPipeline]:
+ *   w = (f0 > 0) ? 1 : protect; feat = retrieved feature * w + original feature * (1 - w)
+ * Only meaningful when retrieval is on (index_rate > 0) and protect < 0.5: unvoiced / consonant / breathy frames use less of the retrieved feature,
+ * reducing smearing of articulation by retrieval and breathing sounds being sung as pitched tones. protect = 0.5 disables it (upstream RVC convention).
  */
 object Protect {
     /**
-     * 原地改 [phone]（[t] 帧 × [ed] 维，第 i 帧取 [feats0] 第 fOff+i 帧，与 phone 的取法相同）。
-     * [f0] 与 phone 逐帧对应（实时里是 f0All[i+1]）。返回被保护（混合）的帧数。
+     * Modifies [phone] in place ([t] frames x [ed] dims; frame i uses frame fOff+i of [feats0], matching how phone is indexed).
+     * [f0] corresponds frame-by-frame with phone (f0All[i+1] in realtime). Returns the number of protected (blended) frames.
      */
     fun apply(phone: FloatArray, ed: Int, t: Int, feats0: Array<FloatArray>, fOff: Int, f0: FloatArray, protect: Float): Int {
         if (feats0.isEmpty()) return 0
@@ -27,8 +27,8 @@ object Protect {
     }
 
     /**
-     * 同 [apply]，但原特征 [raw] 与 [phone] 同为 [t] 帧 × [ed] 维的平铺数组（PR #3 起实时 HuBERT 直接输出对齐后的平铺特征）。
-     * 返回被保护（混合）的帧数。
+     * Same as [apply], but the original feature [raw] and [phone] are both flat [t] frames x [ed] dim arrays (since PR #3, realtime HuBERT outputs aligned flat features directly).
+     * Returns the number of protected (blended) frames.
      */
     fun applyFlat(phone: FloatArray, raw: FloatArray, ed: Int, t: Int, f0: FloatArray, protect: Float): Int {
         val w = protect.coerceIn(0f, 0.5f)

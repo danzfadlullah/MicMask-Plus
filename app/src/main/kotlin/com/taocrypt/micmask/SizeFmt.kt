@@ -1,6 +1,6 @@
 package com.taocrypt.micmask
 
-/** 文件大小显示（P3）：≥ 1 MB 显示「x.x MB」，小于 1 MB 显示「x KB」（至少 1 KB），0 显示「0 KB」。纯逻辑，不调 tr() */
+/** File-size display (P3): show "x.x MB" for >= 1 MB, "x KB" (at least 1 KB) below 1 MB, "0 KB" for 0. Pure logic, does not call tr() */
 object SizeFmt {
     fun of(bytes: Long): String = when {
         bytes <= 0L -> "0 KB"

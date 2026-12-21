@@ -20,32 +20,32 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Beacon 客户端 SDK。
+ * Beacon client SDK.
  *
- * - baseUrl 或 clientKey 为空时整个 SDK 关闭（所有调用都是空操作），方便开源仓库里不放密钥。
- * - 统计默认关闭，必须在用户同意后调用 [setAnalyticsEnabled](true)。
- * - 只用匿名 install_id，不读取 IMEI / MAC / Android ID。
+ * - When baseUrl or clientKey is empty the whole SDK is disabled (all calls are no-ops), so the open-source repository need not contain secrets.
+ * - Analytics is off by default; call [setAnalyticsEnabled](true) only after user consent.
+ * - Only an anonymous install_id is used; IMEI / MAC / Android ID are never read.
  */
 object Beacon {
     class Options(
-        /** 如 https://beacon-api.example.workers.dev，不带结尾斜杠 */
+        /** e.g. https://beacon-api.example.workers.dev, without a trailing slash */
         val baseUrl: String,
         val appId: String,
         val clientKey: String,
-        /** versionCode，用于公告/开关条件与更新检查 */
+        /** versionCode, used for notice/flag conditions and update checks */
         val versionCode: Long,
-        /** 分发渠道，如 github、play */
+        /** Distribution channel, e.g. github, play */
         val channel: String = "",
-        /** 更新通道：stable / beta */
+        /** Update track: stable / beta */
         val track: String = "stable",
         val debug: Boolean = false,
-        /** 赞助状态验签公钥（SPKI DER base64），默认为 Beacon 服务端公钥 */
+        /** Public key for verifying sponsor status (SPKI DER base64); defaults to the Beacon server public key */
         val sponsorPublicKey: String = SponsorSig.DEFAULT_KEY,
-        /** versionName，只用于后台统计显示真实版本号；为空时自动读 PackageInfo.versionName */
+        /** versionName, only used to show the real version number in backend stats; read from PackageInfo.versionName automatically when empty */
         val versionName: String? = null,
         /**
-         * 上报前合并同名且 props 完全相同的事件（props 加 `_n` 条数、`_te` 最后时间），省服务端写入。
-         * 需要服务端支持 `_n` / `_te`；后台开关 `beacon_coalesce` 设为 false 可远程关闭。
+         * Merge same-name events with identical props before reporting (adds `_n` count and `_te` last time to props) to save server writes.
+         * Requires server support for `_n` / `_te`; set the backend flag `beacon_coalesce` to false to disable remotely.
          */
         val coalesce: Boolean = true,
     )
@@ -54,11 +54,11 @@ object Beacon {
     private const val SESSION_TIMEOUT = 30 * 60_000L
     private const val MAX_QUEUE = 500
     private const val BATCH = 50
-    /** 定时上报间隔。另外：进入后台、队列满 [BATCH] 条（合并后）、调用 [flush] 时立即上报；队列每次 track 都落盘，进程被杀不丢 */
+    /** Periodic reporting interval. Also reports immediately when entering the background, when the queue reaches [BATCH] entries (after merging), or when [flush] is called; the queue is persisted on every track, so nothing is lost if the process is killed */
     private const val FLUSH_INTERVAL_S = 300L
-    /** 启动时本地有残留事件（上次没来得及发）时，多久后补发 */
+    /** Delay before resending leftover local events (unsent from last time) found at startup */
     private const val LEFTOVER_DELAY_S = 30L
-    /** 单次请求体上限，留余量低于服务端 LIMITS.bodyBytes（16 KB），超了服务端回 413 会整批丢弃 */
+    /** Per-request body size limit, kept below the server LIMITS.bodyBytes (16 KB) with margin; exceeding it returns 413 and the whole batch is dropped */
     private const val MAX_BODY = 15_000
 
     private val io = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "beacon").apply { isDaemon = true } }
@@ -76,7 +76,7 @@ object Beacon {
 
     val isEnabled: Boolean get() = opts != null
 
-    /** 在 Application.onCreate 里调用 */
+    /** Call in Application.onCreate */
     @JvmStatic
     fun init(context: Context, options: Options) {
         app = context.applicationContext
@@ -95,15 +95,15 @@ object Beacon {
         io.scheduleWithFixedDelay({ flushNow() }, FLUSH_INTERVAL_S, FLUSH_INTERVAL_S, TimeUnit.SECONDS)
     }
 
-    // ---------------- 统计 ----------------
+    // ---------------- Analytics ----------------
 
     /**
-     * 基础统计事件（MicMask 副本新增）：启动（活跃用户数）、公告/推荐位的曝光与点击。
-     * [setEssentialEnabled] 打开后，即使关闭了完整统计也会上报这几种事件，且不带机型、系统版本。
+     * Essential analytics events (added in the MicMask copy): launch (active users), and notice/slot impressions and clicks.
+     * When [setEssentialEnabled] is on, these events are still reported even if full analytics is off, and without device model or OS version.
      */
     private val ESSENTIAL = setOf("\$launch", "\$notice_view", "\$notice_click", "\$slot_view", "\$slot_click")
 
-    /** 用户是否同意统计（默认 false）。关闭时清空本地队列里的非基础事件 */
+    /** Whether the user consented to analytics (default false). Disabling clears non-essential events from the local queue */
     @JvmStatic
     fun setAnalyticsEnabled(enabled: Boolean) {
         if (!::prefs.isInitialized) return
@@ -114,7 +114,7 @@ object Beacon {
     @JvmStatic
     fun isAnalyticsEnabled(): Boolean = ::prefs.isInitialized && prefs.getBoolean("analytics", false)
 
-    /** 基础统计开关（MicMask 副本新增，用户同意使用说明后打开）。关闭时清空队列里的基础事件 */
+    /** Essential analytics switch (added in the MicMask copy; enable after the user accepts the usage notice). Disabling clears essential events from the queue */
     @JvmStatic
     fun setEssentialEnabled(enabled: Boolean) {
         if (!::prefs.isInitialized) return
@@ -127,13 +127,13 @@ object Beacon {
 
     private fun allowed(name: String) = isAnalyticsEnabled() || (isEssentialEnabled() && name in ESSENTIAL)
 
-    /** 按当前两个开关删掉队列里不允许上报的事件 */
+    /** Remove events not allowed under the current two switches from the queue */
     private fun dropQueued() = synchronized(queue) {
         val full = isAnalyticsEnabled(); val ess = isEssentialEnabled()
         queue.removeAll { !full && !(ess && it.optString("n") in ESSENTIAL) }
     }
 
-    /** 匿名安装 ID（随机生成，卸载重装会变） */
+    /** Anonymous install ID (randomly generated; changes on uninstall/reinstall) */
     @JvmStatic
     fun installId(): String {
         prefs.getString("iid", null)?.let { return it }
@@ -144,8 +144,8 @@ object Beacon {
     }
 
     /**
-     * 记录事件。name：字母开头，最多 40 位；props 最多 10 个，值为字符串/数字/布尔。
-     * 未同意统计时直接丢弃。
+     * Track an event. name: starts with a letter, max 40 chars; up to 10 props, values are string/number/boolean.
+     * Discarded if analytics consent has not been given.
      */
     @JvmStatic
     @JvmOverloads
@@ -166,8 +166,8 @@ object Beacon {
     }
 
     /**
-     * 同步版 [track]（MicMask 副本新增）：等事件写进本地队列文件再返回，最多等 [timeoutMs]。
-     * 用于崩溃处理器——随后进程就会被杀，异步写入来不及。
+     * Synchronous [track] (added in the MicMask copy): waits (up to [timeoutMs]) until the event is written to the local queue file before returning.
+     * For crash handlers — the process is about to be killed, so async writes would not finish in time.
      */
     @JvmStatic
     @JvmOverloads
@@ -188,7 +188,7 @@ object Beacon {
         }
         if (Thread.currentThread().name == "beacon") { write.run(); return }
         runCatching { io.submit(write).get(timeoutMs, TimeUnit.MILLISECONDS) }.onFailure {
-            // 写线程忙/超时：直接在当前线程写（可能与队列线程竞争，但总比丢掉好）
+            // Write thread busy/timed out: write on the current thread directly (may race with the queue thread, but better than dropping it)
             runCatching { write.run() }
         }
     }
@@ -196,11 +196,11 @@ object Beacon {
     @JvmStatic
     fun screen(name: String) = track("\$screen", mapOf("name" to name))
 
-    /** 立即上报（进入后台时会自动调用） */
+    /** Report immediately (also called automatically when entering the background) */
     @JvmStatic
     fun flush() { if (opts != null) io.execute { flushNow() } }
 
-    /** 删除服务器上这个安装的全部数据，并重置 install_id */
+    /** Delete all server data for this install and reset install_id */
     @JvmStatic
     @JvmOverloads
     fun forgetMe(callback: ((Boolean) -> Unit)? = null) {
@@ -217,9 +217,9 @@ object Beacon {
         }
     }
 
-    // ---------------- 配置 ----------------
+    // ---------------- Config ----------------
 
-    /** 拉取配置（公告、推荐位、开关、更新），带 ETag 缓存；回调在主线程 */
+    /** Fetch config (notices, slots, flags, updates) with ETag caching; callback on the main thread */
     @JvmStatic
     @JvmOverloads
     fun fetchConfig(callback: ((BeaconConfig?) -> Unit)? = null) {
@@ -250,9 +250,9 @@ object Beacon {
     @JvmStatic fun flag(key: String, default: Long) = config?.flag(key, default) ?: default
     @JvmStatic fun flag(key: String, default: String) = config?.flag(key, default) ?: default
 
-    // ---------------- 公告 ----------------
+    // ---------------- Notices ----------------
 
-    /** 按频率规则挑出现在应该展示的公告（不包含已展示过的 once / 今天已展示过的 daily） */
+    /** Select notices that should be shown now per frequency rules (excluding already-shown once / shown-today daily notices) */
     @JvmStatic
     fun pendingNotices(): List<Notice> {
         val c = config ?: return emptyList()
@@ -261,7 +261,7 @@ object Beacon {
             when {
                 it.force == "block" -> true
                 it.force == "ack" -> prefs.getLong("na_${it.id}", -1) != it.rev && !shownThisLaunch.contains(it.id)
-                prefs.getLong("nm_${it.id}", -1) == it.rev -> false  // 用户点了「不再提示」（同一版本）
+                prefs.getLong("nm_${it.id}", -1) == it.rev -> false  // User tapped "Don't show again" (same revision)
                 else -> when (it.frequency) {
                 "once" -> prefs.getLong("n_${it.id}", -1) != it.rev
                 "daily" -> prefs.getLong("nd_${it.id}", -1) != today
@@ -269,22 +269,22 @@ object Beacon {
                 }
             }
         }
-        // 阻断 > 强制阅读 > 普通
+        // block > ack (forced reading) > normal
         return list.sortedBy { when (it.force) { "block" -> 0; "ack" -> 1; else -> 2 } }
     }
 
-    /** 当前生效的阻断公告（停服维护等）；不为 null 时应阻止用户继续使用。自带弹窗会自动处理 */
+    /** Currently active blocking notice (e.g. service maintenance); when non-null the user should be prevented from continuing. The built-in dialog handles this automatically */
     @JvmStatic
     fun blockingNotice(): Notice? = config?.notices?.firstOrNull { it.force == "block" }
 
-    /** 用户确认已阅读强制公告（自带弹窗会自动调用）；同一版本不再弹出，公告修改后会重新要求确认 */
+    /** User confirmed reading a forced notice (called automatically by the built-in dialog); not shown again for the same revision, but confirmation is required again after the notice changes */
     @JvmStatic
     fun markNoticeAcked(n: Notice) {
         prefs.edit().putLong("na_${n.id}", n.rev).apply()
         track("\$notice_ack", mapOf("notice" to n.id))
     }
 
-    /** 用户勾了「不再提示」：同一版本（rev）不再展示；后台改内容（rev 变）会重新提示。阻断/强制阅读不受影响 */
+    /** User checked "Don't show again": not shown for the same revision (rev); shown again if the backend changes the content (rev changes). Blocking/forced-reading notices are unaffected */
     @JvmStatic
     fun markNoticeMuted(n: Notice) {
         prefs.edit().putLong("nm_${n.id}", n.rev).apply()
@@ -293,7 +293,7 @@ object Beacon {
 
     private val shownThisLaunch = HashSet<Long>()
 
-    /** 标记公告已展示（自带弹窗会自动调用） */
+    /** Mark a notice as shown (called automatically by the built-in dialog) */
     @JvmStatic
     fun markNoticeShown(n: Notice) {
         shownThisLaunch.add(n.id)
@@ -304,43 +304,43 @@ object Beacon {
     @JvmStatic
     fun reportNoticeClick(n: Notice, button: String) = track("\$notice_click", mapOf("notice" to n.id, "button" to button))
 
-    /** 用系统 AlertDialog 依次展示待显示的 dialog 公告 */
+    /** Show pending dialog notices one by one with the system AlertDialog */
     @JvmStatic
     fun showNotices(activity: Activity) = Ui.showNotices(activity, pendingNotices().filter { it.style == "dialog" || it.force != "none" })
 
-    // ---------------- 轮播图 ----------------
+    // ---------------- Banners ----------------
 
-    /** 当前应显示的轮播图（已按后台顺序排好，已过滤时间和条件） */
+    /** Banners to show now (already ordered by the backend, with time and conditions filtered) */
     @JvmStatic fun banners(): List<Banner> = config?.banners ?: emptyList()
-    /** 某张轮播图第一次进入屏幕时调用（同一次启动内同一张只会上报一次） */
+    /** Call when a banner first enters the screen (reported only once per banner per launch) */
     @JvmStatic fun reportBannerView(b: Banner) { if (bannerSeen.add(b.id)) track("\$banner_view", mapOf("banner" to b.id)) }
     @JvmStatic fun reportBannerClick(b: Banner) = track("\$banner_click", mapOf("banner" to b.id))
-    /** 上报点击；有弹窗内容且传入的是 Activity 时先弹窗（按钮再跳转），否则直接用浏览器打开链接 */
+    /** Report a click; if there is popup content and an Activity was passed, show the popup first (button then navigates), otherwise open the link in the browser directly */
     @JvmStatic fun openBanner(context: Context, b: Banner) {
         reportBannerClick(b)
         if (b.popup.isNotBlank() && context is android.app.Activity) Ui.showBannerPopup(context, b)
         else b.url?.let { Ui.openUrl(context, it) }
     }
 
-    /** 零依赖的小型图片加载（后台线程下载 + 内存缓存），回调在主线程；失败回调 null。已用 Glide/Coil 的项目直接用它们即可 */
+    /** Zero-dependency mini image loader (background thread download + memory cache), callback on main thread; null on failure. Projects already using Glide/Coil can just use those */
     @JvmStatic fun loadImage(url: String, maxWidthPx: Int = 1080, callback: (android.graphics.Bitmap?) -> Unit) = Images.load(url, maxWidthPx, callback)
     private val bannerSeen = HashSet<Long>()
 
-    // ---------------- 推荐位 ----------------
+    // ---------------- Slots ----------------
 
     @JvmStatic fun pickSlot(position: String): Slot? = config?.pickSlot(position)
     @JvmStatic fun reportSlotView(s: Slot) = track("\$slot_view", mapOf("slot" to s.id, "pos" to s.position))
     @JvmStatic fun reportSlotClick(s: Slot) = track("\$slot_click", mapOf("slot" to s.id, "pos" to s.position))
 
-    /** 上报点击并用浏览器打开推荐位链接 */
+    /** Report a click and open the slot link in the browser */
     @JvmStatic
     fun openSlot(context: Context, s: Slot) { reportSlotClick(s); s.url?.let { Ui.openUrl(context, it) } }
 
-    // ---------------- 更新 ----------------
+    // ---------------- Update ----------------
 
     @JvmStatic fun update(): Update? = config?.update
 
-    /** 有更新时弹窗；force=true 时不能取消。返回是否弹出 */
+    /** Show a dialog when an update is available; cannot be dismissed when force=true. Returns whether it was shown */
     @JvmStatic
     @JvmOverloads
     fun showUpdateDialog(activity: Activity, ignoreSkipped: Boolean = false): Boolean {
@@ -351,11 +351,11 @@ object Beacon {
         return true
     }
 
-    // ---------------- 反馈 ----------------
+    // ---------------- Feedback ----------------
 
-    // ---------------- 赞助者 ----------------
+    // ---------------- Sponsors ----------------
 
-    /** 拉取公开赞赏墙（赞助者、手动贡献者、GitHub 贡献者、档位）；不需要统计同意；回调在主线程，失败为 null */
+    /** Fetch the public sponsor wall (sponsors, manual contributors, GitHub contributors, tiers); no analytics consent needed; callback on main thread, null on failure */
     @JvmStatic
     fun fetchSponsors(callback: (SponsorWall?) -> Unit) {
         val o = opts
@@ -367,7 +367,7 @@ object Beacon {
         }
     }
 
-    /** 本机赞助到期时间（毫秒）：来自最近一次 config 的 sponsor 字段，验签通过且未过期才返回，否则 null */
+    /** This device's sponsor expiry time (ms): from the sponsor field of the latest config; returned only if the signature verifies and it has not expired, otherwise null */
     @JvmStatic
     fun sponsorUntil(): Long? {
         val o = opts ?: return null
@@ -377,10 +377,10 @@ object Beacon {
         return until.takeIf { SponsorSig.verify(o.sponsorPublicKey, o.appId, installId(), until, iat, sig) }
     }
 
-    /** 本机是否为有效赞助设备（可据此隐藏推荐位） */
+    /** Whether this device is a valid sponsor device (can be used to hide slots) */
     @JvmStatic fun isSponsor(): Boolean = sponsorUntil() != null
 
-    /** 爱发电下单链接，订单会自动绑定本机；planId 为空时走自选金额 */
+    /** Afdian order link; the order binds to this device automatically; empty planId means a custom amount */
     @JvmStatic
     fun sponsorOrderUrl(planId: String? = null): String? {
         val o = opts ?: return null
@@ -388,7 +388,7 @@ object Beacon {
         return "https://afdian.com/order/create?${p}product_type=0&custom_order_id=${enc("${o.appId}:${installId()}")}"
     }
 
-    /** 「已赞助？输入订单号」：绑定成功后会自动重新拉取 config；回调在主线程 */
+    /** "Already sponsored? Enter order number": refetches config automatically after a successful bind; callback on main thread */
     @JvmStatic
     fun bindSponsor(orderNo: String, callback: (SponsorBindResult) -> Unit) {
         val o = opts
@@ -405,9 +405,9 @@ object Beacon {
 
 
     /**
-     * 提交反馈（2-2000 字）。meta 可放机型等附加信息，最多 10 项；回调在主线程。
-     * files：附件（最多 5 个，单个 ≤8MB、合计 ≤12MB），支持截图 png/jpg/webp/gif/heic、录屏 mp4、pdf、zip/gz、
-     * 以及 txt/log/json/csv/xml/md 文本。可以是 content:// 或 file:// 的 Uri，也可以是 java.io.File。
+     * Submit feedback (2-2000 chars). meta can hold extra info such as device model, max 10 entries; callback on main thread.
+     * files: attachments (max 5, each ≤8MB, ≤12MB total), supporting screenshots png/jpg/webp/gif/heic, screen recordings mp4, pdf, zip/gz,
+     * and txt/log/json/csv/xml/md text. May be a content:// or file:// Uri, or a java.io.File.
      */
     @JvmStatic
     @JvmOverloads
@@ -433,7 +433,7 @@ object Beacon {
                     }, parts)
             }.getOrNull()
             val ok = r?.code == 201
-            // MicMask 副本：错误带 HTTP 状态码，如 "file_too_large (413)"、"429"
+            // MicMask copy: errors include the HTTP status code, e.g. "file_too_large (413)", "429"
             val err = if (ok) null else if (r == null) "network" else {
                 val e = runCatching { JSONObject(r.body).optString("error") }.getOrNull().orEmpty()
                 if (e.isEmpty()) "${r.code}" else "$e (${r.code})"
@@ -442,7 +442,7 @@ object Beacon {
         }
     }
 
-    // ---------------- 内部 ----------------
+    // ---------------- Internal ----------------
 
     private fun attachment(f: Any): Pair<String, () -> java.io.InputStream>? = when (f) {
         is File -> if (f.isFile) f.name to { f.inputStream() } else null
@@ -470,7 +470,7 @@ object Beacon {
         @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0).versionName
     }.getOrNull().orEmpty().also { vnCache = it }
 
-    /** 只在 io 线程调用 */
+    /** Call only on the io thread */
     private fun enqueue(e: JSONObject) {
         val size = synchronized(queue) {
             queue.add(e)
@@ -485,7 +485,7 @@ object Beacon {
 
     private fun coalesceOn(o: Options) = o.coalesce && config?.flag("beacon_coalesce", true) != false
 
-    /** 合并队列里可合并的事件（持有 queue 锁时调用）；返回是否有变化 */
+    /** Merge mergeable events in the queue (call while holding the queue lock); returns whether anything changed */
     private fun compactLocked(): Boolean {
         val o = opts ?: return false
         if (!coalesceOn(o) || queue.size < 2) return false
@@ -495,7 +495,7 @@ object Beacon {
         return true
     }
 
-    /** 取队首一批：最多 [BATCH] 条，且序列化后不超过 [budget] 字节（至少取 1 条） */
+    /** Take a batch from the head of the queue: at most [BATCH] entries, and at most [budget] bytes once serialized (at least 1 entry) */
     private fun takeBatch(budget: Int): List<JSONObject> = synchronized(queue) {
         val out = ArrayList<JSONObject>(minOf(BATCH, queue.size))
         var bytes = 0
@@ -524,7 +524,7 @@ object Beacon {
             if (batch.isEmpty()) return
             val body = head.put("ev", JSONArray(batch))
             val code = runCatching { Http.request("${o.baseUrl}/v1/${o.appId}/events", "POST", o.clientKey, body.toString()).code }.getOrDefault(-1)
-            // 2xx 或 4xx（数据本身有问题，重试也没用）都移出队列；429/5xx/网络错误留到下次
+            // Remove from queue on 2xx or 4xx (bad data; retrying is useless); keep 429/5xx/network errors for next time
             if (code in 200..299 || (code in 400..499 && code != 429)) {
                 synchronized(queue) { repeat(batch.size) { if (queue.isNotEmpty()) queue.removeAt(0) } }
                 saveQueue()
@@ -541,7 +541,7 @@ object Beacon {
         val a = JSONArray(queueFile.readText())
         synchronized(queue) { for (i in 0 until a.length()) a.optJSONObject(i)?.let { queue.add(it) } }
     }
-    /** 先写临时文件再改名（原子替换）：写到一半进程被杀也不会留下损坏的队列文件 */
+    /** Write to a temp file then rename (atomic replace): if the process is killed mid-write, no corrupt queue file is left behind */
     private fun saveQueue() = runCatching {
         val text = JSONArray(synchronized(queue) { queue.toList() }).toString()
         val tmp = File(app.filesDir, "beacon_queue.json.tmp")

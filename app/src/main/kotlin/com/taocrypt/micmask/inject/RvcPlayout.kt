@@ -62,7 +62,7 @@ internal class RvcPlayout {
     private var stable = 0L
     private var lastUnderrunRead = -1L
     private var lastPrimeDepth = 0
-    /** 2.1.4-alpha.1：目标里断流加深的部分（[targetSamples] − 基线），以及最近一次变化的原因（日志 RVC_OUT_TARGET） */
+    /** 2.1.4-alpha.1: the part of the target deepened after an underrun ([targetSamples] − baseline), and the reason for the most recent change (log RVC_OUT_TARGET) */
     val extraSamples get() = extra
     var targetReason = "start"; private set
 
@@ -92,8 +92,8 @@ internal class RvcPlayout {
     }
 
     /**
-     * 稳定多久回落一级：min(32 块, max(16 块, 500 帧))。生产里一帧 10 ms：300 ms 档 5 s、500 ms 档 8 s（以前 9.6 s / 16 s）；
-     * 回落一级 = 减半，剩 ≤ 3 帧（30 ms）直接归零。断流一次就重新计数，所以不稳的机器不会越收越低。
+     * How long stability is required before relaxing one step: min(32 blocks, max(16 blocks, 500 frames)). In production one frame is 10 ms: 5 s for the 300 ms tier, 8 s for the 500 ms tier (previously 9.6 s / 16 s);
+     * relaxing one step = halving, and ≤ 3 frames remaining (30 ms) goes straight to zero. Any underrun restarts the count, so an unstable device will not keep ratcheting lower.
      */
     private fun relaxWindow(frameSamples: Int): Long =
         minOf(32L * limit, maxOf(16L * limit, 500L * frameSamples))
@@ -163,8 +163,8 @@ internal class RvcPlayout {
         } else if (extra > 0) {
             stable += count
             if (stable >= relaxWindow(frame.size)) {
-                // 2.1.4-alpha.1：断流后加深的目标回落更快——以前 32 块才减半、≤10 ms 才归零，500 ms 档从满一块回到基线要近 2 分钟，
-                // 期间偶发一次断流又重新计数，目标长期挂在 基线 + 一块 附近（PR #5 天玑日志 1080 → 830 → 705 → … → 589 ms）。
+                // 2.1.4-alpha.1: the target deepened after an underrun now relaxes faster — previously it halved only after 32 blocks and zeroed only at ≤10 ms, so the 500 ms tier took nearly 2 minutes to go from a full extra block back to baseline,
+                // and an occasional underrun in between restarted the count, leaving the target stuck near baseline + one block for a long time (PR #5 Dimensity log 1080 → 830 → 705 → … → 589 ms).
                 extra = if (extra <= 3 * frame.size) 0 else extra / 2
                 stable = 0
                 targetReason = "stable"

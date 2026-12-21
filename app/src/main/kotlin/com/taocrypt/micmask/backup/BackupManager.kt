@@ -12,18 +12,18 @@ import com.taocrypt.micmask.tr
 import java.io.File
 
 /**
- * 设置 →「备份与恢复」的 Android 侧：收集 / 写回 SharedPreferences 与用户内容目录，读写 SAF 选的文件。
- * 打包 / 解包、键过滤、路径穿越检查都在纯函数 [BackupCodec] 里（有单测）。纯本地，不联网。
+ * Android side of Settings → "Backup & Restore": collect / write back SharedPreferences and user content directories, read/write the SAF-selected file.
+ * Packing / unpacking, key filtering, and path-traversal checks live in the pure functions in [BackupCodec] (covered by unit tests). Fully local, no network.
  *
- * 日志只记数量、字节数、版本号，不记键值、文件名等内容。
+ * Logs record only counts, byte sizes, and version numbers — never key values, file names, or other content.
  */
 object BackupManager {
 
-    /** 默认文件名：MicMask-备份-yyyyMMdd-HHmm.zip（英文界面为 MicMask-Backup-…） */
+    /** Default file name: MicMask-Backup-yyyyMMdd-HHmm.zip (tr() supplies the localized prefix) */
     fun defaultName(now: Long = System.currentTimeMillis()): String =
         tr("MicMask-Backup") + "-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(now)) + ".zip"
 
-    /** 用户内容根目录 → 本机目录 */
+    /** User content root → local directory on this device */
     fun rootDir(ctx: Context, root: String): File? = when (root) {
         "sounds" -> SoundBoard.dir(ctx)
         "voiceprint" -> File(ctx.filesDir, "voiceprint")
@@ -42,7 +42,7 @@ object BackupManager {
 
     class Done(val manifest: BackupCodec.Manifest, val bytes: Long)
 
-    /** 备份到 SAF 文件（阻塞，IO 线程调用）。失败抛异常 */
+    /** Back up to a SAF file (blocking; call on an IO thread). Throws on failure */
     fun backup(ctx: Context, uri: Uri): Done {
         val t0 = System.currentTimeMillis()
         val prefs = BackupCodec.PREF_FILES.associateWith { ctx.getSharedPreferences(it, 0).all }
@@ -52,7 +52,7 @@ object BackupManager {
         }
         val created = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.US).format(java.util.Date(t0))
         val counter = CountingOut((runCatching { ctx.contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: ctx.contentResolver.openOutputStream(uri))
-            ?: throw java.io.IOException("openOutputStream null"))   // 有的文档提供方不支持 "wt"（截断）模式
+            ?: throw java.io.IOException("openOutputStream null"))   // some document providers do not support the "wt" (truncate) mode
         val m = counter.use { o ->
             BackupCodec.pack(o, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong(), t0, created, prefs, files)
         }
@@ -68,7 +68,7 @@ object BackupManager {
 
     private fun stagingDir(ctx: Context) = File(ctx.cacheDir, "backup-restore")
 
-    /** 读备份文件：解包到缓存里的暂存目录并校验（阻塞）。失败抛异常（[BackupCodec.BadBackup] = 不是 / 损坏的备份） */
+    /** Read a backup file: unpack into the staging directory in cache and validate (blocking). Throws on failure ([BackupCodec.BadBackup] = not a backup / corrupted backup) */
     fun inspect(ctx: Context, uri: Uri): BackupCodec.Unpacked {
         val st = stagingDir(ctx); st.deleteRecursively(); st.mkdirs()
         try {
@@ -80,14 +80,14 @@ object BackupManager {
 
     fun discard(ctx: Context) { stagingDir(ctx).deleteRecursively() }
 
-    /** 备份来自比本机更新的版本 */
+    /** The backup comes from a newer version than this device */
     fun fromNewer(m: BackupCodec.Manifest) = m.appVersionCode > BuildConfig.VERSION_CODE.toLong() || m.formatVersion > BackupCodec.FORMAT_VERSION
 
     /**
-     * 覆盖写入（阻塞）：
-     *  - prefs：备份里有的文件，先删本机该文件里所有「会备份的键」，再写备份里的键；排除的键（设备标识等）保留本机的。
-     *    本机已有同名键但类型不同的跳过（防读取时 ClassCastException）。
-     *  - 目录：manifest 列出的根整体覆盖：删本机该根下的用户文件（预设音效等排除项保留），再拷暂存的文件。
+     * Overwrite (blocking):
+     *  - prefs: for files present in the backup, first delete all "backed-up keys" in the local file, then write the backup's keys; excluded keys (device identifiers, etc.) keep local values.
+     *    Keys that already exist locally with a different type are skipped (prevents ClassCastException on read).
+     *  - directories: roots listed in the manifest are fully overwritten: delete local user files under that root (excluded items such as preset sound effects are kept), then copy the staged files.
      */
     fun apply(ctx: Context, u: BackupCodec.Unpacked) {
         val t0 = System.currentTimeMillis()
@@ -123,7 +123,7 @@ object BackupManager {
                 d.parentFile?.mkdirs()
                 s.copyTo(d, overwrite = true); files++
             }
-            // 清掉删空的子目录（如某个音效分组）
+            // Remove subdirectories left empty by deletions (e.g. a sound-effect group)
             dst.walkBottomUp().filter { it != dst && it.isDirectory && it.list()?.isEmpty() == true }.forEach { it.delete() }
         }
         discard(ctx)
@@ -135,7 +135,7 @@ object BackupManager {
         is Boolean -> b is Boolean; is Set<*> -> b is Set<*>; else -> false
     }
 
-    /** 恢复后重启：结束本 App 其他进程（:ts 等），重开主界面并结束当前进程，让所有设置从磁盘重新读取 */
+    /** Restart after restore: kill this app's other processes (:ts, etc.), reopen the main screen, then exit the current process so all settings are re-read from disk */
     fun restart(ctx: Context) {
         L.i("备份与恢复：重启 App")
         val app = ctx.applicationContext

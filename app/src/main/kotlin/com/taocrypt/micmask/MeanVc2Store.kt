@@ -7,21 +7,21 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * MeanVC2 模型的下载与存放（feat/meanvc2）。
+ * Download and storage of MeanVC2 models (feat/meanvc2).
  *
- * 与其他模型一样只走「设置 → 模型仓库」里用户启用的仓库，App 内不写任何地址：
- * 清单 = 仓库 models.json 同目录下的 meanvc2/hashes.json（不改 models.json）。
- * url 以 / 开头按仓库站点解析（CNB LFS 直链），其余相对 hashes.json；有 parts 的按顺序拼接后整体校验 size + sha256
- * （复用 ModelRepo.receive：.part → 校验 → 改名）。多个仓库按顺序试，第一个成功的为准。
- * 存 filesDir/meanvc2/，文件名同仓库 path。两套：
- *  - stream_int8（实时变声：fbank、asr、dit、vocos、gtm，约 74 MB），记录在 .ok.json；
- *  - speaker_int8（P2 提取声纹的说话人编码器 speaker/speaker.int8.onnx，约 387 MB，CC BY-SA 3.0），记录在 .ok_speaker.json，
- *    只在提取声纹时下载；分片多（275 段），每段先落到 speaker/.parts/ 下，中断后再下只补缺的段（断点续传），拼好后整体校验。
+ * Like other models, only via repos the user enabled under "Settings -> Model repos"; no addresses are hardcoded in the app:
+ * manifest = meanvc2/hashes.json next to the repo's models.json (models.json is not modified).
+ * A url starting with / resolves against the repo site (CNB LFS direct link), others are relative to hashes.json; files with parts are concatenated in order, then size + sha256 verified as a whole
+ * (reusing ModelRepo.receive: .part -> verify -> rename). Multiple repos are tried in order, the first success wins.
+ * Stored in filesDir/meanvc2/, file names as in the repo path. Two sets:
+ *  - stream_int8 (realtime conversion: fbank, asr, dit, vocos, gtm, about 74 MB), recorded in .ok.json;
+ *  - speaker_int8 (P2 voiceprint-extraction speaker encoder speaker/speaker.int8.onnx, about 387 MB, CC BY-SA 3.0), recorded in .ok_speaker.json,
+ *    downloaded only when extracting a voiceprint; many shards (275 segments), each landed under speaker/.parts/ first, resuming downloads only fetch missing segments (resumable transfer), then whole-file verification after assembly.
  */
 object MeanVc2Store {
     private const val SET = "stream_int8"
     const val SPEAKER_SET = "speaker_int8"
-    /** 分片多于这个数的文件按段落盘、可跨次续传（说话人编码器 275 段；实时套装各文件 ≤13 段，仍走原来的整文件接收） */
+    /** Files with more parts than this land per segment and can resume across runs (speaker encoder 275 segments; realtime-bundle files have <=13 segments each and still use whole-file receive) */
     private const val STAGED_PARTS = 20
 
     fun dir(ctx: Context) = File(ctx.filesDir, "meanvc2")
@@ -29,26 +29,26 @@ object MeanVc2Store {
     private fun meta(ctx: Context) = File(dir(ctx), ".ok.json")
     private fun speakerMeta(ctx: Context) = File(dir(ctx), ".ok_speaker.json")
 
-    /** 5 个文件都在且与上次校验通过时记录的大小一致 */
+    /** All 5 files present and matching the size recorded at the last successful verification */
     fun ready(ctx: Context): Boolean {
         val m = runCatching { JSONObject(meta(ctx).readText()) }.getOrNull() ?: return false
         return MeanVc2Stream.FILES.values.all { f -> File(dir(ctx), f).let { it.isFile && it.length() == m.optLong(f, -1) } }
     }
 
-    /** 实时套装占用（字节），不含说话人编码器 */
+    /** Realtime bundle footprint (bytes), excluding the speaker encoder */
     fun sizeBytes(ctx: Context): Long = MeanVc2Stream.FILES.values.sumOf { File(dir(ctx), it).takeIf { f -> f.isFile }?.length() ?: 0L }
 
-    /** 实时套装占用（MB），不含说话人编码器 */
+    /** Realtime bundle footprint (MB), excluding the speaker encoder */
     fun sizeMb(ctx: Context): Long = sizeBytes(ctx) shr 20
 
-    /** 删除实时套装（说话人编码器另由 [deleteSpeaker] 删） */
+    /** Delete the realtime bundle (the speaker encoder is deleted separately by [deleteSpeaker]) */
     fun delete(ctx: Context) {
         MeanVc2Stream.FILES.values.forEach { File(dir(ctx), it).let { f -> OrtLoad.dropCache(f); f.delete() } }
         meta(ctx).delete()
     }
 
-    // ---------------------------------------------------------------- 说话人编码器（P2 提取声纹）
-    /** 编码器文件（上次校验通过时 hashes.json 里 sets.speaker_int8 的 .onnx）；没下好返回 null */
+    // ---------------------------------------------------------------- Speaker encoder (P2 voiceprint extraction)
+    /** Encoder file (.onnx of sets.speaker_int8 in the hashes.json from the last successful verification); null when not fully downloaded */
     fun speakerFile(ctx: Context): File? {
         val m = runCatching { JSONObject(speakerMeta(ctx).readText()) }.getOrNull() ?: return null
         val keys = m.keys().asSequence().toList()
@@ -59,7 +59,7 @@ object MeanVc2Store {
 
     fun speakerReady(ctx: Context) = speakerFile(ctx) != null
 
-    /** 编码器（含没下完的分片）占用（MB） */
+    /** Encoder footprint including unfinished shards (MB) */
     fun speakerSizeMb(ctx: Context): Long =
         File(dir(ctx), "speaker").walkTopDown().filter { it.isFile }.sumOf { it.length() } shr 20
 
@@ -68,7 +68,7 @@ object MeanVc2Store {
         File(dir(ctx), "speaker").deleteRecursively()
     }
 
-    /** 仓库清单里说话人编码器套装的总大小（字节），给首次使用弹窗显示实际大小；取不到抛异常 */
+    /** Total size (bytes) of the speaker-encoder set in the repo manifest, for showing its actual size in the first-use dialog; throws when unavailable */
     fun speakerBytes(repos: List<String>): Long {
         if (repos.isEmpty()) throw java.io.IOException(tr("No model repository is enabled"))
         val errs = ArrayList<String>()
@@ -84,7 +84,7 @@ object MeanVc2Store {
         throw java.io.IOException(errs.joinToString("；"))
     }
 
-    /** models.json 的地址 → 同目录 meanvc2/hashes.json */
+    /** models.json address -> meanvc2/hashes.json in the same directory */
     fun hashesUrl(repoInput: String): String {
         val mu = ModelRepo.manifestUrl(ModelRepo.normalizeInput(repoInput))
         require(mu.isNotEmpty()) { tr("No model repository set yet") }
@@ -100,13 +100,13 @@ object MeanVc2Store {
         } finally { c.disconnect() }
     }
 
-    /** 从已启用的仓库 [repos] 下载实时套装；[progress] 0..1。拿不到抛异常，消息给用户看 */
+    /** Download the realtime bundle from enabled repos [repos]; [progress] 0..1. Throws with a user-facing message when unavailable */
     fun download(ctx: Context, repos: List<String>, progress: (Float, String) -> Unit) {
         if (ready(ctx)) { progress(1f, ""); return }
         fromRepos(repos) { repo -> downloadFrom(ctx, repo, SET, meta(ctx), progress) }
     }
 
-    /** 从已启用的仓库下载说话人编码器（只在提取声纹时调用）；[progress] 里抛异常即中止（已下好的分片保留，下次续传） */
+    /** Download the speaker encoder from enabled repos (called only when extracting a voiceprint); throwing inside [progress] aborts (downloaded shards are kept and resumed next time) */
     fun downloadSpeaker(ctx: Context, repos: List<String>, progress: (Float, String) -> Unit) {
         if (speakerReady(ctx)) { progress(1f, ""); return }
         fromRepos(repos) { repo -> downloadFrom(ctx, repo, SPEAKER_SET, speakerMeta(ctx), progress) }
@@ -164,13 +164,13 @@ object MeanVc2Store {
     }
 
     /**
-     * 分片多的大文件：每段用 ModelRepo.receive 单独落盘到 <文件>.parts/pNNN（沿用它的 LFS 指针检测、分片长度检查与一次重试），
-     * 已完整的段下次直接跳过（跨次断点续传；段的完整性靠 receive 的长度检查 + 最后的整体 sha256 兜底）。
-     * 全部到齐后按序拼成 .part，整体校验 size + sha256，通过才改名；不符则删掉全部分片重下。
+     * Large many-shard files: each segment lands separately via ModelRepo.receive at <file>.parts/pNNN (reusing its LFS pointer detection, shard length checks and one retry),
+     * already-complete segments are skipped next time (cross-run resumable transfer; segment completeness relies on receive's length check plus the final whole-file sha256 as backstop).
+     * Once all are present, assemble in order into .part, verify size + sha256 as a whole, rename only on success; on mismatch delete all shards and redownload.
      */
     private fun receiveStaged(urls: List<String>, dst: File, size: Long, sha: String, progress: (Long) -> Unit) {
         val pd = File(dst.parentFile, ".parts").apply { mkdirs() }
-        // 记下这批分片对应的目标 sha，换了文件版本就丢掉旧分片
+        // Remember the target sha these shards correspond to; a file-version change discards old shards
         val tag = File(pd, "sha256")
         if (tag.isFile && !tag.readText().trim().equals(sha, true)) { pd.deleteRecursively(); pd.mkdirs() }
         tag.writeText(sha)
@@ -195,7 +195,7 @@ object MeanVc2Store {
             val b = ByteArray(1 shl 16)
             for (pf in files) {
                 pf.inputStream().use { i -> while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); md.update(b, 0, n) } }
-                pf.delete()   // 边拼边删，峰值占用约一份文件
+                pf.delete()   // Delete while assembling, peak footprint about one file
             }
         }
         val got = md.digest().joinToString("") { "%02x".format(it) }
@@ -208,13 +208,13 @@ object MeanVc2Store {
         if (!tmp.renameTo(dst)) { tmp.delete(); throw java.io.IOException(tr("Rename failed: {0}", dst.name)) }
     }
 
-    // ---------------------------------------------------------------- round5：手动导入（不走仓库）
-    /** 一个文件的导入结果：[err] = null 通过；否则给用户看的原因 */
+    // ---------------------------------------------------------------- round5: manual import (not via repos)
+    /** Import result of one file: [err] = null means passed; otherwise the reason shown to the user */
     class Imported(val spec: Mv2Import.Spec, val err: String?)
 
     /**
-     * 手动导入一个 MeanVC2 文件：流式写到 <目标>.part 同时算 sha256，按内置表（[Mv2Import]）校验 size + sha256，
-     * 通过才改名到 dir 下对应路径；不符删掉 .part 并返回哪里不对。不在这里写 .ok*.json（见 [finishImport]）。
+     * Manually import one MeanVC2 file: stream-write to <target>.part while computing sha256, verify size + sha256 against the built-in table ([Mv2Import]),
+     * rename to the corresponding dir path only on success; on mismatch delete .part and report what is wrong. .ok*.json is not written here (see [finishImport]).
      */
     fun importOne(ctx: Context, spec: Mv2Import.Spec, input: java.io.InputStream, tick: (Long) -> Unit = {}): Imported {
         val dst = File(dir(ctx), spec.path); dst.parentFile?.mkdirs()
@@ -236,8 +236,8 @@ object MeanVc2Store {
     }
 
     /**
-     * 导入后整理：[verified] = 本次校验通过的文件名。实时套装 5 个都在且大小对时写 .ok.json（本次没导入的那几个先按内置表补算一次 sha256）；
-     * 编码器通过时写 .ok_speaker.json。返回实时套装还缺的文件名（全齐为空）。
+     * Post-import tidy-up: [verified] = file names that passed verification this time. Write .ok.json when all 5 realtime-bundle files are present with matching sizes (the files not imported this time are sha256-recomputed from the built-in table first);
+     * write .ok_speaker.json when the encoder passes. Returns the realtime-bundle file names still missing (empty when complete).
      */
     fun finishImport(ctx: Context, verified: Set<String>): List<String> {
         val d = dir(ctx)

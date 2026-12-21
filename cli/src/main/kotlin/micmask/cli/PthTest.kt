@@ -4,7 +4,7 @@ import ai.onnxruntime.OrtEnvironment
 import micmask.core.PthImport
 import java.io.File
 
-/** PC 上验证手机导入 .pth：PthTest <pth> <kit 目录> <k，如 v2_40k_L35> <输出.onnx> */
+/** Verify mobile .pth import on PC: PthTest <pth> <kit directory> <k, e.g. v2_40k_L35> <output.onnx> */
 fun main(a: Array<String>) {
     val env = OrtEnvironment.getEnvironment()
     val kit = File(a[1]); val k = a[2]

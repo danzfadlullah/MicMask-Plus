@@ -12,26 +12,26 @@ import android.view.WindowManager
 import com.taocrypt.micmask.L
 
 /**
- * round8（alpha.20）：「显示在其他应用上层」权限判断。
- * 用户反馈（Xiaomi 25102RKBEC，HyperOS / Android 17，alpha.19）：系统里已经允许了，打开性能悬浮窗仍提示要权限，日志里没有任何悬浮窗记录。
- * 推断：小米 / HyperOS 上 Settings.canDrawOverlays 可能返回旧值（从设置页返回后没刷新），或者 appops 是 MODE_ALLOWED 而 canDrawOverlays 仍为 false。
- * 现在三路判断，任一通过就算有权限，每次检查都写日志：
- *  1. Settings.canDrawOverlays；
- *  2. AppOpsManager OPSTR_SYSTEM_ALERT_WINDOW（unsafeCheckOpNoThrow / checkOpNoThrow）= MODE_ALLOWED；
- *  3. 前两路都不通过且在主线程：直接 addView 一个 1×1 透明 TYPE_APPLICATION_OVERLAY 窗口，成功（随即移除）即视为有权限。
+ * round8 (alpha.20): check for the "draw over other apps" permission.
+ * User report (Xiaomi 25102RKBEC, HyperOS / Android 17, alpha.19): already allowed in system settings, but opening the performance overlay still prompted for permission, and no overlay record appeared in the logs.
+ * Inference: on Xiaomi / HyperOS, Settings.canDrawOverlays may return a stale value (not refreshed after returning from the settings page), or appops is MODE_ALLOWED while canDrawOverlays is still false.
+ * Now three checks; any one passing counts as granted, and every check is logged:
+ *  1. Settings.canDrawOverlays;
+ *  2. AppOpsManager OPSTR_SYSTEM_ALERT_WINDOW (unsafeCheckOpNoThrow / checkOpNoThrow) = MODE_ALLOWED;
+ *  3. If the first two fail and we are on the main thread: addView a 1x1 transparent TYPE_APPLICATION_OVERLAY window directly; success (removed immediately after) counts as granted.
  */
 object OverlayPerm {
     @Volatile private var lastLine = ""
     @Volatile private var lastNs = 0L
 
-    /** appops 结果：0 允许 / 1 忽略 / 2 拒绝 / 3 默认（跟随 canDrawOverlays）/ -1 读不到 */
+    /** appops result: 0 allowed / 1 ignored / 2 denied / 3 default (follows canDrawOverlays) / -1 unavailable */
     fun appOps(ctx: Context): Int = runCatching {
         val ao = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         if (Build.VERSION.SDK_INT >= 29) ao.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), ctx.packageName)
         else ao.checkOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), ctx.packageName)
     }.getOrDefault(-1)
 
-    /** 直接加一个 1×1 透明悬浮窗再移除：成功 = 系统实际放行（只能在主线程调用） */
+    /** Add a 1x1 transparent overlay window and remove it again: success = the system actually allows it (call only on the main thread) */
     fun probe(ctx: Context): Pair<Boolean, String> {
         if (Looper.myLooper() != Looper.getMainLooper()) return false to "不在主线程，未试"
         val c = ctx.applicationContext
@@ -49,7 +49,7 @@ object OverlayPerm {
     }
 
     /**
-     * 是否能显示悬浮窗。[why] 写进日志（哪里在查）。[tryAdd]=false 时不做 addView 试探（只读状态，如定时同步）
+     * Whether the overlay can be shown. [why] is written to the log (where the check came from). When [tryAdd]=false, skip the addView probe (read-only state, e.g. periodic sync)
      */
     fun granted(ctx: Context, why: String, tryAdd: Boolean = true): Boolean {
         if (Build.VERSION.SDK_INT < 23) return true
@@ -64,7 +64,7 @@ object OverlayPerm {
         }
         val line = "悬浮窗权限检查[$why]：canDrawOverlays=$cd appops=${opsName(ops)} addView=$add → ${if (ok) "有权限" else "没有权限"} (${Build.MANUFACTURER}/${Build.MODEL} sdk=${Build.VERSION.SDK_INT})"
         val now = System.nanoTime()
-        // 同一结果 10 s 内只记一次（悬浮窗同步会频繁调用）
+        // Log the same result at most once every 10 s (overlay sync calls frequently)
         if (line != lastLine || now - lastNs > 10_000_000_000L) { lastLine = line; lastNs = now; if (ok) L.i(line) else L.w(line) }
         return ok
     }

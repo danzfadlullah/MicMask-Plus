@@ -9,16 +9,16 @@ import java.security.spec.X509EncodedKeySpec
 
 data class SponsorPlan(val id: String, val title: String, val price: String, val desc: String)
 
-/** 赞赏墙条目。kind = sponsor（赞助者）| contributor（手动添加的贡献者：tier/amount/last/expire 为空） */
+/** Sponsor wall entry. kind = sponsor (sponsor) | contributor (manually added contributor: tier/amount/last/expire are empty) */
 data class SponsorEntry(
     val kind: String, val name: String, val avatar: String, val qq: String?, val remark: String?,
     val tier: String?, val amount: Double?, val since: Long, val last: Long?, val expire: Long?,
 ) { val isContributor get() = kind == "contributor" }
 
-/** GitHub 仓库贡献者（后台关联仓库，每 6 小时同步，已排除 bot） */
+/** GitHub repo contributor (repo linked in backend, synced every 6 hours, bots excluded) */
 data class Contributor(val login: String, val name: String, val avatarUrl: String, val htmlUrl: String, val contributions: Int, val remark: String?)
 
-/** GET /v1/{app}/sponsors。时间为 Unix 秒；count/total 只算赞助者 */
+/** GET /v1/{app}/sponsors. Times are Unix seconds; count/total count sponsors only */
 data class SponsorWall(val updated: Long, val count: Int, val total: Double, val plans: List<SponsorPlan>, val sponsors: List<SponsorEntry>, val contributors: List<Contributor>) {
     companion object {
         internal fun parse(j: JSONObject) = SponsorWall(
@@ -39,11 +39,11 @@ data class SponsorWall(val updated: Long, val count: Int, val total: Double, val
     }
 }
 
-/** 绑定结果：ok=true 时 until 为到期（毫秒）；失败时 error 为 bad_request/not_found/limit/expired/rate_limited/not_configured/network */
+/** Bind result: when ok=true, until is the expiry time (ms); on failure error is bad_request/not_found/limit/expired/rate_limited/not_configured/network */
 data class SponsorBindResult(val ok: Boolean, val until: Long?, val evicted: Int, val error: String?, val nextAt: Long?)
 
 internal object SponsorSig {
-    /** 服务端赞助签名公钥（SPKI DER base64，所有 App 共用） */
+    /** Server sponsor signing public key (SPKI DER base64, shared by all apps) */
     const val DEFAULT_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo9nVkReXAI+NQT0vG91+i9yLrk7Qt3ZGrPeB8hlyZgoxOQFsAUX5idzJg9NgehsK6ozxmXXLUtHgWogLXvdmSg=="
 
     fun verify(publicKey: String, app: String, iid: String, until: Long, iat: Long, sig: String): Boolean = runCatching {

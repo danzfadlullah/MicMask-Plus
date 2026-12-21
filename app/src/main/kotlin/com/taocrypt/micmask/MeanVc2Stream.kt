@@ -9,15 +9,15 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /**
- * MeanVC2 流式推理（120ms 模型，16 kHz 进 / 16 kHz 出），P0 测速用（feat/meanvc2）。
+ * MeanVC2 streaming inference (120ms model, 16 kHz in / 16 kHz out), for P0 benchmarking (feat/meanvc2).
  *
- * 逐行移植自 kiarina/meanvc2_onnx（Apache-2.0）lib/src/stream.dart 与 tool/onnx_stream.py，
- * 后者是上游 ASLP-lab/MeanVC2 runtime/run_rt.py `VCRunner.process_chunk` 的 ONNX 版。
- * 模型（int8 套装：fbank、asr.int8、gtm、dit.int8、vocos.int8）从「设置 → 模型仓库」的官方仓库 meanvc2/ 下载，见 [MeanVc2Store]。
+ * Ported line-by-line from kiarina/meanvc2_onnx (Apache-2.0) lib/src/stream.dart and tool/onnx_stream.py,
+ * the latter being the ONNX version of upstream ASLP-lab/MeanVC2 runtime/run_rt.py `VCRunner.process_chunk`.
+ * Models (int8 bundle: fbank, asr.int8, gtm, dit.int8, vocos.int8) are downloaded from the official repo meanvc2/ under "Settings -> Model repos", see [MeanVc2Store].
  *
- * 每次 [process] 喂任意长度（通常 160 ms = [CHUNK]）的 16 kHz 单声道 float，返回这次产出的转换后样本（可能为空，
- * 之后按 0/1/2 个 120 ms 突发产出；首段输出约在 330–400 ms 输入之后）。不可并发调用。
- * 缓存（ASR att/cnn、DiT KV）每步拷回 FloatArray 再喂下一步：KV 最长 36 帧，拷贝开销可忽略，省掉张量生命周期管理。
+ * Each [process] call feeds any length (usually 160 ms = [CHUNK]) of 16 kHz mono float and returns the converted samples produced this time (possibly empty,
+ * afterwards produced in 0/1/2 120 ms bursts; first output segment comes after about 330-400 ms of input). Must not be called concurrently.
+ * Caches (ASR att/cnn, DiT KV) are copied back to FloatArray each step and fed to the next: KV is at most 36 frames, copy overhead is negligible, saving tensor-lifetime management.
  */
 class MeanVc2Stream private constructor(private val env: OrtEnvironment, private val s: Map<String, OrtSession>,
                                         var steps: Int, val loadMs: Long, val threads: Int) : AutoCloseable {
@@ -29,25 +29,25 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         private const val REQUIRED_CACHE = 8
         private const val ASR_OFFSET_INIT = 8
         private const val ASR_OFFSET_STEP = 4
-        private const val CHUNK_SIZE = 12   // DiT 每步 12 帧 = 120 ms
-        private const val BLOCK_SIZE = 4    // 前瞻 4 帧 = 40 ms
+        private const val CHUNK_SIZE = 12   // DiT: 12 frames per step = 120 ms
+        private const val BLOCK_SIZE = 4    // 4 frames of lookahead = 40 ms
         private const val VOCODER_OVERLAP = 2
         private const val WAV_OVERLAP = 160
         private const val WAV_PAD = (VOCODER_OVERLAP - 1) * 160 - WAV_OVERLAP   // 0
         private const val LAYERS = 4
 
-        /** 图名 → 文件名（int8 套装；fbank、gtm 上游只有 fp32） */
+        /** Graph name -> file name (int8 bundle; upstream fbank and gtm are fp32 only) */
         val FILES = linkedMapOf("fbank" to "fbank.onnx", "asr" to "asr.int8.onnx", "gtm" to "gtm.onnx",
             "dit" to "dit.int8.onnx", "vocos" to "vocos.int8.onnx")
 
-        /** 交给 shell 进程时用的扁平文件名（shell 模型目录不建子目录）：图名 → mv2_<文件名> */
+        /** Flat file name used when handing to the shell process (the shell model directory has no subdirectories): graph name -> mv2_<file name> */
         val SHELL = FILES.mapValues { "mv2_" + it.value }
-        /** 声纹音色文件交给 shell 时的统一名字（256 个浮点数，文本） */
+        /** Unified name for a voiceprint voice/timbre file handed to shell (256 floats, text) */
         const val SHELL_EMB = "mv2_voice.emb"
 
         fun load(dir: File, threads: Int, steps: Int = 3): MeanVc2Stream = load({ g -> File(dir, FILES.getValue(g)) }, threads, steps)
 
-        /** [file] 图名（fbank/asr/gtm/dit/vocos）→ 文件 */
+        /** [file] graph name (fbank/asr/gtm/dit/vocos) -> file */
         fun load(file: (String) -> File?, threads: Int, steps: Int = 3): MeanVc2Stream {
             val env = OrtEnvironment.getEnvironment()
             val t0 = System.nanoTime()
@@ -65,7 +65,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         }
     }
 
-    /** 各图累计耗时（ms）：fbank、asr、dit、vocos */
+    /** Cumulative time per graph (ms): fbank, asr, dit, vocos */
     val timing = DoubleArray(4)
     private val rng = java.util.Random(0)
 
@@ -73,10 +73,10 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
     private var kMem: FloatArray? = null
     private var vMem: FloatArray? = null
 
-    // 流式状态
+    // Streaming state
     private var samplesCache = FloatArray(0)
-    private var frameCache: FloatArray? = null      // 行 × 80
-    private var encoderOutputCache: FloatArray? = null  // 1 行 × 256
+    private var frameCache: FloatArray? = null      // rows x 80
+    private var encoderOutputCache: FloatArray? = null  // 1 row x 256
     private var asrOffset = ASR_OFFSET_INIT
     private var att = FloatArray(6 * 4 * REQUIRED_CACHE * 128); private var attShape = longArrayOf(6, 4, REQUIRED_CACHE.toLong(), 128)
     private var cnn = FloatArray(6 * 256 * 8); private var cnnShape = longArrayOf(6, 1, 256, 8)
@@ -85,7 +85,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
     private var noiseCache: FloatArray? = null   // 4 × 80
     private var vocoderCache: FloatArray? = null // 80 × 2（[c][t]）
     private var lastWav: FloatArray? = null
-    private var bnBuffer: FloatArray? = null     // 行 × 256
+    private var bnBuffer: FloatArray? = null     // rows x 256
 
     private fun ft(a: FloatArray, vararg shape: Long) = OnnxTensor.createTensor(env, FloatBuffer.wrap(a), shape)
     private fun lt(v: Long) = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(v)), LongArray(0))
@@ -101,7 +101,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         finally { inputs.values.forEach { it.close() }; if (idx >= 0) timing[idx] += (System.nanoTime() - t0) / 1e6 }
     }
 
-    /** 设目标音色（256 维声纹，[SpeakerEmbedding] 由编码器离线生成）并清空流式状态 */
+    /** Set the target voice/timbre (256-dim voiceprint, [SpeakerEmbedding] generated offline by the encoder) and clear streaming state */
     fun setTarget(emb: FloatArray) {
         require(emb.size == 256) { "声纹应为 256 维，实际 ${emb.size}" }
         spk = emb.copyOf()
@@ -109,7 +109,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         reset()
     }
 
-    /** 清空流式状态（目标音色保留）。两段不该接起来的话之间调用 */
+    /** Clear streaming state (target voice/timbre kept). Called where two segments must not be joined */
     fun reset() {
         samplesCache = FloatArray(0); frameCache = null; encoderOutputCache = null
         asrOffset = ASR_OFFSET_INIT
@@ -157,7 +157,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         return interp(bn, nb, 17, 256, dropFirst = true)
     }
 
-    /** F.interpolate(mode='linear', align_corners=True)，按行；dropFirst 去掉第一行（与上游一致） */
+    /** F.interpolate(mode='linear', align_corners=True), per row; dropFirst removes the first row (same as upstream) */
     private fun interp(x: FloatArray, n: Int, size: Int, c: Int, dropFirst: Boolean): FloatArray {
         val start = if (dropFirst) 1 else 0
         val out = FloatArray((size - start) * c)
@@ -190,7 +190,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
                 "k_mem" to ft(km, 1, 32, 256), "v_mem" to ft(vm, 1, 32, 256), "offset" to lt(vcOffset.toLong()),
                 "x" to ft(x, 1, frames.toLong(), 80), "t" to ft(floatArrayOf(tVal), 1), "r" to ft(floatArrayOf(rVal), 1))
             for (j in 0 until LAYERS) {
-                // 各层 / k、v 的缓存长度可以不同（12-13 SM8650 实测：一层 36 帧、另一层 24 帧），按各自大小算形状
+                // Cache lengths of layers / k, v can differ (measured 12-13 on SM8650: one layer 36 frames, another 24 frames), shapes computed per their own sizes
                 feed["k_cache$j"] = ft(kv[2 * j], 1, 2, (kv[2 * j].size / 128).toLong(), 64)
                 feed["v_cache$j"] = ft(kv[2 * j + 1], 1, 2, (kv[2 * j + 1].size / 128).toLong(), 64)
             }
@@ -218,7 +218,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         return mel
     }
 
-    // ---------------------------------------------------------------- 声码器
+    // ---------------------------------------------------------------- Vocoder
     private fun decodeMel(mel: FloatArray, frames: Int): FloatArray {
         var t = frames
         var m = mel
@@ -249,7 +249,7 @@ class MeanVc2Stream private constructor(private val env: OrtEnvironment, private
         return result
     }
 
-    /** 喂 16 kHz 样本，返回这次产出的转换后样本（可能为空） */
+    /** Feed 16 kHz samples, return the converted samples produced this time (possibly empty) */
     fun process(samples: FloatArray): FloatArray {
         check(spk != null) { "先 setTarget" }
         val bnNew = encodeChunk(samples) ?: return FloatArray(0)

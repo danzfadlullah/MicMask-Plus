@@ -3,8 +3,8 @@ package com.taocrypt.micmask
 import java.io.File
 
 /**
- * 每 20 块汇总用的大核频率（rt-overload）：大核当前 / 上限 MHz（scaling_cur_freq / scaling_max_freq），
- * 相同取值的相邻核心合并成一段，如「cpu3-6 1612/1612 cpu7 2304/2304」。与 10 s 一次的后台诊断行同一来源；读不到写 ?
+ * Big-core frequencies for the summary every 20 blocks (rt-overload): big-core current / max MHz (scaling_cur_freq / scaling_max_freq),
+ * with adjacent cores sharing the same values merged into one segment, e.g. "cpu3-6 1612/1612 cpu7 2304/2304". Same source as the background diagnostic line every 10 s; writes ? when unreadable.
  */
 internal object CpuFreq {
     private val cores: List<Int> by lazy {
@@ -23,8 +23,8 @@ internal object CpuFreq {
     }.getOrDefault("?")
 
     /**
-     * 2.1.4-alpha.2：大核当前频率（各大核里最高的 scaling_cur_freq，MHz）与它 ÷ 该核 cpuinfo_max_freq；读不到为 null。
-     * 目标窗口小结每秒采样一次，用来判断「前台应用被系统限频」
+     * 2.1.4-alpha.2: current big-core frequency (the highest scaling_cur_freq among big cores, MHz) divided by that core's cpuinfo_max_freq; null when unreadable.
+     * Sampled once per second for the target-window summary, to judge whether "the foreground app is being frequency-throttled by the system".
      */
     fun bigNow(): Pair<Int, Float>? = runCatching {
         var best: Pair<Int, Float>? = null
@@ -37,7 +37,7 @@ internal object CpuFreq {
         best
     }.getOrNull()
 
-    /** 相邻核心、相同取值合并成一段 */
+    /** Merge adjacent cores with the same value into one segment */
     internal fun group(vals: List<Pair<Int, String>>): String {
         if (vals.isEmpty()) return "?"
         val out = ArrayList<String>()

@@ -1,26 +1,26 @@
 package com.taocrypt.micmask.repo
 
 /**
- * 前台服务「启动后很快就停」的配对规则（round5；纯逻辑，JVM 单测 FgStopGateTest）。
+ * Pairing rules for a foreground service that "starts and then stops very quickly" (round5; pure logic, JVM unit test FgStopGateTest).
  *
- * 12-15 vivo V2329A 实测：下载 MeanVC2 时没有启用仓库，下载代码立刻抛错，finally 里 stopService 发生在服务 onStartCommand /
- * startForeground 之前，系统按「startForegroundService 之后没调 startForeground」抛 ForegroundServiceDidNotStartInTimeException，
- * 主线程崩溃。任何「start 后很快失败 / 结束」的下载都会这样。
- * 现在：服务没 startForeground 之前不 stopService，只记「待停」；onStartCommand 先 startForeground、再看到「待停」就 stopSelf。
+ * Measured on a vivo V2329A on 12-15: downloading MeanVC2 with no repository enabled made the download code throw immediately, and stopService in finally ran before the service's onStartCommand /
+ * startForeground; the system then threw ForegroundServiceDidNotStartInTimeException for "startForegroundService without a following startForeground",
+ * crashing the main thread. Any download that "fails / finishes shortly after starting" hits this.
+ * Now: do not stopService before the service has called startForeground; only record a "pending stop"; onStartCommand calls startForeground first, then stopSelf if a pending stop is recorded.
  */
 class FgStopGate {
     @Volatile private var fg = false
     @Volatile private var pendingStop = false
 
-    /** 调 startForegroundService 前：新的一轮 */
+    /** Before calling startForegroundService: a new round */
     @Synchronized fun onStartRequested() { pendingStop = false; fg = false }
 
-    /** 服务 onStartCommand 里 startForeground 成功后调：返回 true = 之前已经要求停，现在 stopSelf */
+    /** Called after startForeground succeeds in the service's onStartCommand: returns true = a stop was already requested, stopSelf now */
     @Synchronized fun onForeground(): Boolean { fg = true; return pendingStop }
 
-    /** 要停：返回 true = 服务已 startForeground，可以直接 stopService；false = 先记下，等 onStartCommand 再停 */
+    /** Request stop: returns true = the service has already called startForeground and can be stopService'd directly; false = record it first and wait for onStartCommand to stop */
     @Synchronized fun onStopRequested(): Boolean { pendingStop = true; return fg }
 
-    /** 服务销毁 */
+    /** Service destroyed */
     @Synchronized fun onDestroyed() { fg = false; pendingStop = false }
 }

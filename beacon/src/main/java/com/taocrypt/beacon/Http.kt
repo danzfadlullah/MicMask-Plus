@@ -35,7 +35,7 @@ internal object Http {
         }
     }
 
-    /** multipart/form-data（反馈附件）。parts 为文本字段，files 为 (文件名, 打开流)；分块流式上传，不整体读进内存 */
+    /** multipart/form-data (feedback attachments). parts are text fields, files are (filename, stream opener); streamed in chunks without loading everything into memory */
     fun multipart(url: String, key: String, fields: Map<String, String>, files: List<Pair<String, () -> InputStream>>): HttpResult {
         val boundary = "----beacon" + java.lang.Long.toHexString(SecureRandom().nextLong())
         val c = URL(url).openConnection() as HttpURLConnection

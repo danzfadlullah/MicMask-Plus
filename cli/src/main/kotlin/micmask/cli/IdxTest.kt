@@ -4,7 +4,7 @@ import micmask.core.FaissImport
 import micmask.core.FaissIvfIndex
 import java.io.File
 
-/** IdxTest <in.index> <out.bin> <cap> <queries.f32> [maxLists] [mixOut.f32]：转换、计时，并把 indexRate=1 的混合结果写出供对比 */
+/** IdxTest <in.index> <out.bin> <cap> <queries.f32> [maxLists] [mixOut.f32]: convert and time it, and write the mix result at indexRate=1 for comparison */
 fun main(a: Array<String>) {
     val t0 = System.currentTimeMillis()
     val inf = FaissImport.convert(File(a[0]).inputStream(), File(a[1]), a[2].toInt(), a.getOrNull(4)?.toInt() ?: 128)

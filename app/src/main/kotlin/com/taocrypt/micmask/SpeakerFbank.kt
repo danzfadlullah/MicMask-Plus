@@ -11,14 +11,14 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 声纹门限的前处理（纯 Kotlin，不依赖 Android，可在 JVM 上单独编译测试）。
+ * Front-end processing for the voiceprint gate (pure Kotlin, no Android dependency, can be compiled and tested on the JVM alone).
  *
- * fbank 与 3D-Speaker 训练时一致：torchaudio.compliance.kaldi.fbank 默认参数 —
- * 16 kHz、80 维、帧长 25 ms / 帧移 10 ms、snip_edges、去直流、预加重 0.97、povey 窗、
- * FFT 512（功率谱）、Kaldi mel 刻度 20 Hz–8 kHz、log(max(e, ε))、dither 0；
- * 之后按时间减均值（CMN，即 ONNX 元数据里的 feature_normalize_type=global-mean）。
- * 输入是 [-1, 1] 的浮点样本（元数据 normalize_samples=1，不乘 32768）。
- * 与 kaldi-native-fbank 对拍最大误差约 2e-4（float 精度差异）。
+ * fbank matches 3D-Speaker training: defaults of torchaudio.compliance.kaldi.fbank --
+ * 16 kHz, 80 dims, 25 ms frame length / 10 ms shift, snip_edges, DC removal, pre-emphasis 0.97, povey window,
+ * FFT 512 (power spectrum), Kaldi mel scale 20 Hz-8 kHz, log(max(e, eps)), dither 0;
+ * then per-time mean subtraction (CMN, i.e. feature_normalize_type=global-mean in the ONNX metadata).
+ * Input is float samples in [-1, 1] (metadata normalize_samples=1, no scaling by 32768).
+ * Cross-checked against kaldi-native-fbank with max error about 2e-4 (float precision differences).
  */
 object SpeakerFbank {
     const val SR = 16000
@@ -26,16 +26,16 @@ object SpeakerFbank {
     const val SHIFT = 160
     const val NFFT = 512
     const val MELS = 80
-    private const val NB = NFFT / 2          // 256 个有效频点（第 257 个 Nyquist 点权重为 0）
+    private const val NB = NFFT / 2          // 256 valid frequency bins (the 257th, Nyquist, weight is 0)
     private const val EPS = 1.1920928955078125e-07   // torch.finfo(float32).eps
 
     private val window = DoubleArray(FRAME) { i -> (0.5 - 0.5 * cos(2 * PI * i / (FRAME - 1))).pow(0.85) }
 
-    /** mel 三角滤波器：每个 mel 通道只存非零区间 [start, start+w.size) */
+    /** Mel triangular filters: each mel channel stores only its non-zero range [start, start+w.size) */
     private val bankStart = IntArray(MELS)
     private val bankW: Array<DoubleArray>
 
-    // 512 点 FFT 的旋转因子与位反转表（只读，线程安全）
+    // Twiddle factors and bit-reversal table for the 512-point FFT (read-only, thread-safe)
     private val twCos = DoubleArray(NFFT / 2) { cos(-2 * PI * it / NFFT) }
     private val twSin = DoubleArray(NFFT / 2) { sin(-2 * PI * it / NFFT) }
     private val rev = IntArray(NFFT).also { r ->
@@ -59,12 +59,12 @@ object SpeakerFbank {
         }
     }
 
-    /** 样本数 n 能切出的帧数（snip_edges） */
+    /** Number of frames cut from n samples (snip_edges) */
     fun frames(n: Int): Int = if (n < FRAME) 0 else 1 + (n - FRAME) / SHIFT
 
     /**
-     * 算 [x]（16 kHz，[-1,1]）的 80 维 log-mel fbank，按时间减均值。
-     * 返回行优先 [T × 80] 的 FloatArray，T = [frames]；不够一帧返回空数组。
+     * Compute the 80-dim log-mel fbank of [x] (16 kHz, [-1,1]) with per-time mean subtraction.
+     * Returns a row-major [T x 80] FloatArray, T = [frames]; empty array if not even one frame.
      */
     fun compute(x: FloatArray): FloatArray {
         val t = frames(x.size)
@@ -79,7 +79,7 @@ object SpeakerFbank {
             for (i in 0 until FRAME) { fr[i] = x[o + i].toDouble(); dc += fr[i] }
             dc /= FRAME
             for (i in 0 until FRAME) fr[i] -= dc
-            // 预加重（torchaudio：第 0 个样本与自己做差）
+            // Pre-emphasis (torchaudio: the 0th sample is differenced against itself)
             for (i in FRAME - 1 downTo 1) fr[i] -= 0.97 * fr[i - 1]
             fr[0] -= 0.97 * fr[0]
             java.util.Arrays.fill(im, 0.0)
@@ -100,7 +100,7 @@ object SpeakerFbank {
         return out
     }
 
-    /** 输入已按位反转放好的原位 FFT（长度 NFFT） */
+    /** In-place FFT of length NFFT, input already placed in bit-reversed order */
     private fun fftInPlace(re: DoubleArray, im: DoubleArray) {
         var len = 2
         while (len <= NFFT) {
@@ -121,9 +121,9 @@ object SpeakerFbank {
         }
     }
 
-    // ---------------------------------------------------------------- 48k → 16k
+    // ---------------------------------------------------------------- 48k -> 16k
 
-    /** 与 LiveRvc 同一设计的 Kaiser-sinc 抗混叠 FIR（97 抽头，截止 0.95×8 kHz），3:1 抽取 */
+    /** Kaiser-sinc anti-aliasing FIR with the same design as in LiveRvc (97 taps, cutoff 0.95x8 kHz), 3:1 decimation */
     private val dk: FloatArray = run {
         val half = 48; val fc = 1.0 / 3 * 0.95; val beta = 8.0
         fun i0(x: Double): Double { var s = 1.0; var t = 1.0; for (k in 1..40) { t *= (x / (2 * k)) * (x / (2 * k)); s += t }; return s }
@@ -146,7 +146,7 @@ object SpeakerFbank {
         return y
     }
 
-    // ---------------------------------------------------------------- 向量 / 能量
+    // ---------------------------------------------------------------- vectors / energy
 
     fun normalize(v: FloatArray): FloatArray {
         var s = 0.0; for (a in v) s += a.toDouble() * a
@@ -161,13 +161,13 @@ object SpeakerFbank {
         val d = sqrt(aa * bb); return if (d < 1e-12) 0f else (ab / d).toFloat()
     }
 
-    /** [voicedOnly] 的结果：只含有声段的样本、有声时长（ms）、有声段平均电平（dBFS，没有有声段为 -120） */
+    /** Result of [voicedOnly]: samples of voiced segments only, voiced duration (ms), average level of voiced segments (dBFS, -120 when there are none) */
     class Voiced(val x: FloatArray, val speechMs: Int, val levelDb: Float)
 
     /**
-     * 截掉静音（2.1.1-alpha.6，声纹门限）：按 [segMs] 分段，与 [speechMs] 同一判据（≥ max([floorDb], 最响段 - [relDb])）挑出有声段，
-     * 按时间顺序拼接，只保留最后 [maxMs] 毫秒（0 = 不限）。段与段接缝处做 1 ms 线性淡入淡出，避免拼接咔嗒声影响 fbank。
-     * 录入与实时打分都用它，两边的嵌入都只看「有声」部分，有声时长要求一致。
+     * Strip silence (2.1.1-alpha.6, voiceprint gate): split into [segMs] segments, pick voiced ones with the same criterion as [speechMs] (>= max([floorDb], loudest segment - [relDb])),
+     * concatenate in time order, keeping only the last [maxMs] milliseconds (0 = unlimited). Segment seams get a 1 ms linear fade in/out to avoid splice clicks affecting the fbank.
+     * Used by both enrollment and real-time scoring, so both embeddings see only the "voiced" part with the same voiced-duration requirement.
      */
     fun voicedOnly(x: FloatArray, sr: Int, floorDb: Float, relDb: Float = 30f, segMs: Int = 20, maxMs: Int = 0): Voiced {
         val seg = sr * segMs / 1000
@@ -192,7 +192,7 @@ object SpeakerFbank {
         for ((k, s) in use.withIndex()) {
             System.arraycopy(x, s * seg, y, k * seg, seg)
             eSum += en[s]
-            // 接缝（与前一段不相邻）处淡入，前一段末尾淡出
+            // Fade in at the seam (not adjacent to the previous segment); fade out the previous segment's tail
             if (k > 0 && use[k - 1] != s - 1) {
                 for (i in 0 until fade) {
                     val g = (i + 1).toFloat() / (fade + 1)
@@ -206,8 +206,8 @@ object SpeakerFbank {
     }
 
     /**
-     * 有声时长（ms）：按 [segMs] 分段算能量，dBFS 不低于 max([floorDb], 窗内最响段 - [relDb]) 的段计入。
-     * 用来判断窗口里人声够不够算声纹（开口第一下窗口里大半是静音，相似度会偏低）。
+     * Voiced duration (ms): segment energy by [segMs]; segments with dBFS >= max([floorDb], loudest segment in window - [relDb]) count.
+     * Used to judge whether a window has enough voice to score a voiceprint (the first window after speech starts is mostly silence, so similarity would be low).
      */
     fun speechMs(x: FloatArray, sr: Int, floorDb: Float, relDb: Float = 30f, segMs: Int = 20): Int {
         val seg = sr * segMs / 1000

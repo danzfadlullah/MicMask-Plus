@@ -1,13 +1,13 @@
 /*
  * MicMask — GPL-3.0-or-later
  *
- * 软件自动增益（2.1.1-alpha.18）：换到增益偏低的录音源（vivo V2329A 上源 6 比源 7 低约 25 dB，实测块电平 -59~-64 dB 对 -34~-37 dB）时，
- * 把语音拉回改前的电平，否则 AI 的静音门限（-60 dB）会把整块当静音跳过，目标录到的就是静音。
- *  - 目标：语音帧（10 ms RMS）峰值保持在 [targetDb]（取改前实测的语音峰值，限 -45 ~ -20 dB）
- *  - 增益 0 ~ [maxGainDb]（30 dB）；降增益快（1 dB/帧），升增益慢（0.1 dB/帧 ≈ 10 dB/s）
- *  - 噪声门：帧电平低于「底噪 + 10 dB」且低于 [gateDb] 以上的语音判据时，总增益压到 ≤ 6 dB（开门 3 dB/帧，关门 0.3 dB/帧）
- *  - 输出软限幅（0.9 以上压缩），避免高增益时削波
- * 未启用时只量电平（[lastRawDb] / [secPeak]），供换源判定用。
+ * Software automatic gain control (2.1.1-alpha.18): when switching to a low-gain recording source (on the vivo V2329A, source 6 is about 25 dB below source 7; measured block levels -59~-64 dB vs -34~-37 dB),
+ * pull speech back up to its pre-switch level, otherwise the AI silence gate (-60 dB) treats the whole block as silence and skips it, so the target records silence.
+ *  - Target: keep speech-frame (10 ms RMS) peaks at [targetDb] (the measured pre-switch speech peak, clamped to -45 ~ -20 dB)
+ *  - Gain 0 ~ [maxGainDb] (30 dB); gain decreases fast (1 dB/frame), increases slowly (0.1 dB/frame ≈ 10 dB/s)
+ *  - Noise gate: when the frame level is below "noise floor + 10 dB" and below the voiced criterion above [gateDb], cap total gain at ≤ 6 dB (opens at 3 dB/frame, closes at 0.3 dB/frame)
+ *  - Soft-limit the output (compress above 0.9) to avoid clipping at high gain
+ * When disabled, only measure levels ([lastRawDb] / [secPeak]) for source-switch decisions.
  */
 package com.taocrypt.micmask.inject
 
@@ -24,9 +24,9 @@ class SoftAgc {
     private var gainDb = 0f
     private var gateAttDb = 0f
     private var lastLin = 1f
-    /** 最近一帧原始（增益前）电平 */
+    /** Most recent frame's raw (pre-gain) level */
     var lastRawDb = -120f; private set
-    /** 本秒内原始电平最大值（takeSecPeak 取走后清零） */
+    /** Maximum raw level within the current second (cleared when taken via takeSecPeak) */
     private var secPeak = -200f
 
     fun start(refDb: Float, initGainDb: Float) {
@@ -40,13 +40,13 @@ class SoftAgc {
 
     fun stop() { enabled = false; gainDb = 0f; gateAttDb = 0f; lastLin = 1f }
 
-    /** 当前总增益（dB，含噪声门） */
+    /** Current total gain (dB, including the noise gate) */
     fun gainNowDb(): Float = if (enabled) gainDb + gateAttDb else 0f
 
-    /** 取走本秒原始电平峰值（没有帧时 -200） */
+    /** Take this second's raw level peak (-200 when there were no frames) */
     fun takeSecPeak(): Float { val p = secPeak; secPeak = -200f; return p }
 
-    /** 就地处理一帧 */
+    /** Process one frame in place */
     fun process(buf: ShortArray, n: Int) {
         if (n <= 0) return
         var e = 0.0
@@ -55,7 +55,7 @@ class SoftAgc {
         lastRawDb = db
         if (db > secPeak) secPeak = db
         if (!enabled) return
-        // 底噪：低了立刻跟，高了每帧只升 0.02 dB（2 dB/s）
+        // Noise floor: follow drops immediately, rise only 0.02 dB per frame (2 dB/s)
         floorDb = if (db < floorDb) db else minOf(floorDb + 0.02f, db)
         val voiced = db > maxOf(gateDb, floorDb + 10f)
         if (voiced) {

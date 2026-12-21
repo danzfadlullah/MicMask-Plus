@@ -12,32 +12,32 @@ import java.io.File
 import java.nio.FloatBuffer
 
 /**
- * MeanVC2 说话人编码器（feat/meanvc2 P2「提取声纹」）。
+ * MeanVC2 speaker encoder (feat/meanvc2 P2 "extract voiceprint").
  *
- * 模型：官方仓库 meanvc2/hashes.json 的 sets.speaker_int8 = speaker/speaker.int8.onnx（约 387 MB，CC BY-SA 3.0），
- * 即 Microsoft UniSpeech 的 WavLM-Large + ECAPA-TDNN 说话人验证模型（wavlm_large_finetune.pth），
- * 由 kiarina/MeanVC2-ONNX（HF @ 2db97430c6e315a819daa30e255e14615205a3d1）tool/export_speaker.py 导出并 int8 量化。
+ * Model: sets.speaker_int8 in the official repo meanvc2/hashes.json = speaker/speaker.int8.onnx (about 387 MB, CC BY-SA 3.0),
+ * i.e. Microsoft UniSpeech's WavLM-Large + ECAPA-TDNN speaker verification model (wavlm_large_finetune.pth),
+ * exported and int8-quantized by kiarina/MeanVC2-ONNX (HF @ 2db97430c6e315a819daa30e255e14615205a3d1) tool/export_speaker.py.
  *
- * 输入输出（meanvc2/manifest.json 与 export_speaker.py）：输入 `wav` [1, 样本数]，16 kHz 单声道 float（-1..1），长度可变；
- * 输出 `embedding` [1, 256]。整段波形的 layer-norm（s3prl normalize=True）已写进图里，所以不需要另算 fbank / 特征，也不需要归一化幅度；
- * 输出是原始声纹（不做 L2 归一化），直接交给 gtm / DiT 的 spks（上游 stream_vc.py set_target：vc_spk_emb = speaker(wav)，
- * 早期随包的测试声纹 emb_female.txt（已随 MeanVC2 测速删除）模长约 2.18，也说明不归一化）。
- * 预处理逐行对应上游 make_check_fixture.py load()：读成 float、多声道取平均、重采样到 16 kHz，此外不做任何处理；
- * 首尾静音裁剪是 MicMask 加的（[trim]），只去掉无声部分，不改动有声段的波形。
- * 上游 Dart（lib/src/speaker.dart SpeakerEncoder.embed）同样只是把 Float32List 包成 [1, n] 喂 `wav`、取 `embedding`。
+ * Inputs/outputs (meanvc2/manifest.json and export_speaker.py): input `wav` [1, sample count], 16 kHz mono float (-1..1), variable length;
+ * output `embedding` [1, 256]. Whole-waveform layer-norm (s3prl normalize=True) is baked into the graph, so no separate fbank / features and no amplitude normalization are needed;
+ * output is the raw voiceprint (no L2 normalization), handed directly to gtm / DiT spks (upstream stream_vc.py set_target: vc_spk_emb = speaker(wav),
+ * the test voiceprint emb_female.txt shipped early on (deleted with the MeanVC2 benchmark) also had norm about 2.18, showing it is unnormalized).
+ * Preprocessing line-by-line matches upstream make_check_fixture.py load(): read as float, average channels, resample to 16 kHz, nothing else;
+ * leading/trailing silence trimming was added by MicMask ([trim]), removing only silent parts without altering the voiced waveform.
+ * Upstream Dart (lib/src/speaker.dart SpeakerEncoder.embed) likewise just wraps Float32List as [1, n] into `wav` and takes `embedding`.
  *
- * 只在提取时加载、用完立刻 [close]（模型大，常驻会占 400 MB 以上内存）；不建 .ort 缓存（会再写一份几百 MB 的文件）。
+ * Loaded only at extraction and [close]d immediately after use (the model is large; keeping it resident would take over 400 MB); no .ort cache is built (it would write another several-hundred-MB file).
  */
 class MeanVc2Speaker private constructor(private val env: OrtEnvironment, private val s: OrtSession, val loadMs: Long) : AutoCloseable {
     companion object {
         const val SR = 16000
         const val DIM = 256
-        /** 录音时长：至少 5 s 才能停，10 s 自动停 */
+        /** Recording duration: at least 5 s before stopping is allowed, auto-stop at 10 s */
         const val REC_MIN_S = 5
         const val REC_MAX_S = 10
-        /** 有效语音（非静音帧合计）少于这个就让用户重录 */
+        /** Re-record prompt when valid speech (non-silent frames combined) is below this */
         const val MIN_VOICED_MS = 3000
-        /** 送进编码器的最长音频（裁静音后）；WavLM 自注意力随长度平方增长，太长又慢又费内存，上游也只要几秒干净语音 */
+        /** Longest audio fed to the encoder (after silence trimming); WavLM self-attention grows quadratically with length, too long is slow and memory-hungry, and upstream only needs a few seconds of clean speech */
         const val MAX_INPUT_S = 20
 
         fun load(f: File, threads: Int): MeanVc2Speaker {
@@ -54,8 +54,8 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
         }
 
         /**
-         * 裁首尾静音（16 kHz）：20 ms 一帧算能量，门限 = max(最响帧 − 35 dB, −55 dBFS)，高于门限算有声；
-         * 从第一个有声帧前 150 ms 到最后一个有声帧后 150 ms 保留，其余丢掉。中间的停顿保留（不改动句子本身）。
+         * Trim leading/trailing silence (16 kHz): 20 ms frames, compute energy, threshold = max(loudest frame - 35 dB, -55 dBFS), above threshold counts as voiced;
+         * keep from 150 ms before the first voiced frame to 150 ms after the last voiced frame, drop the rest. Pauses in the middle are kept (sentences themselves untouched).
          */
         fun trim(x: FloatArray): Trimmed {
             val fr = SR / 50
@@ -79,9 +79,9 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
         }
 
         /**
-         * 在 App 进程里用 AudioRecord 录机身麦（16 kHz 单声道，不经注入进程），阻塞。
-         * [stop] 返回 true 时结束（调用方保证至少 [REC_MIN_S] 秒后才允许停），满 [REC_MAX_S] 秒自动结束；
-         * [tick] 回调已录毫秒数与最近 100 ms 电平 dBFS。调用方需已拿到 RECORD_AUDIO 权限。
+         * Record the body mic with AudioRecord in the app process (16 kHz mono, not via the injection process), blocking.
+         * Ends when [stop] returns true (the caller guarantees stopping is allowed only after at least [REC_MIN_S] seconds), auto-ends at [REC_MAX_S] seconds;
+         * [tick] reports milliseconds recorded and the most recent 100 ms level in dBFS. The caller must already hold RECORD_AUDIO permission.
          */
         @SuppressLint("MissingPermission")
         fun record(stop: () -> Boolean, tick: (Int, Float) -> Unit): FloatArray {
@@ -105,14 +105,14 @@ class MeanVc2Speaker private constructor(private val env: OrtEnvironment, privat
             return out.copyOf(n)
         }
 
-        /** 声纹文件内容：每行一个数，与测试声纹同格式（[MeanVc2Live.readEmb] 读） */
+        /** Voiceprint file content: one number per line, same format as the test voiceprint ([MeanVc2Live.readEmb] reads it) */
         fun embText(v: FloatArray): String = v.joinToString("\n") { "%.8f".format(java.util.Locale.ROOT, it) } + "\n"
     }
 
-    /** 裁剪结果：[wav] 裁掉首尾静音后的音频；[voicedMs] 其中有声帧合计时长 */
+    /** Trimming result: [wav] audio after leading/trailing silence trimming; [voicedMs] combined voiced-frame duration within it */
     class Trimmed(val wav: FloatArray, val voicedMs: Int, val headMs: Int, val tailMs: Int)
 
-    /** [wav]：16 kHz 单声道 float。返回 256 维声纹（原始值，不归一化） */
+    /** [wav]: 16 kHz mono float. Returns the 256-dim voiceprint (raw values, unnormalized) */
     fun embed(wav: FloatArray): FloatArray {
         require(wav.size >= SR) { "参考音频太短" }
         return OnnxTensor.createTensor(env, FloatBuffer.wrap(wav), longArrayOf(1, wav.size.toLong())).use { t ->

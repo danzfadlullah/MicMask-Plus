@@ -5,40 +5,40 @@ import micmask.core.SolaPitchShifter
 import java.io.File
 
 /**
- * MeanVC2 实时引擎（feat/meanvc2 P1）。由 [LiveRvc] 在音色是声纹音色（shell 收到 [MeanVc2Stream.SHELL_EMB]）时代管：
- * load / start / stop / release 都从 LiveRvc 转过来，InjectorService 不用分两套。
+ * MeanVC2 realtime engine (feat/meanvc2 P1). Hosted by [LiveRvc] when the voice/timbre is a voiceprint voice/timbre (shell receives [MeanVc2Stream.SHELL_EMB]):
+ * load / start / stop / release all forward from LiveRvc, so InjectorService needs no two sets.
  *
- * 流程：io.pull（48 kHz，非阻塞）→ 3 倍抽取到 16 kHz → [MeanVc2Stream.process]（每 120 ms 一个 DiT 步，0/1/2 步突发）
- * → 3 倍内插回 48 kHz → io.push。开播预缓冲 [PRIME_MS]（经 onConfig 交给注入服务）。
+ * Flow: io.pull (48 kHz, non-blocking) -> 3x decimation to 16 kHz -> [MeanVc2Stream.process] (one DiT step per 120 ms, 0/1/2-step bursts)
+ * -> 3x interpolation back to 48 kHz -> io.push. Start prime buffering [PRIME_MS] (handed to the injection service via onConfig).
  *
- * P1 断流修复（12-13 vivo 8 Gen3 真机：会话开头 2 s 内与「静音 10 s 暂停后再开口」各有输出缓冲见底的断流，平稳段 0 断流）：
- *  - 开播量 200 → [PRIME_MS]=300 ms：输出是 0/1/2 块（120 ms）突发的，开头几步还有冷启动尖峰，200 ms 垫不住；
- *    注入服务对 MeanVC2 把预缓冲下限也定在 300 ms（不再随 20 s 无断流往下收），平稳后缓冲的谷底照常由「输出缓冲收回」在静音段回落到 150 ms，延迟不跟着涨。
- *  - 加载时预热一次（喂 0.5 s 静音后 reset）：会话第一步不再带 ORT 首次运行的分配开销。
- *  - 静音后再开口：以前 reset 后要攒约 350–400 ms 输入才出第一段，而暂停期间缓冲里只剩静音段收回后的约 150 ms → 必断。
- *    现在暂停期间保留最近 [PREROLL_MS] 输入，开口时 reset 后先把这段（静音）补喂进去，模型立刻接上节拍，补喂产出的那段静音输出照常推入
- *    （内容压成 0）；另外开口瞬间若输出缓冲低于 [PRIME_MS] 先补静音到 [PRIME_MS]，盖住补喂这一次的计算时间，不在 resume 时把缓冲放空。
+ * P1 stream-break fixes (12-13 vivo 8 Gen3 real device: within the first 2 s of a session and right after a 10 s silence pause, output-buffer-runout breaks occurred once each; 0 breaks in steady segments):
+ *  - Start prime 200 -> [PRIME_MS]=300 ms: output bursts in 0/1/2 blocks (120 ms), the first steps still have cold-start spikes, and 200 ms does not cover them;
+ *    the injection service also sets the prime-buffering floor at 300 ms for MeanVC2 (no longer shrinking it after 20 s break-free), after stabilization the buffer trough still falls back to 150 ms during silence via "output buffer reclaim", so latency does not grow with it.
+ *  - Warm up once at load (feed 0.5 s of silence, then reset): the session's first step no longer carries ORT's first-run allocation overhead.
+ *  - Speaking again after silence: previously about 350-400 ms of input had to accumulate after reset before the first segment came out, while during the pause only about 150 ms remained in the buffer after silence-segment reclaim -> guaranteed break.
+ *    Now the most recent [PREROLL_MS] of input is kept during the pause; on speaking, after reset this segment (silence) is fed in first, the model picks up the beat immediately, and the silence output produced by the backfill is pushed as usual
+ *    (content zeroed); additionally, if the output buffer is below [PRIME_MS] at the speaking instant, top it up with silence to [PRIME_MS] first, covering this backfill's compute time without emptying the buffer on resume.
  *
- * 静音门限：低于门限仍照常推理（保持 ASR/DiT 缓存与节拍连续，输出乘 0）；连续静音超过 [IDLE_RESET_MS] 才停推理、
- * 按输入长度推静音，再开口时 reset 流式状态（多一次约 250 ms 首出延迟，由播放端的积压裁剪吸收）。
- * 音高偏移（P3）：MeanVC2 已把音高映射到目标声纹的音域，「音高偏移」只对 48 kHz 输出整体移调（[SolaPitchShifter]，0 半音完全旁路）。
- * 音色热切换（P3）：[swap] 把新声纹交给推理线程 setTarget（跑 gtm 并重置流式状态）。防断流：推理线程保留最近 [SWAP_HIST_MS] 的
- * 16 kHz 输入，重置后先补喂，再从新输出开头丢掉与旧流已出部分重叠的样本，开头 [SWAP_FADE_MS] 淡入。
+ * Silence threshold: below the threshold inference still runs as usual (keeping ASR/DiT caches and beat continuous, output multiplied by 0); only after continuous silence exceeding [IDLE_RESET_MS] does inference stop,
+ * pushing silence by input length, and on speaking again the streaming state is reset (one extra ~250 ms first-output delay, absorbed by playback-end backlog trimming).
+ * Pitch offset (P3): MeanVC2 already maps pitch into the target voiceprint's range, so "pitch offset" pitch-shifts the whole 48 kHz output ([SolaPitchShifter], 0 semitones fully bypassed).
+ * Voice/timbre hot switch (P3): [swap] hands the new voiceprint to the inference thread's setTarget (runs gtm and resets streaming state). Anti-break: the inference thread keeps the most recent [SWAP_HIST_MS] of
+ * 16 kHz input, backfills it after reset, then drops from the new output's head the samples overlapping the already-emitted part of the old stream, fading in over the first [SWAP_FADE_MS].
  */
 class MeanVc2Live(private val threads: Int) {
     companion object {
         const val SR48 = 48000
-        /** 每次最多拉 20 ms（与测速一致） */
+        /** Pull at most 20 ms each time (same as the benchmark) */
         const val PULL = 960
         const val IDLE_RESET_MS = 10_000
         const val BLOCK_MS = 120
-        /** 开播预缓冲（输出缓冲攒到这么多才开播；也是 MeanVC2 预缓冲自适应的下限） */
+        /** Start prime buffering (start only once the output buffer reaches this; also the floor of MeanVC2 prime-buffering adaptation) */
         const val PRIME_MS = 300
-        /** 静音暂停期间保留的输入长度，再开口 reset 后先补喂（≥ 首出所需的约 350–400 ms 输入） */
+        /** Input length retained during a silence pause; backfilled first after reset when speaking again (>= the ~350-400 ms of input needed for first output) */
         const val PREROLL_MS = 480
-        /** 热切换声纹时补喂的 16 kHz 输入长度 */
+        /** 16 kHz input length backfilled on a voiceprint hot switch */
         const val SWAP_HIST_MS = 640
-        /** 热切换后新输出开头淡入 */
+        /** Fade-in at the head of the new output after a hot switch */
         const val SWAP_FADE_MS = 5
 
         fun readEmb(f: File): FloatArray {
@@ -53,7 +53,7 @@ class MeanVc2Live(private val threads: Int) {
     @Volatile private var running = false
     private var th: Thread? = null
 
-    // 状态（给 perf / 日志）
+    // State (for perf / logs)
     @Volatile var steps = 0L; private set
     @Volatile var gatedMs = 0L; private set
     private val wStep = ArrayDeque<Long>()
@@ -61,15 +61,15 @@ class MeanVc2Live(private val threads: Int) {
 
     val loaded get() = stream != null
 
-    /** 等推理线程换上的新声纹（热切换） */
+    /** New voiceprint waiting for the inference thread to swap in (hot switch) */
     private class Swap(val emb: FloatArray, val key: String, val name: String) { val done = java.util.concurrent.CountDownLatch(1); @Volatile var err: Throwable? = null }
     @Volatile private var pendingSwap: Swap? = null
 
     private fun keyOf(emb: File) = emb.length().toString() + ":" + emb.lastModified() + ":" + emb.readText().hashCode()
 
     /**
-     * 变声中热切换声纹音色（P3）：交给推理线程在两次 process 之间 setTarget，等生效再返回（最多 5 s）。
-     * 声纹没变直接返回；没在运行就当场换。失败抛异常（调用方退回冷启动）。
+     * Hot-switch the voiceprint voice/timbre during conversion (P3): hand it to the inference thread to setTarget between two process calls, wait until effective, then return (at most 5 s).
+     * Returns immediately if the voiceprint is unchanged; swaps on the spot if not running. Throws on failure (the caller falls back to a cold start).
      */
     fun swap(emb: File) {
         val s = checkNotNull(stream) { "MeanVC2 未加载" }
@@ -83,7 +83,7 @@ class MeanVc2Live(private val threads: Int) {
         sw.err?.let { throw it }
     }
 
-    /** [file] 图名 → 文件；[emb] 声纹文件。模型已在就只换声纹 */
+    /** [file] graph name -> file; [emb] voiceprint file. With models already present, only swap the voiceprint */
     fun load(file: (String) -> File?, emb: File, onLog: (String) -> Unit) {
         check(!running) { "推理运行中不能重载" }
         val key = keyOf(emb)
@@ -98,7 +98,7 @@ class MeanVc2Live(private val threads: Int) {
             L.i("MeanVC2 实时：目标声纹已设置（${emb.name}）")
         }
         if (fresh) {
-            // 预热：ORT 第一次跑各图会分配内存、选内核（真机会话开头见过单步 884 ms），放到加载阶段做掉
+            // Warm-up: ORT's first run of each graph allocates memory and picks kernels (a single step measured 884 ms at session start on a real device); do it at load time
             val t0 = System.nanoTime()
             runCatching { s.process(FloatArray(MeanVc2Stream.SR / 2)) }.onFailure { L.w("MeanVC2 实时：预热失败（${it.message}），不影响使用") }
             s.reset()
@@ -122,23 +122,23 @@ class MeanVc2Live(private val threads: Int) {
 
     private fun loop(s: MeanVc2Stream, io: LiveRvc.Io, gateDb: () -> Float, semis: () -> Float) {
         val down = Resample3.Down(); val up = Resample3.Up()
-        // 音高偏移：48 kHz 输出整体移调（0 半音旁路）
+        // Pitch offset: pitch-shift the whole 48 kHz output (0 semitones bypassed)
         val ps = SolaPitchShifter(SR48)
         var lastSemis = Float.NaN
-        // 热切换用：最近 SWAP_HIST_MS 的 16 kHz 输入环，以及自上次重置起已喂 / 已出的 16 kHz 样本数
+        // For hot switching: a ring of the most recent SWAP_HIST_MS of 16 kHz input, and 16 kHz sample counts fed / emitted since the last reset
         val histN = MeanVc2Stream.SR * SWAP_HIST_MS / 1000
         val hist16 = FloatArray(histN); var hW = 0; var hFill = 0
         var fed16 = 0L; var out16 = 0L
-        /** 热切换后从新输出开头丢掉的 48 kHz 样本数；丢完后淡入 */
+        /** Number of 48 kHz samples dropped from the new output's head after a hot switch; fade in once dropped */
         var dropLeft = 0; var fadeLeft = 0
         val fadeN = SR48 * SWAP_FADE_MS / 1000
         var quietMs = 0L
         var idle = false
         var statT = System.nanoTime(); var nCalls = 0; var maxMs = 0L
-        // 静音暂停期间的输入环（48 kHz），再开口时补喂
+        // Input ring during a silence pause (48 kHz), backfilled when speaking again
         val preN = SR48 * PREROLL_MS / 1000
         val pre = FloatArray(preN); var preW = 0; var preFill = 0
-        /** 补喂产出的输出（静音段转换结果）压成 0 的剩余样本数（48 kHz） */
+        /** Remaining samples (48 kHz) of backfill-produced output (silence-segment conversion result) to zero out */
         var muteLeft = 0
         while (running) {
             val raw = io.pull(PULL)
@@ -178,15 +178,15 @@ class MeanVc2Live(private val threads: Int) {
             if (idle && !quiet) {
                 idle = false; s.reset(); down.reset(); up.reset(); ps.reset()
                 fed16 = 0; out16 = 0; hFill = 0; dropLeft = 0; fadeLeft = 0
-                // 开口瞬间输出缓冲（暂停期间一直按输入长度推静音，静音段收回后约 150 ms）不足开播量 → 先补静音到开播量，
-                // 盖住下面补喂这一次的计算（约 3–4 步），不让 resume 时缓冲见底
+                // At the speaking instant the output buffer (silence pushed by input length throughout the pause, ~150 ms after silence-segment reclaim) is below the start prime -> top up with silence to the start prime first,
+                // covering the compute of this backfill below (~3-4 steps), so the buffer does not run dry on resume
                 val q = (io as? LiveRvc.BufferedIo)?.firstSpeechOutputSamples()
                 val padN = if (q == null) 0 else (SR48 * PRIME_MS / 1000 - q).coerceAtLeast(0)
                 if (padN > 0) io.push(ShortArray(padN))
-                // 补喂暂停期间最后 PREROLL_MS 的输入（静音），模型 reset 后立刻有足够上下文，出声与输入对齐、不再空等首出
+                // Backfill the last PREROLL_MS of input from the pause (silence); the model has enough context immediately after reset, output aligns with input and first output is no longer waited for in vain
                 val hist = FloatArray(preFill) { pre[(preW - preFill + it + preN) % preN] }
                 feed = hist + x
-                // 补喂段对应开口之前的静音；留最后 60 ms 不压，免得门限判开口稍晚时切掉字头
+                // The backfill segment corresponds to silence before speaking; leave the last 60 ms unzeroed so a slightly late threshold judgement of speaking does not clip the syllable head
                 muteLeft = (hist.size - SR48 * 60 / 1000).coerceAtLeast(0)
                 L.i("MeanVC2 实时：静音后再开口，重置流式状态；补喂 ${hist.size * 1000 / SR48}ms，输出缓冲 ${if (q == null) "?" else (q * 1000 / SR48).toString()}ms，补静音 ${padN * 1000 / SR48}ms（开播量 ${PRIME_MS}ms）")
                 preFill = 0
@@ -218,8 +218,8 @@ class MeanVc2Live(private val threads: Int) {
             }
             y = ps.process(y)
             if (y.isEmpty()) continue
-            val mute = quietMs > 300   // 门限下多于 300 ms 才压静，避免切掉字尾
-            val m0 = minOf(muteLeft, y.size); muteLeft -= m0   // 补喂段的输出（静音段转换结果）压成 0
+            val mute = quietMs > 300   // Zero only after more than 300 ms below the threshold, to avoid clipping the syllable tail
+            val m0 = minOf(muteLeft, y.size); muteLeft -= m0   // Zero the backfill segment's output (silence-segment conversion result)
             io.push(ShortArray(y.size) { if (mute || it < m0) 0 else (y[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() })
             val now = System.nanoTime()
             if (now - statT > 5_000_000_000L) {
@@ -231,8 +231,8 @@ class MeanVc2Live(private val threads: Int) {
     }
 
     /**
-     * 录播转换（离线）：整段 48 kHz 一次喂完，不走门限 / 静音暂停 / 开播预缓冲，末尾补 1 s 静音把在途块冲出来。
-     * 流式输出与输入按样本对齐（热切换的丢弃逻辑同样以此为前提），所以直接截到输入长度。
+     * Record-and-convert (offline): feed the whole 48 kHz segment at once, no threshold / silence pause / start prime buffering, append 1 s of silence at the end to flush in-flight blocks.
+     * Streaming output aligns with input sample-for-sample (the hot-switch drop logic likewise assumes this), so truncate directly to the input length.
      */
     fun offline(pcm48: ShortArray, semis: Float, progress: (Float) -> Unit): ShortArray {
         val s = checkNotNull(stream) { "MeanVC2 未加载" }

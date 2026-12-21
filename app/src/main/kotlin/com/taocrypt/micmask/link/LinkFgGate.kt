@@ -1,18 +1,18 @@
 package com.taocrypt.micmask.link
 
 /**
- * 传音前台服务的启停闸门（alpha.31，修 ForegroundServiceDidNotStartInTimeException）。纯逻辑，只在主线程用。
+ * Gate for starting/stopping the link foreground service (alpha.31, fixes ForegroundServiceDidNotStartInTimeException). Pure logic, used only on the main thread.
  *
- * 崩溃原因（读码 + 用户日志 crash-1104）：打开 App 时自动连接 → serviceSync(on) → startForegroundService；
- * 对方没开接收，连接 7 ms 就失败 → serviceSync(off) → stopService。stopService 落在服务还没 startForeground 之前，
- * 系统按「startForegroundService 之后没调 startForeground」让进程崩溃；每次打开 App 都重复（40 秒 6 次）。
+ * Crash cause (from reading code + user log crash-1104): auto-connect on app launch -> serviceSync(on) -> startForegroundService;
+ * the peer has not enabled receive, so the connection fails after 7 ms -> serviceSync(off) -> stopService. stopService lands before the service has called startForeground,
+ * and the system crashes the process for "startForegroundService without calling startForeground"; this repeats on every app launch (6 times in 40 seconds).
  *
- * 规则：
- * - 已在前台：只发普通 intent 刷新通知（[Action.REFRESH]），不再 startForegroundService。
- * - 已请求、还没到前台：什么都不发（服务起来后按 [want] 决定留下还是自己 stopSelf）。
- * - 请求停止时服务还没到前台：不调 stopService，等它 startForeground 之后自己 stopSelf（[onForegroundUp] 返回 [Action.STOP_SELF]）。
- * - 刚到前台不到 [STOP_GRACE_MS] 就要停：推迟到满 [STOP_GRACE_MS] 再停（期间又要开就取消），吸收「连上即断」的抖动。
- * - 连续短命（到前台不满 [SHORT_LIVED_MS] 就停 / 启动失败）≥2 次：再次启动按 1 s、2 s、4 s … 最多 30 s 退避。
+ * Rules:
+ * - Already in the foreground: send only a normal intent to refresh the notification ([Action.REFRESH]); do not call startForegroundService again.
+ * - Requested but not yet in the foreground: send nothing (once the service is up, [want] decides whether it stays or stops itself).
+ * - Stop requested while not yet in the foreground: do not call stopService; wait until it calls startForeground, then it stops itself ([onForegroundUp] returns [Action.STOP_SELF]).
+ * - Stop requested less than [STOP_GRACE_MS] after reaching the foreground: defer the stop until [STOP_GRACE_MS] has elapsed (cancel if a start is requested again in the meantime), absorbing "connect then immediately disconnect" jitter.
+ * - Consecutively short-lived (>=2 times: stopped before [SHORT_LIVED_MS] in the foreground / failed to start): back off subsequent starts by 1 s, 2 s, 4 s ... up to 30 s.
  */
 class LinkFgGate {
     enum class Action { NONE, START_FG, REFRESH, STOP, STOP_SELF, SCHEDULE }
@@ -21,21 +21,21 @@ class LinkFgGate {
         const val STOP_GRACE_MS = 1500L
         const val SHORT_LIVED_MS = 3000L
         const val MAX_BACKOFF_MS = 30_000L
-        /** 请求发出后这么久服务还没起来（系统丢了请求）：允许重新请求 */
+        /** The service has not come up this long after the request (the system dropped the request): allow re-requesting */
         const val REQUEST_STALE_MS = 15_000L
     }
 
-    /** 想要的状态：true = 收发进行中，服务应在前台 */
+    /** Desired state: true = send/receive in progress, the service should be in the foreground */
     var want = false; private set
-    /** 已 startForegroundService、服务还没 startForeground */
+    /** startForegroundService has been called, but the service has not yet called startForeground */
     var requested = false; private set
-    /** 服务已在前台 */
+    /** The service is already in the foreground */
     var up = false; private set
     private var upAt = 0L
     private var requestedAt = 0L
     private var lastDownAt = Long.MIN_VALUE / 2
     var shortLived = 0; private set
-    /** 下一次要处理的定时动作的时刻（[Action.SCHEDULE] 时有效）：到点调 [onTimer] */
+    /** Time of the next scheduled action to handle (valid when [Action.SCHEDULE]): call [onTimer] when due */
     var timerAt = -1L; private set
 
     fun backoffMs(): Long = if (shortLived < 2) 0L else minOf(MAX_BACKOFF_MS, 1000L shl minOf(shortLived - 2, 5))
@@ -61,14 +61,14 @@ class LinkFgGate {
         return Action.STOP
     }
 
-    /** 定时到点：按当时的 [want] 重新决定 */
+    /** Timer fired: decide again based on the current [want] */
     fun onTimer(now: Long): Action {
         if (timerAt < 0 || now < timerAt) return Action.NONE
         timerAt = -1
         return if (want) onStartRequest(now) else onStopRequest(now)
     }
 
-    /** 服务 startForeground 成功（onCreate / onStartCommand 里第一件事） */
+    /** The service successfully called startForeground (first thing in onCreate / onStartCommand) */
     fun onForegroundUp(now: Long): Action {
         val first = !up
         requested = false; up = true
@@ -76,14 +76,14 @@ class LinkFgGate {
         return if (want) Action.NONE else Action.STOP_SELF
     }
 
-    /** startForeground 所有类型都失败：服务会 stopSelf；记为一次短命，下次启动退避 */
+    /** startForeground failed for all types: the service will stopSelf; count it as one short-lived run and back off the next start */
     fun onForegroundFailed(now: Long) {
         requested = false; up = false
         shortLived++
         lastDownAt = now
     }
 
-    /** 服务 onDestroy。返回 [Action.SCHEDULE] 表示仍想要前台（被系统停掉）：到 [timerAt] 再启动 */
+    /** Service onDestroy. Returning [Action.SCHEDULE] means the foreground is still wanted (stopped by the system): restart at [timerAt] */
     fun onDestroyed(now: Long): Action {
         if (up) shortLived = if (now - upAt < SHORT_LIVED_MS) shortLived + 1 else 0
         up = false; requested = false

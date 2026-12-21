@@ -4,39 +4,39 @@ import android.content.Context
 import java.io.File
 
 /**
- * 「常用语音」收藏库 —— 最多保留 [MAX] 条，按 **LFU（最不经常使用）** 淘汰。
+ * "Favorite voices" library -- keeps at most [MAX] entries, evicting by **LFU (least frequently used)**.
  *
- * ## 为什么要做
+ * ## Why
  *
- * 端侧合成一次要几十秒（AR 自回归 + SoVITS 声码器全在手机上跑），
- * 而同一条语音经常要反复用（例如 QQ 里同一句话要发好几次）。
- * 每次重新合成纯属浪费，所以把最近的合成结果留一份，点一下就能再播。
+ * One on-device synthesis takes tens of seconds (autoregressive AR + SoVITS vocoder all run on the phone),
+ * while the same line is often reused (e.g. sending the same sentence several times in QQ).
+ * Re-synthesizing every time is pure waste, so keep the recent results and replay them with one tap.
  *
- * ## 淘汰策略
+ * ## Eviction policy
  *
- * 每条记录带一个使用计数 [Entry.count]，**试听或设为待发送时 +1**
- * （见 [touch]）。存满 [MAX] 条后每新增一条就淘汰一条：
- * 计数最小者先走；计数相同则**最久没用过**的先走（LFU + LRU 兜底）。
+ * Each entry carries a use count [Entry.count], **+1 on preview or when set as pending-send**
+ * (see [touch]). Once [MAX] entries are stored, each new one evicts one:
+ * lowest count goes first; ties go to the **least recently used** (LFU + LRU fallback).
  *
- * ## 落盘格式
+ * ## On-disk format
  *
- * `<外部私有目录>/tts_library/index.tsv`，一行一条，Tab 分隔：
+ * `<external private dir>/tts_library/index.tsv`, one entry per line, tab-separated:
  *
  * ```
- * 文件名 \t 计数 \t 最近使用(ms) \t 情绪 \t 文本
+ * file name \t count \t last used (ms) \t emotion \t text
  * ```
  *
- * 音频本体是 wav 副本，与索引同目录。索引损坏/丢行时按「文件存在」兜底重建，
- * 不会因为一次写坏就让收藏整个消失。
+ * The audio itself is a wav copy in the same directory as the index. A damaged/truncated index is rebuilt from "files that exist",
+ * so one bad write cannot wipe the whole favorites list.
  */
 object TtsLibrary {
 
-    /** 最多保留条数（用户要求 10） */
+    /** Maximum entries kept (user asked for 10) */
     const val MAX = 10
 
     private const val INDEX = "index.tsv"
 
-    /** TTS 输出固定 32 kHz 单声道 16 bit —— 时长可以直接由文件长度反推，不必读头 */
+    /** TTS output is fixed 32 kHz mono 16-bit -- duration follows from file length, no header read needed */
     private const val SR = 32000
     private const val BYTES_PER_SAMPLE = 2
     private const val WAV_HEADER = 44
@@ -48,14 +48,14 @@ object TtsLibrary {
         val emotion: String,
         val text: String,
     ) {
-        /** 时长（秒），直接由 wav 文件长度算，避免为了列个表去读每个文件 */
+        /** Duration (seconds), computed directly from the wav file length, avoiding a header read per file just to list them */
         val seconds: Float
             get() {
                 val n = (file.length() - WAV_HEADER).coerceAtLeast(0L)
                 return n.toFloat() / (SR * BYTES_PER_SAMPLE)
             }
 
-        /** 列表里显示的短文本 */
+        /** Short text shown in lists */
         val preview: String
             get() = text.replace('\n', ' ').trim().let {
                 if (it.length <= 14) it else it.take(14) + "…"
@@ -67,10 +67,10 @@ object TtsLibrary {
 
     private fun indexFile(ctx: Context): File = File(dir(ctx), INDEX)
 
-    /** 读取收藏列表，按「用得最多 -> 最近用过」排序 */
+    /** Read the favorites list, sorted by "most used -> most recently used" */
     fun list(ctx: Context): List<Entry> {
         val rows = readIndex(ctx)
-        // 文件被外部删掉的条目直接丢弃，同时清理索引
+        // Drop entries whose file was deleted externally, and clean the index
         val alive = rows.filter { it.file.exists() && it.file.length() > WAV_HEADER }
         if (alive.size != rows.size) writeIndex(ctx, alive)
         return alive.sortedWith(
@@ -79,11 +79,11 @@ object TtsLibrary {
     }
 
     /**
-     * 收一条新合成结果进库。
+     * Add one new synthesis result to the library.
      *
-     * @param src    合成落盘的 wav
-     * @param text   这次合成的文本（列表里显示用）
-     * @param emo    情绪代号（joy/sad/angry/calm）
+     * @param src    synthesized wav on disk
+     * @param text   this synthesis's text (shown in lists)
+     * @param emo    emotion code (joy/sad/angry/calm)
      */
     fun add(ctx: Context, src: File, text: String, emo: String) {
         if (!src.exists()) return
@@ -98,7 +98,7 @@ object TtsLibrary {
         L.i("TtsLibrary 收录 ${dst.name}（${text.take(12)}…），当前 ${kept.size}/$MAX 条")
     }
 
-    /** 记一次使用：计数 +1 并刷新最近使用时间。UI 在试听 / 设为待发送时调用。 */
+    /** Record one use: count +1 and refresh last-used time. Called by the UI on preview / set-as-pending-send. */
     fun touch(ctx: Context, e: Entry) {
         val rows = list(ctx).map {
             if (it.file.name == e.file.name)
@@ -115,7 +115,7 @@ object TtsLibrary {
         L.i("TtsLibrary 删除 ${e.file.name}")
     }
 
-    /** 超上限就按 LFU 淘汰：计数小者先走，同计数则最久未用者先走 */
+    /** Over the cap, evict by LFU: lowest count first, ties to the longest-unused */
     private fun evict(rows: MutableList<Entry>): List<Entry> {
         while (rows.size > MAX) {
             val victim = rows.minWithOrNull(
@@ -128,7 +128,7 @@ object TtsLibrary {
         return rows
     }
 
-    // ------------------------------------------------------------ 索引读写
+    // ------------------------------------------------------------ index read/write
 
     private fun readIndex(ctx: Context): List<Entry> {
         val f = indexFile(ctx)
@@ -152,7 +152,7 @@ object TtsLibrary {
 
     private fun writeIndex(ctx: Context, rows: List<Entry>) {
         runCatching {
-            // 文本里的 Tab / 换行会破坏 TSV 结构，落盘前压成空格
+            // Tabs/newlines in text would break the TSV structure; flatten to spaces before writing
             val body = rows.joinToString("\n") {
                 "${it.file.name}\t${it.count}\t${it.lastUsed}\t${it.emotion}\t" +
                     it.text.replace('\t', ' ').replace('\n', ' ')

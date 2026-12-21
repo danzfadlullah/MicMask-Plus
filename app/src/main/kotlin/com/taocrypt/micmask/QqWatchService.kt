@@ -9,41 +9,41 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 
 /**
- * 监听 QQ，在它进入录音态时自动外放待发送语音。
+ * Watch QQ and auto-play the pending voice out loud when it enters its recording state.
  *
- * ## 为什么必须用无障碍
+ * ## Why accessibility is required
  *
- * 非 root 下没有 API 能查「麦克风现在被谁占用」，也拿不到别的 App 的内部状态。
- * 无障碍服务是**唯一**能在用户没额外操作时感知「QQ 正在录音」的合法途径
- * （`CAPTURE_AUDIO_OUTPUT` 是 signature 权限，`AudioPlaybackCapture` 排除语音）。
+ * Without root there is no API to query "who currently occupies the microphone", nor other apps' internal state.
+ * The accessibility service is the **only** legitimate way to perceive "QQ is recording" without extra user action
+ * (`CAPTURE_AUDIO_OUTPUT` is a signature permission, `AudioPlaybackCapture` excludes voice).
  *
- * ## ⚠️ 为什么要轮询而不是只听事件（实测教训）
+ * ## ⚠️ Why polling instead of events only (measured lesson)
  *
- * 第一版只订阅 `TYPE_WINDOW_STATE_CHANGED / TYPE_WINDOW_CONTENT_CHANGED`。
- * 实测：进聊天会话能收到事件，但**按下录音键之后一条事件都没有** ——
- * QQ 的录音面板是自绘 View，不改无障碍节点树也不发事件。
- * 所以改为**主动轮询** `rootInActiveWindow`：QQ 在前台时 400ms 一次，
- * 不在前台时降到 3s 省电。事件回调仍然保留（能提前唤醒），但判据只认轮询结果。
+ * The first version subscribed only to `TYPE_WINDOW_STATE_CHANGED / TYPE_WINDOW_CONTENT_CHANGED`.
+ * Measured: entering a chat session delivers events, but **after pressing the record key not a single event arrives** --
+ * QQ's recording panel is a self-drawn View that neither changes the accessibility node tree nor emits events.
+ * So switch to **active polling** of `rootInActiveWindow`: every 400ms while QQ is in the foreground,
+ * down to 3s to save power when not in the foreground. Event callbacks are kept (they can wake earlier), but judgement relies only on polling results.
  *
- * ## ⚠️ 「按住说话」不能当判据
+ * ## ⚠️ "Press and hold to talk" cannot be the criterion
  *
- * 实测 QQ 切到语音输入模式后，界面上**一直**有「按住说话」（还没按就有）。
- * 拿它当判据会在用户刚切到语音模式、还没开始录时就播出去，等真按下时音频早放完了。
- * 所以只用「按下之后才出现」的文本（见 `RECORD_HINTS`），`IDLE_HINTS` 仅用于日志。
+ * Measured: after QQ switches to voice-input mode, the UI **always** shows "press and hold to talk" (present before pressing).
+ * Using it as the criterion would play out as soon as the user switches to voice mode before recording starts, and by the real press the audio has long finished.
+ * So only text that "appears only after pressing" is used (see `RECORD_HINTS`), `IDLE_HINTS` is for logs only.
  *
- * ## 诊断开关
+ * ## Diagnostic switch
  *
- * 往外部目录放 `qq_dump.txt`（内容 `1`），本服务会把 QQ 界面上读到的文本打进 logcat，
- * 用来确认当前 QQ 版本到底能读到什么、该用哪条判据：
+ * Place `qq_dump.txt` (containing `1`) in the external directory and this service logs to logcat the texts read from QQ's UI,
+ * to confirm what the current QQ version exposes and which criterion to use:
  *
  * ```
  * adb shell "echo -n 1 > /sdcard/Android/data/com.taocrypt.micmask/files/qq_dump.txt"
  * adb logcat -s MicMask:* | grep "QqWatch"
  * ```
  *
- * ## 权限
+ * ## Permission
  *
- * 必须在系统「设置 → 无障碍」里手动开启本服务，App 内无法静默授予。
+ * This service must be enabled manually under system "Settings -> Accessibility"; it cannot be granted silently inside the app.
  */
 class QqWatchService : AccessibilityService() {
 
@@ -51,19 +51,19 @@ class QqWatchService : AccessibilityService() {
         private const val TAG = "QqWatch"
         private const val QQ = "com.tencent.mobileqq"
 
-        /** QQ 在前台时的轮询间隔；录音面板不发事件，只能靠轮询抓 */
+        /** Polling interval while QQ is in the foreground; the recording panel emits no events, only polling can catch it */
         private const val POLL_FAST_MS = 400L
-        /** QQ 不在前台时的轮询间隔（省电） */
+        /** Polling interval while QQ is not in the foreground (power saving) */
         private const val POLL_SLOW_MS = 3000L
-        /** 同一次录音内不重复触发 */
+        /** Never trigger twice within one recording */
         private const val COOLDOWN_MS = 4000L
-        /** 转储节流 */
+        /** Dump throttling */
         private const val DUMP_THROTTLE_MS = 1200L
 
         /**
-         * 「按下之后才出现」的文本 = 真在录音。命中任一即触发外放。
+         * Texts that "appear only after pressing" = truly recording. Matching any one triggers loudspeaker playback.
          *
-         * 这些是各版本/皮肤里见过的写法，多留几个没关系（宁可多命中）。
+         * These are wordings seen across versions/skins; leaving a few extra is fine (prefer false-positive matches).
          */
         private val RECORD_HINTS = listOf(
             "松开 发送", "松开,发送", "松开发送", "松手发送", "松开结束",
@@ -71,8 +71,8 @@ class QqWatchService : AccessibilityService() {
         )
 
         /**
-         * 只是「切到语音输入模式」就存在的文本 —— **不能触发**，
-         * 仅用于日志里区分「已按 / 未按」。
+         * Texts present merely by "switching to voice-input mode" -- **must not trigger**,
+         * used only in logs to distinguish "pressed / not pressed".
          */
         private val IDLE_HINTS = listOf(
             "按住说话", "按住 说话", "点击录音", "开始录音", "按住变声",
@@ -107,8 +107,8 @@ class QqWatchService : AccessibilityService() {
         I18n.init(applicationContext)
         super.onServiceConnected()
         running = true
-        // 服务可能是由系统单独拉起的（App 进程已被回收），
-        // 此时 pendingFile 是空的 → 必须在这里把落盘状态读回来。
+        // The service may have been started separately by the system (app process reclaimed),
+        // in which case pendingFile is empty -> persisted state must be read back here.
         VoiceSender.bind(this)
         L.i("$TAG 无障碍服务已连接 armed=${VoiceSender.armed} pending=${VoiceSender.pendingFile?.name}")
         handler.post(poll)
@@ -122,13 +122,13 @@ class QqWatchService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    /** 事件回调只用来「顺手查一次」，不作为唯一判据（录音期间 QQ 不发事件） */
+    /** Event callbacks are used only to "check once opportunistically", never as the sole criterion (QQ emits no events while recording) */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg == QQ) handler.post { runCatching { tick() } }
     }
 
-    /** 查一次当前界面；返回下次轮询间隔 */
+    /** Check the current UI once; returns the next polling interval */
     private fun tick(): Long {
         val root = rootInActiveWindow
         if (root == null) return POLL_SLOW_MS
@@ -170,7 +170,7 @@ class QqWatchService : AccessibilityService() {
         return null
     }
 
-    /** 外部目录下 `qq_dump.txt` 内容是否为 1（每 2 秒才重新读一次盘） */
+    /** Whether `qq_dump.txt` in the external directory contains 1 (disk re-read at most every 2 seconds) */
     private fun dumpWanted(): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (now - dumpCheckedAt > 2000L) {

@@ -1,12 +1,12 @@
 package com.taocrypt.micmask.inject
 
 /**
- * 应用分身 uid 的纯规则（不碰 Android API、不调 tr()，JVM 单测 CloneUidsTest）。
+ * Pure rules for app-clone uids (no Android API, no tr() calls; JVM unit test CloneUidsTest).
  *
- * 安卓多用户：uid = userId × 100000 + appId，同一个包在主空间和分身用户（MIUI 双开 user 999、
- * AOSP 14 克隆档案、ColorOS / vivo 分身用户等）里 appId 相同、uid 不同。
- * 「指定 App」模式下 AudioMixingRule 按 uid 精确匹配，所以要把分身用户下的 uid 一并加进规则。
- * 虚拟空间类双开（平行空间等，宿主进程里跑）不是系统用户，不在这里处理。
+ * Android multi-user: uid = userId × 100000 + appId. The same package in the primary space and a clone user (MIUI dual-app user 999,
+ * AOSP 14 clone profile, ColorOS / vivo clone users, etc.) has the same appId but a different uid.
+ * In "specified app" mode AudioMixingRule matches exactly by uid, so clone-user uids must also be added to the rule.
+ * Dual-app-in-a-virtual-space (e.g. parallel space, running inside a host process) is not a system user and is not handled here.
  */
 object CloneUids {
     /** AOSP UserHandle.PER_USER_RANGE */
@@ -14,25 +14,25 @@ object CloneUids {
     /** AOSP Process.FIRST_APPLICATION_UID / LAST_APPLICATION_UID */
     const val FIRST_APP_ID = 10000
     const val LAST_APP_ID = 19999
-    /** 一次变声中「录音时才发现的分身 uid」最多补几个（防止异常情况下反复重新接管） */
+    /** At most this many clone uids discovered only while recording may be added during one voice-change session (prevents repeatedly taking over again in abnormal cases) */
     const val MAX_RUNTIME_ADDS = 8
 
     fun appId(uid: Int): Int = uid % PER_USER_RANGE
     fun userId(uid: Int): Int = uid / PER_USER_RANGE
     fun uidOf(userId: Int, appId: Int): Int = userId * PER_USER_RANGE + appId % PER_USER_RANGE
 
-    /** 普通第三方应用的 appId（系统 uid、隔离进程 uid 99000+ 等都不算） */
+    /** appId of a normal third-party app (system uids, isolated-process uids 99000+, etc. do not count) */
     fun isAppUid(uid: Int): Boolean = uid >= 0 && appId(uid) in FIRST_APP_ID..LAST_APP_ID
 
     /**
-     * 解析 `pm list users` / `cmd user list` 的输出，取出用户 id。
-     * 例：「Users:\n\tUserInfo{0:机主:c13} running\n\tUserInfo{999:XSpace:801010} running」→ [0, 999]
+     * Parse the output of `pm list users` / `cmd user list` and extract the user ids.
+     * Example: "Users:\n\tUserInfo{0:owner:c13} running\n\tUserInfo{999:XSpace:801010} running" → [0, 999]
      */
     fun parsePmUsers(text: String): List<Int> =
         Regex("""UserInfo\{(\d+):""").findAll(text).mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
 
     /**
-     * 合并：保持 [base] 原顺序，再按出现顺序追加 [extra] 里没有的 uid。
+     * Merge: keep the original order of [base], then append uids from [extra] that are not already present, in order of appearance.
      */
     fun merge(base: IntArray, extra: Collection<Int>): IntArray {
         val out = LinkedHashSet<Int>()
@@ -42,14 +42,14 @@ object CloneUids {
     }
 
     /**
-     * 录音会话里出现的 uid [u] 是不是某个目标的分身（appId 相同、uid 还不在规则里）。
-     * [targetAppIds] = 目标包名对应的 appId；[excluded] = 自己（注入进程 / MicMask App / 录音身份）的 uid。
+     * Whether uid [u] seen in a recording session is a clone of some target (same appId, uid not yet in the rules).
+     * [targetAppIds] = appIds for the target package names; [excluded] = uids of our own side (injection process / MicMask App / recording identity).
      */
     fun isNewClone(u: Int, targetUids: IntArray, targetAppIds: Set<Int>, excluded: Set<Int>): Boolean =
         isAppUid(u) && u !in targetUids && u !in excluded && appId(u) in targetAppIds
 
-    // ---- round5：按用户分别勾选 ----
-    /** 用户类别：主空间 / 应用分身 / 工作资料 / 其他用户 */
+    // ---- round5: select per user ----
+    /** User category: primary space / app clone / work profile / other user */
     const val KIND_MAIN = 0
     const val KIND_CLONE = 1
     const val KIND_WORK = 2
@@ -58,14 +58,14 @@ object CloneUids {
     const val FLAG_MANAGED_PROFILE = 0x20
 
     /**
-     * 用户类别（界面标注用）：[type] = UserInfo.userType（API 30+，如 android.os.usertype.profile.CLONE / .MANAGED，可能为空），
-     * [flags] = UserInfo.flags（未知传 0），[name] = UserInfo.name。[main] = App 自己所在的用户。
-     * MIUI / ColorOS / vivo 的双开用户多为 999（名字 XSpace 等，不带 CLONE 类型），按 id 和名字认。
+     * User category (for UI labels): [type] = UserInfo.userType (API 30+, e.g. android.os.usertype.profile.CLONE / .MANAGED, may be empty),
+     * [flags] = UserInfo.flags (pass 0 if unknown), [name] = UserInfo.name. [main] = the user the App itself is in.
+     * MIUI / ColorOS / vivo dual-app users are mostly 999 (named XSpace etc., without the CLONE type); recognize them by id and name.
      */
     fun userKind(id: Int, main: Int, flags: Int, type: String?, name: String?): Int {
         if (id == main) return KIND_MAIN
         val t = type.orEmpty().uppercase()
-        // 类型优先（API 30+ 有）；没有类型时才看 flags / id / 名字
+        // Prefer type (API 30+); only fall back to flags / id / name when there is no type
         if (t.contains("CLONE")) return KIND_CLONE
         if (t.contains("MANAGED") || (flags and FLAG_MANAGED_PROFILE) != 0) return KIND_WORK
         if (id == 999) return KIND_CLONE
@@ -75,19 +75,19 @@ object CloneUids {
         return KIND_OTHER
     }
 
-    /** `pm list users` 的每个用户：(id, name, flags)；flags 为十六进制，解析不了记 0 */
+    /** Each user from `pm list users`: (id, name, flags); flags are hexadecimal, recorded as 0 if unparseable */
     fun parsePmUserInfos(text: String): List<Triple<Int, String, Int>> =
         Regex("""UserInfo\{(\d+):([^:}]*):([0-9a-fA-F]+)\}""").findAll(text).mapNotNull { m ->
             val id = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
             Triple(id, m.groupValues[2], m.groupValues[3].toLongOrNull(16)?.toInt() ?: 0)
         }.distinctBy { it.first }.toList()
 
-    /** 该 uid 是否在「指定 App」的用户范围内：[filter] = appId → 允许的 userId（null / 不在表里 = 不限用户，旧配置） */
+    /** Whether this uid is within the user scope of "specified app" mode: [filter] = appId → allowed userIds (null / not in the table = any user, legacy config) */
     fun allowed(uid: Int, filter: Map<Int, Set<Int>?>): Boolean {
         val f = filter[appId(uid)] ?: return true
         return userId(uid) in f
     }
 
-    /** 日志：「com.tencent.mm → uid 10234,99910234」 */
+    /** Log: "com.tencent.mm → uid 10234,99910234" */
     fun line(pkg: String, uids: Collection<Int>): String = "$pkg → uid ${uids.joinToString(",")}"
 }

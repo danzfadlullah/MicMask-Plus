@@ -12,24 +12,24 @@ import java.io.FileDescriptor
 import java.nio.ByteOrder
 
 /**
- * 语音包：音乐/音效素材。导入时统一解码成 48k 单声道 PCM16LE（.pcm），
- * 播放时把文件 fd 交给注入进程，在效果链之后混进麦克风通道。
- * 目录 files/sounds/<分组>/<名字>.pcm；分组 = 包名（本地导入的是「本地」）。
+ * Sound packs: music / sound-effect clips. On import everything is decoded to 48k mono PCM16LE (.pcm),
+ * and on playback the file fd is handed to the injection process, mixed into the mic channel after the effects chain.
+ * Directory files/sounds/<group>/<name>.pcm; group = pack name (local imports use PACK_LOCAL).
  */
 object SoundBoard {
     const val SR = 48000
     const val MAX_SEC = 600
     const val PACK_FX = "效果包"
     const val PACK_LOCAL = "本地"
-    /** 内置效果包版本：资源里 assets/sfx 里的 mp3 变了就加 1，会补装新增的 */
+    /** Built-in pack version: bump by 1 whenever the mp3s in assets/sfx change; newly added clips get installed */
     private const val BUILTIN_VER = 3
     private val ORDER = listOf("大笑", "鼓掌", "欢呼", "唏嘘", "哇哦", "叮", "失败", "冷笑话", "乌鸦")
 
     fun isFx(s: Sound) = s.pack != PACK_LOCAL
-    /** 预设音效：App 自带的 9 个，不能删除/改名（用户加进「预设音效」分组的其它音效照常可删） */
+    /** Preset sound effects: the 9 bundled with the App, cannot be deleted/renamed (other clips the user adds to the FX_SHOWN group delete normally) */
     fun isPreset(s: Sound) = s.pack == PACK_FX && s.name in ORDER
 
-    /** 首次启动把 assets/sfx 里的主播常用音效解码进「效果包」；已删除的不再补回 */
+    /** First launch: decode the streamer-favorite effects in assets/sfx into the FX pack; deleted ones are not restored */
     fun installBuiltins(ctx: Context) {
         val sp = Prefs.main(ctx)
         if (sp.getInt("sfx_builtin_ver", 0) >= BUILTIN_VER) return
@@ -38,7 +38,7 @@ object SoundBoard {
         val done = sp.getStringSet("sfx_builtin_done", emptySet())!!.toMutableSet()
         for (a in names) {
             val n = a.substringBeforeLast('.')
-            // 预设音效不可删：以前删掉的也补回来（文件已在就跳过）
+            // Preset effects cannot be deleted: restore previously deleted ones too (skip if the file is already there)
             if (File(File(dir(ctx), PACK_FX), "$n.pcm").exists()) { done += n; continue }
             runCatching {
                 val tmp = File(ctx.cacheDir, "sfx_tmp.mp3")
@@ -50,19 +50,19 @@ object SoundBoard {
         sp.edit().putStringSet("sfx_builtin_done", done).putInt("sfx_builtin_ver", BUILTIN_VER).apply()
     }
 
-    /** 效果包只认 .mim3 */
+    /** The FX pack accepts only .mim3 */
     fun isMim3(ctx: Context, uri: Uri): Boolean =
         runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }
             .getOrNull()?.lowercase()?.endsWith(".mim3") == true
 
-    // ---------------------------------------------------------------- .mim3 效果包
+    // ---------------------------------------------------------------- .mim3 packs
     /**
-     * .mim3 = zip：根目录 manifest.json + 音频文件（mp3 为主，也认 ogg/m4a/wav/flac）。
-     * manifest.json 示例：
-     * {"format":"mim3","version":1,"group":"主播常用","author":"某某","description":"…","created":"2026-11-19",
-     *  "sounds":[{"file":"大笑.mp3","name":"大笑"}]}
-     * group 决定导入后的分组；sounds 缺省时按 zip 里的音频文件名导入。
-     * 兼容旧版：不是 zip 的 .mim3 当单个 mp3 导入「效果包」分组。
+     * .mim3 = zip: manifest.json at the root + audio files (mostly mp3; ogg/m4a/wav/flac also accepted).
+     * manifest.json example:
+     * {"format":"mim3","version":1,"group":"<group>","author":"<author>","description":"...","created":"2026-11-19",
+     *  "sounds":[{"file":"laugh.mp3","name":"Laugh"}]}
+     * group decides the import group; without sounds, clips are imported by their audio file names in the zip.
+     * Legacy compat: a non-zip .mim3 is imported as a single mp3 into the FX group.
      */
     data class PackInfo(val group: String, val author: String = "", val description: String = "", val count: Int = 0)
     private val AUDIO_EXT = Regex("\\.(mp3|ogg|m4a|aac|wav|flac|opus)$", RegexOption.IGNORE_CASE)
@@ -70,7 +70,7 @@ object SoundBoard {
 
     private fun isZip(f: File) = runCatching { f.inputStream().use { val b = ByteArray(4); it.read(b) == 4 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() } }.getOrDefault(false)
 
-    /** 导入一个 .mim3 文件（zip 或旧版裸 mp3），返回导入的素材 */
+    /** Import one .mim3 file (zip or legacy bare mp3); returns the imported clips */
     fun importMim3(ctx: Context, src: File, fallbackName: String): List<Sound> {
         if (!isZip(src)) return listOf(importFile(ctx, src, PACK_FX, fallbackName))
         val work = File(ctx.cacheDir, "mim3_${System.nanoTime()}").also { it.mkdirs() }
@@ -129,7 +129,7 @@ object SoundBoard {
         } finally { tmp.delete() }
     }
 
-    /** 分组信息（作者、简介），没有声明文件返回 null */
+    /** Group info (author, description); null when there is no manifest file */
     fun packInfo(ctx: Context, group: String): PackInfo? = runCatching {
         val f = File(File(dir(ctx), group), META); if (!f.exists()) return null
         val o = org.json.JSONObject(f.readText())
@@ -138,7 +138,7 @@ object SoundBoard {
 
     data class PackItem(val uri: Uri, val name: String, val ext: String)
 
-    /** 把选中的音频原样（不转码）打包成 .mim3，写到 下载/MicMask/<分组>.mim3，返回路径 */
+    /** Pack the selected audio as-is (no transcoding) into a .mim3 at Download/MicMask/<group>.mim3; returns the path */
     fun buildMim3(ctx: Context, group: String, author: String, desc: String, items: List<PackItem>): String {
         val g = safe(group); require(g != PACK_LOCAL) { tr("Group name can't be \"Local\"") }
         require(items.isNotEmpty()) { tr("Select at least one audio file") }
@@ -158,9 +158,9 @@ object SoundBoard {
         return tr("Download/MicMask/{0}", name)
     }
 
-    /** 写 .mim3（zip）到 下载/MicMask/，返回实际文件名 */
+    /** Write a .mim3 (zip) to Download/MicMask/; returns the actual file name */
     private fun writeMim3(ctx: Context, g: String, m: org.json.JSONObject, entries: List<Pair<String, (java.io.OutputStream) -> Unit>>): String {
-        // round5 lint NewApi：MediaStore.Downloads 是 API 29
+        // round5 lint NewApi: MediaStore.Downloads is API 29
         if (android.os.Build.VERSION.SDK_INT < 29) throw IllegalStateException(tr("Exporting sound packs to Downloads isn't supported on Android 9 and below"))
         var name = "$g.mim3"
         val cv = android.content.ContentValues().apply {
@@ -181,7 +181,7 @@ object SoundBoard {
         return name
     }
 
-    /** 把已导入的一个分组导出成 .mim3（音频以 48k 单声道 WAV 存放），返回路径 */
+    /** Export one imported group as .mim3 (audio stored as 48k mono WAV); returns the path */
     fun exportGroup(ctx: Context, group: String, author: String = "", desc: String = ""): String {
         val list = list(ctx).filter { it.pack == group }
         require(list.isNotEmpty()) { tr("This group is empty") }
@@ -210,7 +210,7 @@ object SoundBoard {
         return tr("Download/MicMask/{0}", name)
     }
 
-    /** 音效包里已有的分组（用于「添加音效」选择分组） */
+    /** Groups already in the sound packs (for group selection in "add sound effect") */
     fun fxGroups(ctx: Context): List<String> = list(ctx).map { it.pack }.filter { it != PACK_LOCAL }.distinct()
 
     fun audioExt(ctx: Context, uri: Uri): String {
@@ -240,10 +240,10 @@ object SoundBoard {
     fun displayName(ctx: Context, uri: Uri): String =
         runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }
             .getOrNull()?.substringBeforeLast('.')
-            ?: uri.takeIf { it.scheme == "file" }?.lastPathSegment?.substringBeforeLast('.')   // 快捷录音交回的本地文件
+            ?: uri.takeIf { it.scheme == "file" }?.lastPathSegment?.substringBeforeLast('.')   // local file handed back by quick recording
             ?: "素材"
 
-    /** 从 SAF 导入；返回保存的素材 */
+    /** Import from SAF; returns the saved clip */
     fun importUri(ctx: Context, uri: Uri, pack: String = PACK_LOCAL): Sound {
         val name = safe(displayName(ctx, uri))
         val pcm = ctx.contentResolver.openFileDescriptor(uri, "r")!!.use { decode(it.fileDescriptor, null) }
@@ -251,9 +251,9 @@ object SoundBoard {
     }
 
     /**
-     * 分享 / 打开方式进来的音频（微信、QQ、文件管理等的 content://）：先整段拷到私有缓存目录再解码。
-     * 有的提供方（FileProvider / 流式 Uri）给不出可 seek 的描述符，直接 MediaExtractor.setDataSource(fd) 会失败。
-     * 名字取 DISPLAY_NAME（去扩展名）；拷完即删临时文件。失败抛异常，消息给用户看。
+     * Audio arriving via share / open-with (content:// from WeChat, QQ, file managers etc.): copy the whole stream to a private cache dir first, then decode.
+     * Some providers (FileProvider / streaming Uris) cannot give a seekable descriptor, so MediaExtractor.setDataSource(fd) would fail directly.
+     * Name comes from DISPLAY_NAME (extension stripped); the temp file is deleted right after copying. Failures throw with a user-facing message.
      */
     fun importShared(ctx: Context, uri: Uri, pack: String = PACK_LOCAL): Sound {
         val full = runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }
@@ -297,8 +297,8 @@ object SoundBoard {
     }
 
     /**
-     * round5：分组改名（目录改名 + .pack.json 里的 group 同步）。返回 null = 成功，否则给用户看的原因。
-     * 预设音效分组（效果包）不能改名：预设音效固定装在这里。
+     * round5: group rename (directory rename + group sync in .pack.json). Returns null = success, otherwise a user-facing reason.
+     * The preset-effects group (FX) cannot be renamed: preset effects are fixed here.
      */
     fun renameGroup(ctx: Context, from: String, input: String): Pair<String?, String?> {
         if (from == PACK_FX || from == PACK_LOCAL) return null to tr("The preset sounds and local audio groups can't be renamed")
@@ -322,19 +322,19 @@ object SoundBoard {
         }
     }
 
-    /** round5：把素材移到分组 [group]（不存在就新建）；目标里同名自动加序号。预设音效不移动。返回移动后的素材 */
+    /** round5: move a clip to group [group] (created if absent); same-named clips in the target get numbered automatically. Preset effects never move. Returns the moved clip */
     fun moveTo(ctx: Context, s: Sound, group: String): Sound? {
         if (isPreset(s) || s.pack == group) return null
         val d = File(dir(ctx), group).also { it.mkdirs() }
         val n = SfxGroups.uniqueName(s.name) { File(d, "$it.pcm").exists() }
         val dst = File(d, "$n.pcm")
         if (!s.file.renameTo(dst)) { s.file.copyTo(dst); s.file.delete() }
-        // 源分组空了：连同声明文件一起删掉（与删除素材一致）
+        // Source group empty: remove it together with its manifest file (same as clip deletion)
         s.file.parentFile?.let { p -> if (p.list()?.none { it.endsWith(".pcm") } == true && p.name != PACK_FX) p.deleteRecursively() }
         return Sound(group, n, dst)
     }
 
-    /** 任意 Android 能解的音频 → 48k mono PCM16（最长 MAX_SEC 秒） */
+    /** Any audio Android can decode -> 48k mono PCM16 (at most MAX_SEC seconds) */
     fun decode(fd: FileDescriptor?, path: String?): ShortArray {
         val ex = MediaExtractor()
         if (fd != null) ex.setDataSource(fd) else ex.setDataSource(path!!)
@@ -382,7 +382,7 @@ object SoundBoard {
                     }
                 }
             } finally { runCatching { codec.stop() }; codec.release() }
-            // 线性插值重采样到 48k
+            // Linear-interpolation resample to 48k
             val outN = (n.toLong() * SR / sr).toInt().coerceAtMost(SR * MAX_SEC)
             val step = sr.toDouble() / SR
             var peak = 1e-6f

@@ -11,13 +11,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
-// ------------------------------------------------------------------ App 主题（外观设置存 prefs "ui"），App 本体与悬浮窗共用
+// ------------------------------------------------------------------ App theme (appearance settings stored in prefs "ui"), shared by the App itself and the floating window
 
-/** 主色候选（设置 → 外观 → 主色）；第 0 项「壁纸取色」= 不指定主色，用系统动态取色 */
+/** Primary color candidates (Settings → Appearance → Primary color); item 0 "Wallpaper color extraction" = no primary color specified, use system dynamic color extraction */
 internal val KeyColors get() = listOf(tr("Wallpaper") to null, tr("Blue") to Color(0xFF3482FF), tr("Green") to Color(0xFF36D167),
     tr("Purple") to Color(0xFF7C4DFF), tr("Orange") to Color(0xFFFF5722), tr("Pink") to Color(0xFFE91E63), tr("Cyan") to Color(0xFF00BCD4))
 
-/** 由外观设置决定 Miuix 主题：[mode] 0 跟随系统 1 浅色 2 深色；[monet] 动态取色；[key] 主色下标（见 [KeyColors]） */
+/** Decides the Miuix theme from appearance settings: [mode] 0 follow system 1 light 2 dark; [monet] dynamic color extraction; [key] primary color index (see [KeyColors]) */
 internal fun micMaskThemeController(mode: Int, monet: Boolean, key: Int): ThemeController {
     val m = when (mode) {
         1 -> if (monet) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
@@ -28,14 +28,14 @@ internal fun micMaskThemeController(mode: Int, monet: Boolean, key: Int): ThemeC
     else ThemeController(m)
 }
 
-/** 深色 + 纯黑开启时，把背景/表面换成 #000，卡片用极深灰保持层次（OLED 省电） */
+/** When dark + pure black is enabled, replace background/surface with #000 and use very dark gray for cards to keep hierarchy (OLED power saving) */
 @Composable
 internal fun OledTheme(controller: ThemeController, oled: Boolean, content: @Composable () -> Unit) {
     MiuixTheme(controller = controller) {
         val base = MiuixTheme.colorScheme
-        // uiround3：原来「纯黑且深色」时把 content 包进内层 MiuixTheme、否则直接 content()——两个分支是不同的调用位置，
-        // 深浅色 / 纯黑一切换，整个界面子树被销毁重建，rememberSaveable（当前二级页、tab、滚动位置）全部丢失而退回主页。
-        // 改为始终套同一个内层 MiuixTheme，只换颜色（colors 版 MiuixTheme 只覆盖颜色 / 字体 / 按压 / 回弹，与外层取值相同），组合结构不变。
+        // uiround3: previously, when "pure black and dark", content was wrapped in an inner MiuixTheme, otherwise content() was called directly — the two branches are different call sites,
+        // switching light/dark or pure black destroys and rebuilds the whole UI subtree, losing all rememberSaveable state (current second-level page, tab, scroll position) and falling back to the home page.
+        // Now always wrap with the same inner MiuixTheme and only change colors (the colors variant of MiuixTheme only overrides color / font / press / rebound, same values as the outer layer), keeping the composition structure unchanged.
         val black = Color.Black
         val colors = if (oled && base.background.luminance() < 0.5f) base.copy(background = black, surface = black, surfaceVariant = black,
             surfaceContainer = Color(0xFF121212), surfaceContainerHigh = Color(0xFF1A1A1A),
@@ -45,8 +45,8 @@ internal fun OledTheme(controller: ThemeController, oled: Boolean, content: @Com
 }
 
 /**
- * 不在 [V2App] 里的界面（如 Service 里的悬浮窗）用：读取同一份外观设置，套与 App 一致的 Miuix 主题（深浅色、动态取色、主色、纯黑）。
- * 设置在悬浮窗打开时读一次；悬浮窗开着时改外观，下次打开生效。
+ * For UI not in [V2App] (such as the floating window in Service): reads the same appearance settings and applies a Miuix theme consistent with the App (light/dark, dynamic color extraction, primary color, pure black).
+ * Settings are read once when the floating window opens; changing the appearance while it is open takes effect the next time it opens.
  */
 @Composable
 fun MicMaskTheme(ctx: Context, content: @Composable () -> Unit) {

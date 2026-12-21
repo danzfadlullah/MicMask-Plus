@@ -21,9 +21,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.zIndex
 
 /**
- * 小列表拖动排序（非 Lazy，适合几十项以内）。
- * row(item, handle, dragging)：把 handle 加到「拖动把手」上；长按把手（震一下）后上下拖，越过相邻项一半高度即交换
- * （每次交换轻震一下），松手后 onMove(原位置, 新位置) 一次性提交。
+ * Drag-to-reorder for small lists (non-Lazy, suitable for a few dozen items).
+ * row(item, handle, dragging): attach handle to the "drag handle"; long-press the handle (with a vibration) then drag up/down; crossing half the neighbouring item's height swaps them
+ * (a light vibration on each swap); releasing commits once via onMove(original position, new position).
  */
 @Composable
 fun <T> ReorderList(items: List<T>, key: (T) -> Any, onMove: (Int, Int) -> Unit,

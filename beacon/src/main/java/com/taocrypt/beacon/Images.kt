@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-/** 极简图片加载：只为自带弹窗和轻量接入准备，最大 5MB，按宽度降采样 */
+/** Minimal image loading: only for the built-in dialogs and lightweight integration, max 5MB, downsampled by width */
 internal object Images {
     private val pool = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())

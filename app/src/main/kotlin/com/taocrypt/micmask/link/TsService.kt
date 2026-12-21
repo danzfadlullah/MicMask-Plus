@@ -20,15 +20,15 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Tailscale 插件宿主（2.1.1-alpha.17）：插件 .so（Go 运行时 + tsnet）只在独立进程 :ts 里 System.load。
- * 插件在加载 / 运行中崩溃（原生信号、Go panic 以 exit(2) 退出）只会结束 :ts 进程，App 主进程不受影响：
- * 主进程经 [RemoteTsNode] 收到 binderDied，自动停用并提示。
+ * Tailscale plugin host (2.1.1-alpha.17): the plugin .so (Go runtime + tsnet) is loaded with System.load only in the separate :ts process.
+ * If the plugin crashes while loading / running (native signal, Go panic exiting via exit(2)), only the :ts process ends; the app main process is unaffected:
+ * the main process receives binderDied via [RemoteTsNode], automatically disables it, and shows a prompt.
  *
- * 插件对外只有「127.0.0.1 端口」（expose 把 tailnet 端口转到本机端口、dial 开本机代理端口），同 uid 跨进程照样能连，
- * 所以传音协议那边（TsLinkAdapter / MmLinkNet）不用改。
+ * Externally the plugin only exposes "127.0.0.1 ports" (expose forwards a tailnet port to a local port, dial opens a local proxy port), so same-uid cross-process connections still work,
+ * and the voice transport protocol side (TsLinkAdapter / MmLinkNet) needs no changes.
  *
- * :ts 进程把 stderr（fd 2）重定向到 files/logs/tailscale-stderr.log：Go 的 panic / fatal error 只写 stderr，
- * 以前在 Android 上直接丢了（这就是 alpha.16 闪退拿不到任何日志的原因之一）。
+ * The :ts process redirects stderr (fd 2) to files/logs/tailscale-stderr.log: Go panic / fatal errors write only to stderr,
+ * which was previously discarded on Android (one reason alpha.16 crashes produced no logs at all).
  */
 class TsService : Service() {
     companion object {
@@ -54,13 +54,13 @@ class TsService : Service() {
     }
 
     /**
-     * 第 6 轮（alpha.17 实测：每次 start 都 panic「no safe place found to store log state」，logpolicy.LogsDir）：
-     * Android 上没有 HOME / XDG 目录、工作目录是 /，tailscale 找不到放日志状态的地方。
-     *  1. 设环境变量 TS_LOGS_DIR / HOME / XDG_CACHE_HOME / XDG_CONFIG_HOME / TMPDIR（目录先建好）。注意：Go c-shared 在 Android 上
-     *     运行时只拿到一个空的 envp（rt0_android_lib），这些变量对 0.1.0 插件的 os.Getenv 不可见；插件侧补丁会在 doStart 里自己补，
-     *     这里先设好给以后的插件 / 子进程用；
-     *  2. 真正让 0.1.0 不再 panic 的是 chdir：LogsDir 在拿不到 TS_LOGS_DIR、UserCacheDir 时用「当前目录（不是 /）」。
-     *     加载插件前用 App 自带的原生库（libmicmask_vocoder，只依赖 liblog）把 :ts 进程的工作目录改到 files/plugins/tailscale/logs。
+     * Round 6 (alpha.17 real-device test: every start panicked with "no safe place found to store log state", logpolicy.LogsDir):
+     * Android has no HOME / XDG directories and the working directory is /, so tailscale cannot find a place to store log state.
+     *  1. Set environment variables TS_LOGS_DIR / HOME / XDG_CACHE_HOME / XDG_CONFIG_HOME / TMPDIR (creating the directories first). Note: the Go c-shared runtime on Android
+     *     only receives an empty envp at runtime (rt0_android_lib), so these variables are invisible to the 0.1.0 plugin's os.Getenv; a plugin-side patch will fill them in itself at doStart,
+     *     and here we set them for future plugins / child processes;
+     *  2. What actually stops 0.1.0 from panicking is chdir: LogsDir falls back to "the current directory (not /)" when TS_LOGS_DIR and UserCacheDir are unavailable.
+     *     Before loading the plugin, use the app's bundled native library (libmicmask_vocoder, depending only on liblog) to change the :ts process working directory to files/plugins/tailscale/logs.
      */
     private fun prepareGoEnv() {
         val err = File(filesDir, "logs/tailscale-stderr.log")
@@ -98,7 +98,7 @@ class TsService : Service() {
     private fun handle(code: Int, d: Parcel): String? = when (code) {
         LOAD -> {
             val inst = TsPlugin.Installed(d.readString()!!, d.readString()!!, d.readString()!!, File(d.readString()!!))
-            // 标记：进程死在 System.load / 运行时初始化里，主进程下次就知道（见 CrashGuard.diedIn）
+            // Marker: if the process dies in System.load / runtime initialization, the main process will know next time (see CrashGuard.diedIn)
             CrashGuard.enter(this, CrashGuard.COMP_TAILSCALE, "load ${inst.version} ${inst.file.name}")
             val b = TsPlugin.load(inst)
             val v = runCatching { b.pluginVersion }.getOrDefault("?")
@@ -129,15 +129,15 @@ class TsService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 }
 
-/** :ts 进程的小工具（JNI 在 libmicmask_vocoder 的 proc/jni_proc.cpp） */
+/** Small utilities for the :ts process (JNI in proc/jni_proc.cpp of libmicmask_vocoder) */
 object TsProc {
-    /** 0 = 成功，否则 −errno */
+    /** 0 = success, otherwise -errno */
     @JvmStatic external fun chdir(path: String): Int
     @JvmStatic external fun getcwd(): String?
 
     /**
-     * 读 tailscale-stderr.log 里最后一次 :ts 进程启动之后的崩溃原因（Go 的 `panic: …` / `fatal error: …` 行，带上第一处 tailscale 源码位置）。
-     * 没有返回 null。主进程在插件进程意外退出时显示具体原因。
+     * Read the crash cause after the last :ts process start from tailscale-stderr.log (Go `panic: …` / `fatal error: …` lines, with the first tailscale source location).
+     * Returns null if there is none. The main process shows the specific cause when the plugin process exits unexpectedly.
      */
     fun lastPanic(filesDir: File): String? = runCatching {
         val f = File(filesDir, "logs/tailscale-stderr.log")
@@ -154,15 +154,15 @@ object TsProc {
 }
 
 /**
- * 主进程里的 [TsNode]：所有调用经 Binder 转到 :ts 进程（阻塞调用，和原来一样不要在主线程用）。
- * :ts 进程死掉后调用抛 [TsException]，并回调 [onDied]（只回调一次）。
+ * [TsNode] in the main process: all calls go over Binder to the :ts process (blocking calls; as before, do not use on the main thread).
+ * After the :ts process dies, calls throw [TsException] and invoke [onDied] (only once).
  */
 class RemoteTsNode private constructor(private val ctx: Context, private val conn: ServiceConnection, private val b: IBinder, private val onDied: () -> Unit) : TsNode {
     @Volatile var dead = false; private set
     @Volatile private var ver = "?"
 
     companion object {
-        /** 绑定（必要时拉起）:ts 进程；10 秒连不上抛异常 */
+        /** Bind to the :ts process (starting it if needed); throws if it cannot connect within 10 seconds */
         fun connect(ctx: Context, onDied: () -> Unit): RemoteTsNode {
             val app = ctx.applicationContext
             val latch = CountDownLatch(1)
@@ -205,7 +205,7 @@ class RemoteTsNode private constructor(private val ctx: Context, private val con
         return ver
     }
 
-    /** 让 :ts 进程退出（登出删插件后用；下次打开开关会重新拉起并加载新文件） */
+    /** Make the :ts process exit (used after logout deletes the plugin; enabling the toggle next time relaunches it and loads the new file) */
     fun kill() { runCatching { call(TsService.KILL) }; dead = true; runCatching { ctx.unbindService(conn) } }
 
     override val pluginVersion: String get() = ver

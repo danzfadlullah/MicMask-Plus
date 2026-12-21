@@ -1,37 +1,37 @@
 package com.taocrypt.micmask.inject
 
 /**
- * 2.1.4-alpha.2：目标开麦前后、蓝牙通话链路、目标窗口小结的纯规则（不碰 Android API、不调 tr()，JVM 单测）。
- * 日志文字由 InjectorService 拼，这里只管判定和数字。
+ * 2.1.4-alpha.2: pure rules for target mic opening, the Bluetooth call link, and target-window summaries (no Android API, no tr() calls, JVM unit tests).
+ * Log text is assembled by InjectorService; this file only handles decisions and numbers.
  */
 object TargetOpenRules {
-    // ---- A1：目标开麦即被静音 → 立即走静音处理，不等每秒计数满 2 s
-    /** 目标开麦（录音数 0 → ≥1）后这段时间内本机录音被系统静音，算「开麦即被静音」 */
+    // ---- A1: target opens the mic and is immediately silenced → take the silence path at once, without waiting for the per-second count to reach 2 s
+    /** If this device's recording is silenced by the system within this window after the target opens the mic (recording count 0 → ≥1), it counts as "silenced on open" */
     const val SIL_FAST_WINDOW_MS = 2000L
-    /** 开麦窗口内额外查一次本机静音状态的间隔（平时每 1 s 查一次） */
+    /** Extra poll interval for local silence state inside the open window (normally polled once per 1 s) */
     const val SIL_FAST_POLL_MS = 100L
-    /** 最近一次重建录音（任何原因，含看门狗 read 出错）之后这么久内不走快速路径，免得和看门狗 / 其他重建叠在一起 */
+    /** For this long after the most recent recording rebuild (any reason, including a watchdog read error), skip the fast path so it does not stack with the watchdog / other rebuilds */
     const val SIL_FAST_REBUILD_GAP_MS = 1000L
 
-    /** 是否立即按「被系统静音 2 s」处理。[openAgeMs] = 目标开麦至今；[sinceRebuildMs] = 上次重建录音至今（没重建过传很大的数） */
+    /** Whether to treat this immediately as "silenced by the system for 2 s". [openAgeMs] = time since the target opened the mic; [sinceRebuildMs] = time since the last recording rebuild (pass a very large number if never rebuilt) */
     fun fastSilence(openAgeMs: Long, silenced: Boolean, sinceRebuildMs: Long): Boolean =
         silenced && openAgeMs in 0..SIL_FAST_WINDOW_MS && sinceRebuildMs >= SIL_FAST_REBUILD_GAP_MS
 
-    // ---- A2：目标开麦时裁旧积压
-    /** 开麦前近这么久输出全是静音，才用更积极的口径 */
+    // ---- A2: trim the old backlog when the target opens the mic
+    /** Only use the more aggressive policy when output was all silence for this long before the mic opened */
     const val QUIET_BEFORE_MS = 1000L
-    /** 积极口径的下限（毫秒） */
+    /** Floor for the aggressive policy (milliseconds) */
     const val QUIET_KEEP_MIN_MS = 150
-    /** 积极裁剪后这么久内断流 → 本次变声改回原口径（弱机保护） */
+    /** Underrun within this long after aggressive trimming → revert this voice change to the normal policy (weak-device protection) */
     const val QUIET_GUARD_MS = 2000L
 
-    /** 积极口径要把近 1 s 谷底拉到的位置：预缓冲的一半，且不低于 [QUIET_KEEP_MIN_MS] */
+    /** Where the aggressive policy pulls the near-1 s valley to: half of priming, and not below [QUIET_KEEP_MIN_MS] */
     fun quietTarget(prime: Int, sr: Int): Int = maxOf(sr * QUIET_KEEP_MIN_MS / 1000, prime / 2)
 
     /**
-     * 开麦裁剪后保留多少样本（≥ obNow = 不裁）。
-     * 原口径：把谷底拉回预缓冲，且至少留 预缓冲 + 余量；积极口径（[quietOk]：开麦前近 1 s 全是静音输出、本次没被弱机保护关掉）：
-     * 把谷底拉到 [quietTarget]，取两者中留得少的。[valley] < 0（还没有完整 1 s 统计）不裁。
+     * How many samples to keep after mic-open trimming (≥ obNow = no trim).
+     * Normal policy: pull the valley back to priming, keeping at least priming + margin; aggressive policy ([quietOk]: the near-1 s before mic-open was all silence output and weak-device protection did not disable it this time):
+     * pull the valley to [quietTarget], taking whichever keeps fewer. [valley] < 0 (no complete 1 s statistics yet) means no trim.
      */
     fun openKeep(obNow: Int, valley: Int, prime: Int, trimJit: Int, sr: Int, quietOk: Boolean): Int {
         if (valley < 0) return obNow
@@ -41,12 +41,12 @@ object TargetOpenRules {
         return minOf(normal, maxOf(t, obNow - (valley - t)))
     }
 
-    // ---- B2：蓝牙麦只在目标录音时占用通话链路
-    /** 目标停录这么久后释放通话链路（防按住说话频繁切换） */
+    // ---- B2: the Bluetooth mic only occupies the call link while the target is recording
+    /** Release the call link this long after the target stops recording (avoid frequent switching on push-to-talk) */
     const val BT_IDLE_RELEASE_MS = 3000L
-    /** 目标开麦后重新打开通话链路：通信设备已是蓝牙且过了这么久才把录音切到蓝牙麦（SCO 建链 0.3–1 s，期间机身麦顶上） */
+    /** Reopen the call link after the target opens the mic: only switch recording to the Bluetooth mic once the communication device is already Bluetooth and this much time has passed (SCO link setup takes 0.3–1 s, with the built-in mic covering in the meantime) */
     const val BT_READY_MIN_MS = 500L
-    /** 最多等这么久，到点不管通信设备状态都切过去（之后由蓝牙麦全 0 判定兜底） */
+    /** Wait at most this long; at the deadline switch regardless of communication-device state (afterwards covered by the Bluetooth-mic all-zero check) */
     const val BT_READY_MAX_MS = 1500L
 
     fun btShouldPark(lazy: Boolean, btSelected: Boolean, fellBack: Boolean, recCount: Int, idleMs: Long, parked: Boolean): Boolean =
@@ -56,11 +56,11 @@ object TargetOpenRules {
         (commIsBt && elapsedMs >= BT_READY_MIN_MS) || elapsedMs >= BT_READY_MAX_MS
 }
 
-/** 2.1.4-alpha.2（快手隔字吞 F1）：一次目标录音窗口（目标录音数 ≥1 → 0）的统计 */
+/** 2.1.4-alpha.2 (Kuaishou swallowing every other syllable, F1): statistics for one target recording window (target recording count ≥1 → 0) */
 data class TargetWindow(
     val pkg: String,
     val durMs: Long,
-    /** 推理块（不含静音跳过的块） */
+    /** Inference blocks (excluding blocks skipped as silence) */
     val blocks: Long,
     val drops: Long,
     val gated: Long,
@@ -68,9 +68,9 @@ data class TargetWindow(
     val featP50: Long,
     val synP50: Long,
     val blockMs: Int,
-    /** 窗口内每秒采样的大核当前频率（各大核取最高）中位，MHz；-1 = 读不到 */
+    /** Median of per-second samples of big-core current frequency within the window (max across big cores), MHz; -1 = unreadable */
     val bigMhz: Int,
-    /** 同上 ÷ cpuinfo_max_freq 的中位；< 0 = 读不到 */
+    /** Median of the above ÷ cpuinfo_max_freq; < 0 = unreadable */
     val bigRatio: Float,
     val fg: String,
     val sched27: Boolean,
@@ -79,9 +79,9 @@ data class TargetWindow(
 }
 
 /**
- * 按目标应用记最近一次窗口是否「丢块多且被限频」，给状态行 / 「延迟太高？」用。
- * 判定：丢块 ≥ [MIN_DROPS] 且丢块率 ≥ [SLOW_DROP_PCT]%，且大核当前频率中位 ≤ 峰值的 [SLOW_FREQ_RATIO]。
- * 同一应用后来一次窗口丢块率 < [CLEAR_DROP_PCT]%（且推理块够多）就撤掉提示。线程安全。
+ * Per target app, remember whether the most recent window had "many dropped blocks and frequency throttling", for the status line / "latency too high?" hint.
+ * Criteria: drops ≥ [MIN_DROPS] and drop rate ≥ [SLOW_DROP_PCT]%, and the big-core current-frequency median ≤ [SLOW_FREQ_RATIO] of peak.
+ * A later window for the same app with drop rate < [CLEAR_DROP_PCT]% (and enough inference blocks) clears the hint. Thread-safe.
  */
 class SlowAppTracker {
     companion object {
@@ -96,16 +96,16 @@ class SlowAppTracker {
 
         fun clean(w: TargetWindow): Boolean = w.blocks >= CLEAR_MIN_BLOCKS && w.dropPct < CLEAR_DROP_PCT
 
-        /** 中位数（空 = -1） */
+        /** Median (empty = -1) */
         fun median(v: List<Int>): Int = if (v.isEmpty()) -1 else v.sorted()[v.size / 2]
         fun medianF(v: List<Float>): Float = if (v.isEmpty()) -1f else v.sorted()[v.size / 2]
-        /** 出现最多的（空 = "?"） */
+        /** Most frequent value (empty = "?") */
         fun mode(v: List<String>): String = v.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "?"
     }
 
     private val slowPkgs = LinkedHashMap<String, TargetWindow>()
 
-    /** 记一次窗口；返回这次判定（true = 提示中） */
+    /** Record one window; returns this assessment (true = hint shown) */
     @Synchronized fun update(w: TargetWindow): Boolean {
         if (w.pkg.isEmpty()) return false
         return when {
@@ -115,12 +115,12 @@ class SlowAppTracker {
         }
     }
 
-    /** 最近一次被判定为「丢块多且被限频」的应用（没有 = null） */
+    /** Most recent app judged as "many dropped blocks and frequency throttling" (null if none) */
     @Synchronized fun latest(): TargetWindow? = slowPkgs.values.lastOrNull()
 
     @Synchronized fun clear() = slowPkgs.clear()
 
-    /** 状态字段 slow= 的值：包名,丢块率,大核MHz,频率比%,27版调度(1/0)；没有为空 */
+    /** Value of the status field slow=: package name, drop rate, big-core MHz, frequency ratio %, v27 scheduling (1/0); empty when none */
     @Synchronized fun statusValue(): String = latest()?.let {
         "${it.pkg},${it.dropPct},${it.bigMhz},${if (it.bigRatio < 0f) -1 else (it.bigRatio * 100).toInt()},${if (it.sched27) 1 else 0}"
     } ?: ""

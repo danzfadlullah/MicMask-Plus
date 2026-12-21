@@ -4,30 +4,33 @@ import android.content.Context
 import java.io.File
 
 /**
- * FCPE 音高模型（实时 AI 变声「音高算法」选 FCPE 时才用，默认仍是 RMVPE）。
+ * FCPE pitch model (used only when "pitch algorithm" is set to FCPE for realtime AI voice conversion; RMVPE remains the default).
  *
- *  - 模型：torchfcpe 0.0.4 自带的 fcpe_c_v001（MIT，© 2023 CN_ChiTu，https://github.com/CNChTu/FCPE），
- *    由 MicMask 导出为 ONNX 并做 INT8（静态 QDQ）量化：输入 mel [1,T,128] → 输出 salience [1,T,360]。
- *    mel 前端与解码在 core/Fcpe.kt。
- *  - 和 HuBERT / RMVPE 一样只从用户自己添加的模型仓库（设置 → 模型仓库）下载，App 里不写死地址：
- *    清单 models.json 的 "pitch" 段（见 ModelRepo），sha256 / 大小以清单为准并校验；多个仓库按仓库顺序优先、
- *    同一 sha256 的条目依次回退。不放 base 段：旧版会把 base 当成所有音色必下的基础文件。
- *    官方仓库目前的文件：14,787,314 B，sha256 46c0e81a0d115e068f49df8d957fb29cc19d7e101b23013ce933e190de84f7e6。
- *  - 存 ModelStore.internalDir，原文件名；实时变声开始时下载过就一起交给 shell（ModelStore.liveNames），
- *    变声中切换算法不用重传模型。
+ *  - Model: fcpe_c_v001 bundled with torchfcpe 0.0.4 (MIT, (c) 2023 CN_ChiTu, https://github.com/CNChTu/FCPE),
+ *    exported by MicMask to ONNX with INT8 (static QDQ) quantization: input mel [1,T,128] -> output salience [1,T,360].
+ *    The mel frontend and decoding live in core/Fcpe.kt.
+ *  - Like HuBERT / RMVPE, it is downloaded only from model repositories the user adds themselves
+ *    (Settings -> Model repositories); no URL is hardcoded in the App:
+ *    the "pitch" section of the models.json manifest (see ModelRepo); sha256 / size follow the manifest and are verified;
+ *    with multiple repositories, repository order takes priority and entries with the same sha256 fall back in turn.
+ *    It is not placed in the base section: old versions would treat base as base files required for every voice.
+ *    The official repository's current file: 14,787,314 B, sha256 46c0e81a0d115e068f49df8d957fb29cc19d7e101b23013ce933e190de84f7e6.
+ *  - Stored in ModelStore.internalDir under its original filename; if downloaded when realtime voice conversion
+ *    starts, it is handed to the shell together with the others (ModelStore.liveNames), so switching the
+ *    algorithm mid-conversion does not require re-uploading the model.
  */
 object FcpeStore {
     const val FILE = ModelStore.FCPE
 
-    /** 仓库里拿不到 FCPE：[noRepo] = 没添加 / 没启用任何仓库；否则是已启用的仓库清单里都没有 FCPE */
+    /** FCPE unavailable from any repository: [noRepo] = no repository added / enabled; otherwise no enabled repository's manifest contains FCPE */
     class Missing(val noRepo: Boolean) : java.io.IOException(
         if (noRepo) tr("No model repository is enabled") else tr("None of the added model repositories has the FCPE model"))
 
-    /** 下载经 .part 改名落地，文件在即完整（下载时已按清单校验 sha256） */
+    /** Downloaded via a .part rename; if the file exists it is complete (sha256 was verified against the manifest at download time) */
     fun file(ctx: Context): File? = ModelStore.locate(ctx, FILE)?.takeIf { it.length() > 0 }
     fun ready(ctx: Context) = file(ctx) != null
 
-    /** 从仓库清单 [man] 下载并校验（大小 + sha256）；[man] 为 null 表示没有启用的仓库。拿不到抛 [Missing]，其他失败抛异常，消息给用户看 */
+    /** Download from the repository manifest [man] and verify (size + sha256); [man] == null means no enabled repository. Throws [Missing] if unavailable, other failures throw exceptions with a user-facing message */
     fun download(ctx: Context, man: com.taocrypt.micmask.repo.ModelRepo.Manifest?, progress: (Float) -> Unit) {
         if (ready(ctx)) { progress(1f); return }
         if (man == null) throw Missing(true)

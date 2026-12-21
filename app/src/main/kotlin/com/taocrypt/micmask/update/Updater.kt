@@ -40,11 +40,11 @@ import java.net.URL
 import kotlin.coroutines.coroutineContext
 
 /**
- * 应用内更新（移植自 PureConnect 的 updater / update_mirrors）。
+ * In-app updates (ported from PureConnect's updater / update_mirrors).
  *
- * 检查：GitHub API releases/latest 直连 → 用户镜像/直连取 release 附带的 update.json → 内置镜像并发取 update.json。
- * 下载：用户镜像按顺序（最后直连）；否则「自动」模式下直连与内置镜像并发测速，按速度排序逐个尝试，失败自动换下一个。
- * 强制更新：发布说明里的「最低支持版本: x」，低于它时更新对话框不能关闭。
+ * Checking: GitHub API releases/latest direct -> user mirrors/direct fetch the update.json attached to the release -> built-in mirrors concurrently fetch update.json.
+ * Download: user mirrors in order (direct last); otherwise, in "auto" mode, direct and built-in mirrors are speed-tested concurrently, sorted by speed and tried one by one, moving to the next on failure.
+ * Forced update: "minimum supported version: x" in the release notes; the update dialog cannot be dismissed below it.
  */
 object Updater {
     /** fork: updater in-app dinonaktifkan permanen; build pribadi di-update manual lewat repo fork */
@@ -53,7 +53,7 @@ object Updater {
     const val REPO = "https://github.com/Taocrypt/MicMask"
     const val RELEASES = "$REPO/releases"
     private const val API_LIST = "https://api.github.com/repos/Taocrypt/MicMask/releases?per_page=20"
-    /** 滚动发布 update-feed 里的通道清单：stable.json（只含正式版）/ beta.json（含测试版） */
+    /** Channel manifests in the rolling update-feed release: stable.json (stable releases only) / beta.json (includes pre-releases) */
     const val FEED_TAG = "update-feed"
     private fun feedJson(beta: Boolean) = "$RELEASES/download/$FEED_TAG/${if (beta) "beta" else "stable"}.json"
     private const val UPDATE_JSON = "$RELEASES/latest/download/update.json"
@@ -65,7 +65,7 @@ object Updater {
     const val NID = 7301
     private const val NID_DONE = 7302
 
-    // ---------------------------------------------------------------- 数据
+    // ---------------------------------------------------------------- Data
     data class Asset(val name: String, val url: String, val size: Long)
     data class Release(val tag: String, val notes: String, val pageUrl: String, val assets: List<Asset>, val minVersion: String?) {
         val version get() = tag.removePrefix("v").removePrefix("V")
@@ -85,22 +85,22 @@ object Updater {
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
-    /** 是否要弹更新对话框（启动自动检查发现新版、或用户点了更新） */
+    /** Whether to show the update dialog (new version found by the startup auto-check, or the user tapped update) */
     val dialog = MutableStateFlow(false)
-    /** 当前必须安装的强制更新（下载失败/取消后对话框也不消失） */
+    /** The forced update that must currently be installed (the dialog stays even if the download fails/is cancelled) */
     val forced = MutableStateFlow<Release?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var dlJob: Job? = null
 
-    // ---------------------------------------------------------------- 设置
-    fun mode(ctx: Context) = Prefs.main(ctx).getInt("upd_mode", 0) // 0 自动 1 始终直连
+    // ---------------------------------------------------------------- Settings
+    fun mode(ctx: Context) = Prefs.main(ctx).getInt("upd_mode", 0) // 0 auto 1 always direct
     fun setMode(ctx: Context, m: Int) = Prefs.main(ctx).edit().putInt("upd_mode", m).apply()
     fun userMirrors(ctx: Context): List<String> =
         Prefs.main(ctx).getString("upd_mirrors", "")!!.lines().map { it.trim() }.filter { it.isNotEmpty() }
     fun setUserMirrors(ctx: Context, l: List<String>) = Prefs.main(ctx).edit().putString("upd_mirrors", l.joinToString("\n")).apply()
-    /** 测试版 = 带 alpha/beta/rc 的版本 */
+    /** Pre-release = a version carrying alpha/beta/rc */
     fun isPre(v: String) = Regex("(?i)(alpha|beta|rc)").containsMatchIn(v)
-    /** 更新通道：true=测试版（收到所有版本）false=稳定版；默认跟随当前安装的版本 */
+    /** Update channel: true = beta channel (receives all versions), false = stable channel; defaults to following the currently installed version */
     fun betaChannel(ctx: Context) = Prefs.main(ctx).getBoolean("upd_beta", isPre(BuildConfig.VERSION_NAME))
     fun setBetaChannel(ctx: Context, on: Boolean) {
         Prefs.main(ctx).edit().putBoolean("upd_beta", on).apply()
@@ -111,7 +111,7 @@ object Updater {
     private fun skipped(ctx: Context) = Prefs.main(ctx).getString("upd_skip", "")
     fun skip(ctx: Context, tag: String) { Prefs.main(ctx).edit().putString("upd_skip", tag).apply(); dialog.value = false }
 
-    /** 用户输入的镜像 → https://host[/path]，不合法返回 null */
+    /** User-entered mirror -> https://host[/path], returns null if invalid */
     fun normalizeMirror(input: String): String? {
         var s = input.trim()
         if (s.isEmpty() || s.contains(' ')) return null
@@ -127,8 +127,8 @@ object Updater {
     fun mirrorUrl(base: String?, gh: String) = if (base == null) gh else base.trimEnd('/') + "/" + gh
     private fun nameOf(base: String?) = if (base == null) tr("GitHub direct") else (Uri.parse(base).host ?: base)
 
-    // ---------------------------------------------------------------- 版本比较
-    /** "v2.0-alpha15" → [2,0,0,stage,15]；alpha<beta<rc<正式 */
+    // ---------------------------------------------------------------- Version comparison
+    /** "v2.0-alpha15" -> [2,0,0,stage,15]; alpha<beta<rc<release */
     private fun verKey(v: String): List<Int> {
         val s = v.trim().removePrefix("v").removePrefix("V").lowercase().substringBefore('+')
         val main = s.substringBefore('-')
@@ -139,7 +139,7 @@ object Updater {
         return nums.take(3) + stage + n
     }
 
-    /** 版本号标签（v2.0.0、v2.0-alpha.111）；qnntest-3 这类测试资产发布不参与更新 */
+    /** Version tag (v2.0.0, v2.0-alpha.111); test asset releases like qnntest-3 do not participate in updates */
     private val verTag = Regex("^[vV]?\\d")
 
     fun isNewer(remote: String, local: String): Boolean {
@@ -153,7 +153,7 @@ object Updater {
     private fun parseMin(notes: String) = minRe.find(notes)?.groupValues?.get(1)
     private fun stripMin(notes: String) = notes.replace(minRe, "").replace(Regex("\n{3,}"), "\n\n").trim()
 
-    // ---------------------------------------------------------------- 网络
+    // ---------------------------------------------------------------- Network
     private class HttpFail(val code: Int, msg: String) : Exception(msg)
 
     private fun conn(url: String, timeout: Int) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -191,7 +191,7 @@ object Updater {
             min ?: parseMin(notes))
     }
 
-    /** 并发跑 [blocks]，返回第一个非 null 结果 */
+    /** Run [blocks] concurrently and return the first non-null result */
     private suspend fun <T> firstOf(blocks: List<suspend () -> T?>): T? = coroutineScope {
         if (blocks.isEmpty()) return@coroutineScope null
         val ch = Channel<T?>(blocks.size)
@@ -237,7 +237,7 @@ object Updater {
         } catch (e: org.json.JSONException) { last = e
         } catch (e: java.io.IOException) { last = e }
         L.i("更新：GitHub API 不通（${last.message}），改走通道清单（${if (beta) "测试版" else "稳定版"}）")
-        // 测试版：先读通道清单，旧发布没有清单时退回 latest 的 update.json
+        // Beta channel: read the channel manifest first; if an older release has no manifest, fall back to the latest update.json
         val urls = listOf(feedJson(beta)) + if (beta) listOf(UPDATE_JSON) else emptyList()
         fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("Empty manifest")) }
         val users = userMirrors(ctx)
@@ -253,8 +253,8 @@ object Updater {
     }
 
     /**
-     * 读 GitHub 上的文本文件（如 raw.githubusercontent.com 的使用手册）：先用户镜像与直连，
-     * 不通再按「下载镜像」设置并发试候选镜像（与检查更新同一套）。[valid] 校验内容，不通过视为失败。全失败返回 null。
+     * Read a text file from GitHub (e.g. a manual at raw.githubusercontent.com): try user mirrors and direct first,
+     * then, if unreachable, concurrently try candidate mirrors per the "download mirror" setting (same as update checking). [valid] validates the content; failing validation counts as failure. Returns null if all fail.
      */
     suspend fun fetchGhText(ctx: Context, url: String, valid: (String) -> Boolean = { true }): String? = withContext(Dispatchers.IO) {
         for (m in userMirrors(ctx) + listOf<String?>(null)) {
@@ -266,8 +266,8 @@ object Updater {
     }
 
     /**
-     * round11：拉 GitHub 上的文本并取「最新」的一份（使用教程用）。镜像可能返回缓存的旧文件，所以不取最先返回的：
-     * 用户镜像 + 直连依次试，[score] 达到 [enough] 就直接用；否则并发问所有镜像，最多等 [waitMs]，在合格（[valid] 且 score ≥ [minScore]）的结果里取 score 最高的。
+     * round11: fetch text from GitHub and take the "most recent" copy (for tutorials). Mirrors may return a cached older file, so do not take the first to return:
+     * Try user mirrors + direct in order; if [score] reaches [enough], use it directly; otherwise query all mirrors concurrently, waiting at most [waitMs], and take the highest score among qualifying results ([valid] and score >= [minScore]).
      */
     suspend fun fetchGhBest(ctx: Context, url: String, valid: (String) -> Boolean, score: (String) -> Long, minScore: Long,
                             enough: Long = Long.MAX_VALUE, waitMs: Long = 12000): String? = withContext(Dispatchers.IO) {
@@ -275,11 +275,11 @@ object Updater {
         fun offer(t: String?) { if (t != null && valid(t)) { val s = score(t); if (s >= minScore && s > bestS) { best = t; bestS = s } } }
         for (m in userMirrors(ctx) + listOf<String?>(null)) {
             offer(runCatching { getText(mirrorUrl(m, url), 8000) }.getOrNull())
-            if (m == null && best != null && bestS >= enough) return@withContext best   // 直连合格就用（镜像可能是缓存）
+            if (m == null && best != null && bestS >= enough) return@withContext best   // Direct qualifies, so use it (a mirror may be serving a cache)
         }
         if (mode(ctx) == 1) return@withContext best
         val ms = mirrorCandidates(ctx)
-        // 各镜像在后台并发拉（getText 是阻塞 IO，不能靠取消打断），结果进通道；这里最多等 waitMs，收齐或超时就取最好的
+        // Fetch from each mirror concurrently in the background (getText is blocking IO and cannot be interrupted by cancellation), results go into the channel; wait at most waitMs here, then take the best once all arrive or on timeout
         val ch = Channel<String?>(ms.size.coerceAtLeast(1))
         ms.forEach { m -> scope.launch(Dispatchers.IO) { ch.trySend(runCatching { getText(mirrorUrl(m, url), 10000) }.getOrNull()) } }
         val deadline = System.currentTimeMillis() + waitMs
@@ -295,7 +295,7 @@ object Updater {
         best
     }
 
-    /** 检查更新；[silent]=启动时自动检查：只在有新版且没被跳过（或强制）时弹框 */
+    /** Check for updates; [silent] = auto-check at startup: only show the dialog when there is a new version that was not skipped (or it is forced) */
     fun check(ctx: Context, silent: Boolean = false) {
         if (DISABLED_IN_FORK) {
             L.i("updater: dinonaktifkan di fork")
@@ -320,7 +320,7 @@ object Updater {
         }
     }
 
-    // ---------------------------------------------------------------- 测速
+    // ---------------------------------------------------------------- Speed test
     data class Speed(val base: String?, val ok: Boolean, val bps: Double)
 
     private fun probe(base: String?, gh: String, limit: Int = 64 * 1024, timeoutMs: Int = 5000): Speed {
@@ -343,7 +343,7 @@ object Updater {
         } catch (_: Exception) { Speed(base, false, 0.0) }
     }
 
-    /** 测所有候选（直连 + 用户镜像 + 内置镜像），镜像设置页用 */
+    /** Test all candidates (direct + user mirrors + built-in mirrors), for the mirror settings page */
     suspend fun speedTestAll(ctx: Context, gh: String = UPDATE_JSON): List<Speed> = withContext(Dispatchers.IO) {
         val bases = listOf<String?>(null) + userMirrors(ctx) + mirrorCandidates(ctx)
         probeAll(bases.distinct()) { probe(it, gh, 16 * 1024) }
@@ -363,13 +363,13 @@ object Updater {
         val good = res.drop(1).filter { it.ok }.sortedByDescending { it.bps }
         val bad = res.drop(1).filter { !it.ok }
         L.i("更新：测速 " + res.joinToString { "${nameOf(it.base)}=${if (it.ok) "%.0fKB/s".format(it.bps / 1024) else "×"}" })
-        // 直连够快（>300KB/s）优先直连
+        // Prefer direct when it is fast enough (>300KB/s)
         return if (direct.ok && (good.isEmpty() || direct.bps >= 300 * 1024 || direct.bps >= good.first().bps))
             listOf<String?>(null) + good.map { it.base } + bad.map { it.base }
         else good.map { it.base } + listOf(null) + bad.map { it.base }
     }
 
-    // ---------------------------------------------------------------- 下载与安装
+    // ---------------------------------------------------------------- Download and installation
     fun download(ctx: Context, r: Release) {
         val app = ctx.applicationContext
         val asset = r.apk() ?: run { _state.value = State.Fail(tr("This version has no Android package")); return }
@@ -440,7 +440,7 @@ object Updater {
         install(ctx, f)
     }
 
-    /** 拉起系统安装器；没给「安装未知应用」权限时先跳设置页 */
+    /** Launch the system installer; without the "install unknown apps" permission, go to the settings page first */
     fun install(ctx: Context, f: File) {
         if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
             runCatching {
@@ -455,7 +455,7 @@ object Updater {
         }.onFailure { L.e("更新：拉起安装器失败", it) }
     }
 
-    // ---------------------------------------------------------------- 通知
+    // ---------------------------------------------------------------- Notifications
     private fun nm(ctx: Context): NotificationManager {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, tr("App updates"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
@@ -466,13 +466,13 @@ object Updater {
         Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open_update", true),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    private var noteText = Triple("", 0L, 0L)  // 来源, 已下, 总量
+    private var noteText = Triple("", 0L, 0L)  // source, downloaded, total
     private var noteBps = 0.0
 
     private fun cancelIntent(ctx: Context) = PendingIntent.getService(ctx, 1,
         Intent(ctx, UpdateService::class.java).setAction(UpdateService.ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** 进度通知（常驻、不可划掉），前台服务和进度刷新共用 */
+    /** Progress notification (persistent, cannot be swiped away), shared by the foreground service and progress refreshes */
     fun progressNotification(ctx: Context): android.app.Notification {
         nm(ctx)
         val tag = (state.value as? State.Downloading)?.r?.tag ?: ""

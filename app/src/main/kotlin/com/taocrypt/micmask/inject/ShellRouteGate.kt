@@ -1,17 +1,17 @@
 package com.taocrypt.micmask.inject
 
 /**
- * 「当前 ROM 的 shell 没有 MODIFY_AUDIO_ROUTING 权限」的记忆（HUAWEI ADY-AL10 Android 12 实测：14 分钟里反复点开始失败 43 次）。
+ * Memory of "the current ROM's shell lacks the MODIFY_AUDIO_ROUTING permission" (measured on a HUAWEI ADY-AL10, Android 12: tapping Start failed 43 times over 14 minutes).
  *
- * 这种失败是 ROM 决定的（shell 的 uid 2000 没有音频路由权限，[InjectorService.arm] 注册不了 AudioPolicy），重试不会变好。
- * 第一次遇到时记下「设备指纹 | 授权模式 | App 版本号」；之后同一把钥匙下点开始直接弹说明、不再启动注入进程。
- * 钥匙任何一段变了（换授权模式、开关进程内供音、升级 App、系统升级换了指纹）记录就作废并清除，下次重新检测。
- * 纯逻辑，不依赖 Android，存取交给 [Store]（App 里是主配置 prefs 的一个字符串）。
+ * This failure is determined by the ROM (shell uid 2000 has no audio-routing permission, so [InjectorService.arm] cannot register an AudioPolicy); retrying does not help.
+ * The first time it happens, record "device fingerprint | authorization mode | App version"; afterwards, under the same key, tapping Start shows the explanation directly without launching the injection process.
+ * If any part of the key changes (authorization mode switched, in-process audio feeding toggled, App upgraded, system upgraded changing the fingerprint), the record is voided and cleared, and detection runs again next time.
+ * Pure logic, no Android dependency; storage is delegated to [Store] (in the App, a string in the main-config prefs).
  */
 object ShellRouteGate {
-    /** prefs 键 */
+    /** prefs key */
     const val PREF = "shell_noroute"
-    /** 手册「常见问题」里对应小节的标题（不含 ###）；App 用 Md.slug 算锚点跳过去，改标题要两边一起改 */
+    /** Title of the corresponding section in the manual's "FAQ" (without ###); the App uses Md.slug to compute the anchor and jump there — change the heading on both sides together */
     const val MANUAL_HEADING = "点开始提示「系统不允许 Shizuku / adb 注入麦克风」"
 
     interface Store {
@@ -21,19 +21,19 @@ object ShellRouteGate {
 
     enum class Check { NONE, BLOCKED, CLEARED }
 
-    /** 注入服务返回的错误是不是「shell 没有音频路由权限」（服务端原文写死在 InjectorService.arm，不翻译） */
+    /** Whether an error returned by the injection service is "shell lacks the audio-routing permission" (the server-side wording is hardcoded in InjectorService.arm and not translated) */
     fun isRoutingErr(err: String?): Boolean = err != null && err.contains("MODIFY_AUDIO_ROUTING")
 
     /**
-     * 授权模式：priv / root / shizuku，开了进程内供音（不需要路由权限）再加 +shm。
-     * 系统权限模式 App 自带路由权限，不会出这个错，也不拦。
+     * Authorization mode: priv / root / shizuku, plus +shm when in-process audio feeding is on (no routing permission needed).
+     * In system-permission mode the App has routing permission itself, so this error never occurs and nothing is gated.
      */
     fun mode(priv: Boolean, root: Boolean, shm: Boolean): String =
         (if (priv) "priv" else if (root) "root" else "shizuku") + (if (shm) "+shm" else "")
 
     fun key(device: String, mode: String, versionCode: Int): String = "${device.replace('|', '_')}|$mode|$versionCode"
 
-    /** 这个模式会不会被拦（系统权限模式永远不拦） */
+    /** Whether this mode gets gated (system-permission mode is never gated) */
     fun gated(mode: String): Boolean = !mode.startsWith("priv")
 
     fun remember(s: Store, key: String) { s.set(key) }
@@ -41,8 +41,8 @@ object ShellRouteGate {
     fun clear(s: Store) { s.set(null) }
 
     /**
-     * 当前钥匙下是否已记住：一致 → BLOCKED；有记录但钥匙变了 → 清除并返回 CLEARED；没记录 → NONE。
-     * 系统权限模式：有记录同样清除（模式变了），但永远不返回 BLOCKED。
+     * Whether the current key is already remembered: match → BLOCKED; a record exists but the key changed → clear it and return CLEARED; no record → NONE.
+     * System-permission mode: an existing record is likewise cleared (the mode changed), but BLOCKED is never returned.
      */
     fun check(s: Store, key: String): Check {
         val v = s.get() ?: return Check.NONE

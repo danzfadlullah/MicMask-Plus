@@ -15,110 +15,110 @@ import android.os.Looper
 import java.io.File
 
 /**
- * 「QQ 语音代发」的播放核心。
+ * Playback core of "QQ voice send-on-behalf".
  *
- * ## 方案：**扬声器外放 → 手机自带麦克风**（零 root、任何机型通用）
+ * ## Approach: **speaker playback -> the phone's built-in mic** (no root, works on any model)
  *
  * ```
- * 手机扬声器 ──空气（约 10 cm）──▶ 手机自带麦克风 ──▶ QQ
+ * phone speaker -- air (about 10 cm) --> built-in mic --> QQ
  * ```
  *
- * 非 root 下**没有**虚拟麦克风 API（真机取证：`dumpsys media.audio_policy` 里
- * 只有 5 个物理输入设备，无任何虚拟设备）：
- * - `CAPTURE_AUDIO_OUTPUT` 是 `signature|privileged`，只有系统签名应用能拿
- * - `AudioPlaybackCapture` 明确排除 `USAGE_VOICE_COMMUNICATION`（通话/语音正是这一类）
- * - 向别的 App 注入「按住/松开」手势要 `INJECT_EVENTS`，同样是签名权限
+ * Without root there is **no** virtual-mic API (verified on device: `dumpsys media.audio_policy` shows
+ * only 5 physical input devices and no virtual device at all):
+ * - `CAPTURE_AUDIO_OUTPUT` is `signature|privileged`; only system-signed apps can hold it
+ * - `AudioPlaybackCapture` explicitly excludes `USAGE_VOICE_COMMUNICATION` (calls/voice are exactly this category)
+ * - injecting "press/release" gestures into another App needs `INJECT_EVENTS`, also a signature permission
  *
- * 所以只能走**声学回环**，而回环成败的唯一因素是「声源离麦克风多近」：
+ * So the only option is the **acoustic loop**, whose success hinges solely on "how close the source is to the mic":
  *
- * - ✅ **手机扬声器 → 手机麦**：距离几厘米、无遮挡 → **可行**（本类默认）
- * - ❌ **蓝牙耳机喇叭 → 耳机麦**：喇叭冲耳道、麦克风朝外，被耳壳隔开 →
- *   **实测证伪**（`HeadsetLoopTest` 第 1/2 组，回环增益 −1.8 / −16.8 dB，
- *   播放时比静音还安静）。A2DP 与 HFP/SCO 是两条独立链路，耳机不会内部互联。
+ * - OK **phone speaker -> phone mic**: a few cm away, unobstructed -> **feasible** (this class's default)
+ * - NO **Bluetooth-headset speaker -> headset mic**: speaker faces the ear canal, mic faces outward, separated by the earcup ->
+ *   **disproven by measurement** (`HeadsetLoopTest` groups 1/2: loop gain -1.8 / -16.8 dB,
+ *   quieter than silence during playback). A2DP and HFP/SCO are independent links; the headset does not interconnect them internally.
  *
- * ⚠️ 所以 `Route.SPEAKER`（`USAGE_MEDIA` + `STREAM_MUSIC` 抬到 60%）才是**能用的那条**；
- * `Route.HEADSET` 保留只作「播放给自己听」，**此模式下 QQ 会录成静音**。
+ * So `Route.SPEAKER` (`USAGE_MEDIA` + `STREAM_MUSIC` raised to 60%) is **the only working route**;
+ * `Route.HEADSET` stays only as "play for yourself to hear" -- **in this mode QQ records silence**.
  *
- * 外放模式下**不做** AEC/NS/AGC 处理：那是 QQ 录音侧的事，我们关不掉别人的 session。
+ * Speaker mode does **no** AEC/NS/AGC processing: that is QQ's recording-side business, and we cannot disable someone else's session.
  *
- * ## 使用姿势（比实现更重要）
+ * ## Usage posture (more important than the implementation)
  *
- * **必须用系统小窗/分屏让 QQ 保持在前台**。若用返回键切到本 App，
- * QQ 退到后台会暂停采集麦克风，录出来就是一段静音 ——
- * 这正是「QQ 录音里没有任何声音」的真正原因（同类免 root 变声器的官方教程
- * 也明确写了必须靠小窗/分屏，且只在小米等支持小窗的机型上可用）。
+ * **QQ must stay in the foreground via the system small window / split screen.** If you switch to this App with Back,
+ * QQ goes to the background and pauses mic capture, recording nothing but silence --
+ * this is exactly why "the QQ recording has no sound at all" (official tutorials for similar no-root voice changers
+ * also mandate small window / split screen, and work only on devices with small-window support such as Xiaomi).
  *
- * ## 交互形态：**点一次播一次**（不循环）
+ * ## Interaction shape: **one tap, one play** (no looping)
  *
- * 早期版本用「循环外放 20 秒」来覆盖「按住说话多久」这个不确定量。
- * 实测下来这是错的设计：
- * - 循环播放**没法跟用户的动作对齐** —— QQ 只取按下到松开那一段，
- *   循环多出来的部分全是白放，且松手后还在响；
- * - 用户松手后音频仍在播，会被 QQ 的下一次录音录进去（串音）；
- * - 白噪声源，很吵。
+ * Early versions loop-played for 20 seconds to cover "how long the user holds to talk", an unknown quantity.
+ * Measured, that was the wrong design:
+ * - looping **cannot align with the user's action** -- QQ only keeps press-to-release,
+ *   so the looped extra is pure waste, and it keeps sounding after release;
+ * - audio still playing after the user releases gets captured by QQ's next recording (bleed-through);
+ * - a white-noise source, very loud.
  *
- * 现在改成：**点一下 → 播一遍 → 播完即停**（本类 [playNow]），
- * 用户自己掐点：先按播放，再按住 QQ 说话键，松手前音频正好放完。
+ * Now: **one tap -> one play -> stop at the end** (this class's [playNow]),
+ * timed by the user: press play, hold QQ's talk button, and the audio finishes just before release.
  *
- * 这正是同类产品的做法 —— 一个悬浮小窗按钮，点一下放一遍
- * （参见 [FloatingPlayService]，交互形态照抄，原理完全不用它的）。
+ * This is exactly what comparable products do -- a floating mini-window button, one tap plays it once
+ * (see [FloatingPlayService]; the interaction shape is copied, the principle is entirely different).
  *
- * ## 为什么要落盘持久化
+ * ## Why state is persisted to disk
  *
- * `pendingFile` / `armed` 本来只是内存变量。但无障碍服务是由系统拉起的：
- * 用户从最近任务里划掉 App → 进程死 → 系统重新绑定服务 → 新进程里这两个值全是
- * 初始值，于是「开着开关却什么都不播」。所以状态写进 `qq_pending.txt`，
- * 每次服务连接时 `restore()` 一次。
+ * `pendingFile` / `armed` started as plain memory variables. But the accessibility service is launched by the system:
+ * user swipes the App away from recents -> process dies -> system rebinds the service -> in the new process both values are
+ * initial, producing "switch on but nothing plays". So state lives in `qq_pending.txt`,
+ * restored on every service connection via `restore()`.
  */
 object VoiceSender {
 
-    /** 待发送的音频（最近一次合成成功的结果） */
+    /** Audio pending send (the latest successful synthesis result) */
     @Volatile
     var pendingFile: File? = null
         private set
 
-    /** 是否启用自动代发（总开关） */
+    /** Whether auto send-on-behalf is enabled (master switch) */
     @Volatile
     var armed: Boolean = false
 
-    /** 播放状态回调（给 UI 显示「正在发送…」） */
+    /** Playback-state callback (UI shows "sending...") */
     @Volatile
     var onState: ((State) -> Unit)? = null
 
     enum class State { IDLE, PLAYING, DONE, ERROR }
 
-    /** 音频路由方式 */
+    /** Audio routing mode */
     enum class Route {
-        /** 走蓝牙/有线耳机 —— ⚠️ 已实测证伪：耳机麦收不到喇叭声，QQ 会录成静音 */
+        /** Via Bluetooth/wired headset -- measured disproven: the headset mic hears no speaker sound, QQ records silence */
         HEADSET,
-        /** 手机扬声器外放 —— 免 Shizuku 时唯一可行的通路 */
+        /** Phone-speaker playback -- the only feasible path without Shizuku */
         SPEAKER,
-        /** Shizuku + AudioPolicy 注入：直接接管目标 App 的麦克风，不外放（测试版新增） */
+        /** Shizuku + AudioPolicy injection: takes over the target App's mic directly, no speaker playback (added in the test build) */
         INJECT,
     }
 
-    /** 注入模式的目标 App 包名 */
+    /** Target App package name for injection mode */
     @Volatile
     var injectTarget: String = com.taocrypt.micmask.inject.MicInjector.DEFAULT_TARGET
 
-    /** 当前路由方式，默认外放（唯一可行的那条） */
+    /** Current routing mode, speaker playback by default (the only feasible one) */
     @Volatile
     var route: Route = Route.SPEAKER
 
-    /** 最近一次播放时实际使用的输出设备名（给 UI 显示，验证是否真的走耳机） */
+    /** Output device name actually used by the latest playback (shown in UI; verifies the headset route really was taken) */
     @Volatile
     var lastOutputName: String = ""
         private set
 
-    /** 最近一次播放时系统识别到的麦克风设备名（验证录音端是否切到耳机麦） */
+    /** Mic device name the system reported at the latest playback (verifies whether recording switched to the headset mic) */
     @Volatile
     var lastInputName: String = ""
         private set
 
     /**
-     * 最近一次播放时，是否因为有耳机连着而「外放根本没出声」。
+     * Whether the latest playback "made no sound at all through the speaker" because a headset was connected.
      *
-     * UI 拿这个值弹醒目提示 —— 这是用户最可能踩、又最不可能自己想到的坑。
+     * The UI uses this for a prominent warning -- the most likely trap, and the hardest for users to think of themselves.
      */
     @Volatile
     var lastBlockedByHeadset: Boolean = false
@@ -127,49 +127,49 @@ object VoiceSender {
     private const val FILE = "qq_pending.txt"
 
     /**
-     * 外放时的目标音量档位比例。
+     * Target volume ratio for speaker playback.
      *
-     * 为什么不拉满：扬声器开满会「吓人一跳」（用户实测反馈 70% 仍偏响），
-     * 而且离得近时反而更容易触发麦克风/前级的限幅，录出来是糊的。
-     * 取 60% 兼顾「QQ 能听清」与「不炸耳朵」。
+     * Why not full volume: a wide-open speaker "startles" (users measured 70% still loud),
+     * and up close it more easily trips mic/front-end limiting, recording muddy audio.
+     * 60% balances "QQ can hear it clearly" against "not blasting ears".
      */
     private const val TARGET_VOLUME_RATIO = 0.60f
 
-    /** 淡入时长（毫秒）。避免第一帧就是满音量。 */
+    /** Fade-in duration (ms). Avoids full volume on the very first frame. */
     private const val FADE_IN_MS = 350L
 
-    /** 淡入步进间隔 */
+    /** Fade-in step interval */
     private const val FADE_STEP_MS = 25L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var mp: MediaPlayer? = null
     private var appCtx: Context? = null
 
-    /** 循环播放的自动停止任务 */
+    /** Auto-stop task for loop playback */
     private val stopTask = Runnable { stop() }
 
-    /** 循环模式预计停止的时间戳（UI 倒计时用），0 = 未在播放 */
+    /** Expected stop timestamp in loop mode (UI countdown), 0 = not playing */
     @Volatile
     var loopEndsAt: Long = 0L
         private set
 
-    /** 播放前被我们抬高的系统音量原值；-1 表示没动过、不用恢复 */
+    /** System volume before we raised it; -1 = untouched, nothing to restore */
     private var restoreVolumeTo = -1
 
-    /** 淡入用的任务 */
+    /** Fade-in task */
     private var fadeTask: Runnable? = null
 
     /**
-     * 播放完成回调（不论成功失败都会回调一次）。
+     * Playback-finished callback (fires once, success or failure).
      *
-     * 悬浮窗要据此把按钮从「停止」切回「播放」，不然按钮会一直卡在「停止」。
+     * The floating window uses this to switch its button back from "Stop" to "Play", otherwise it stays stuck on "Stop".
      */
     @Volatile
     var onFinished: (() -> Unit)? = null
 
     /**
-     * 绑定 Application 上下文并恢复落盘状态。
-     * 入口：MainViewModel 初始化、QqWatchService.onServiceConnected。
+     * Bind the Application context and restore persisted state.
+     * Entry points: MainViewModel init, QqWatchService.onServiceConnected.
      */
     @Synchronized
     fun bind(ctx: Context) {
@@ -179,7 +179,7 @@ object VoiceSender {
         L.i("VoiceSender bind: armed=$armed pending=${pendingFile?.name} route=$route")
     }
 
-    /** 装载一条待发送语音（合成成功后调用） */
+    /** Arm one voice clip for sending (called after successful synthesis) */
     @Synchronized
     fun arm(file: File?) {
         pendingFile = file
@@ -207,9 +207,9 @@ object VoiceSender {
     }
 
     /**
-     * 以设置页的开关为准重新确定路由。
-     * 悬浮窗/无障碍服务可能在 App 界面没打开时被系统单独拉起，
-     * 那时内存里的 route 是默认的 SPEAKER —— 这正是“开了注入还外放”的原因。
+     * Re-derive the route from the settings-page switches.
+     * The floating window / accessibility service may be launched by the system while the App UI was never opened;
+     * then the in-memory route is still the default SPEAKER -- exactly why "injection on, yet playing out loud" happened.
      */
     fun syncRouteFromPrefs(ctx: Context) {
         val sp = Prefs.main(ctx.applicationContext)
@@ -224,9 +224,9 @@ object VoiceSender {
 
     val ready: Boolean get() = armed && pendingFile != null
 
-    // ------------------------------------------------------------ 设备探测
+    // ------------------------------------------------------------ device probing
 
-    /** 判断一个输出设备算不算「耳机」（蓝牙/有线/USB，能把声音关在耳朵里） */
+    /** Whether an output device counts as a "headset" (Bluetooth/wired/USB, keeps sound at the ear) */
     private fun isHeadsetOut(d: AudioDeviceInfo): Boolean =
         d.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
             d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
@@ -237,17 +237,17 @@ object VoiceSender {
                 d.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
 
     /**
-     * 当前有没有可用的耳机输出（蓝牙 A2DP/SCO、有线、USB）。
+     * Whether a usable headset output exists right now (Bluetooth A2DP/SCO, wired, USB).
      *
-     * 没有耳机时耳机方案会「退化」成外放（系统找不到 SCO 就回退到扬声器），
-     * 那时 AEC 又会来削声音 —— 所以 UI 必须先提示用户戴上耳机。
+     * Without a headset the headset route "degrades" to speaker playback (the system falls back to the speaker when no SCO is found),
+     * and then AEC comes in to cut the sound -- so the UI must prompt the user to wear the headset first.
      */
     fun hasHeadset(ctx: Context): Boolean = runCatching {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { isHeadsetOut(it) }
     }.getOrDefault(false)
 
-    /** 当前耳机名（没有则空串），给 UI 显示 */
+    /** Current headset name (empty string when none), for UI display */
     fun headsetName(ctx: Context): String = runCatching {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return ""
         am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -255,7 +255,7 @@ object VoiceSender {
             ?.productName?.toString().orEmpty()
     }.getOrDefault("")
 
-    /** 当前输入（麦克风）设备名 —— 用来验证录音端到底用了哪个麦 */
+    /** Current input (mic) device name -- verifies which mic the recording side actually used */
     fun inputName(ctx: Context): String = runCatching {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return ""
         val bt = am.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull {
@@ -268,7 +268,7 @@ object VoiceSender {
         bt?.productName?.toString() ?: tr("Phone mic")
     }.getOrDefault("")
 
-    // ------------------------------------------------------------ 持久化
+    // ------------------------------------------------------------ persistence
 
     private fun stateFile(): File? = appCtx?.getExternalFilesDir(null)?.let { File(it, FILE) }
 
@@ -294,23 +294,23 @@ object VoiceSender {
         }
     }
 
-    // ------------------------------------------------------------ 播放
+    // ------------------------------------------------------------ playback
 
     /**
-     * **播一次就停**（主入口）。
+     * **Play once and stop** (main entry).
      *
-     * 用法：点一下 → 立刻按住 QQ 的说话键 → 录到这段 → 松手发送。
-     * 音频结束时会回调 [onFinished]，悬浮窗据此把按钮切回「播放」。
+     * Usage: tap once -> immediately hold QQ's talk button -> it gets recorded -> release to send.
+     * [onFinished] fires when the audio ends; the floating window switches its button back to "Play".
      */
     @Synchronized
     fun playNow(ctx: Context): Boolean = start(ctx, loop = false, seconds = 0)
 
     /**
-     * 循环外放 `seconds` 秒后自动停。
+     * Loop-play out of the speaker for `seconds` seconds, then auto-stop.
      *
-     * ⚠️ 主交互**不用这个**了（用户明确要求去掉循环，见类头 KDoc）。
-     * 保留它只为一个场景：无障碍服务自动触发时，用户可能还没切到 QQ，
-     * 需要多响一会儿才来得及按住说话。手动操作一律走 [playNow]。
+     * The main interaction **no longer uses this** (looping was explicitly removed at the user's request; see class KDoc).
+     * Kept for one scenario only: when the accessibility service auto-triggers, the user may not have switched to QQ yet
+     * and needs a few more seconds of sound to press-and-talk in time. Manual operation always goes through [playNow].
      */
     @Synchronized
     fun playLoop(ctx: Context, seconds: Int): Boolean = start(ctx, loop = true, seconds = seconds)
@@ -339,14 +339,14 @@ object VoiceSender {
         val hasHs = hasHeadset(ctx)
         val useHeadset = route == Route.HEADSET
 
-        // 音量策略：外放不拉满，只抬到 60%，播完恢复原值。
-        // 耳机方案完全不动音量（耳机本来就够响，拉满会炸耳朵）。
+        // Volume policy: speaker playback is not maxed, only raised to 60%, restored after playback.
+        // The headset route never touches volume (headsets are already loud enough; maxing them blasts ears).
         var savedVolume = -1
         if (!useHeadset && am != null) {
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             val before = am.getStreamVolume(AudioManager.STREAM_MUSIC)
             val target = (maxVol * TARGET_VOLUME_RATIO).toInt().coerceIn(1, maxVol)
-            // 只在「当前比目标小」时才抬音量；用户主动调大过就尊重用户的选择
+            // Raise volume only when "current is below target"; if the user already turned it up, respect that
             if (before < target) {
                 savedVolume = before
                 runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) }
@@ -369,12 +369,12 @@ object VoiceSender {
         if (useHeadset && !hasHs) {
             L.w("VoiceSender ⚠️ 选了耳机方案但当前没有耳机 → 声音会从扬声器出，且会被 QQ 的 AEC 压制")
         }
-        // ⚠️ 外放模式最常见的「没用」原因：蓝牙耳机还连着。
-        // 此时 STREAM_MUSIC 会被路由到 bt_a2dp，声音进耳机、不进空气 → 手机麦收不到。
-        // 用户看到的现象是「播了，但 QQ 里还是没声音」，极难自己联想到是蓝牙没断。
+        // Most common "it does nothing" cause in speaker mode: a Bluetooth headset is still connected.
+        // STREAM_MUSIC then routes to bt_a2dp: sound goes into the headset, not the air -> the phone mic hears nothing.
+        // What the user sees is "it played, but QQ has no sound", and almost never connects it to the still-on Bluetooth.
         var btBlocking = false
         if (!useHeadset && hasHs) {
-            // 只有「耳机把 MUSIC 流抢走了」才算阻断；有线/USB 同样会抢
+            // Only "the headset stole the MUSIC stream" counts as blocking; wired/USB steal it too
             btBlocking = true
             L.w(
                 "VoiceSender ⚠️⚠️ 当前连着耳机（" + headsetName(ctx) + "），" +
@@ -420,9 +420,9 @@ object VoiceSender {
             mp = p
             fadeIn(p)
 
-            // 记录实际输出设备（验证确实走了耳机而不是扬声器）。
-            // ⚠️ start() 之后立刻调 getRoutedDevice() 常常返回 null —— 
-            //    音频通路还没建好。所以短轮询几次，拿到就停。
+            // Record the actual output device (verify the headset route really was taken, not the speaker).
+            // Calling getRoutedDevice() right after start() often returns null --
+            // the audio path is not built yet. So poll briefly and stop once known.
             lastInputName = inputName(ctx)
             lastOutputName = tr("Unknown")
             lastBlockedByHeadset = btBlocking
@@ -440,8 +440,8 @@ object VoiceSender {
                 }
             })
 
-            // 显式关掉系统音效（AEC / 降噪 / 自动增益），
-            // 否则系统可能把我们自己放出来的声音再削一道，戴上耳机也白搭
+            // Explicitly disable system effects (AEC / denoise / auto gain),
+            // otherwise the system may cut our own played sound a second time, making the headset route pointless
             val fxInfo = if (useHeadset) disableEffects(p.audioSessionId) else tr("Not handled in speaker mode")
 
             L.i("VoiceSender 实际输出=${lastOutputName} 输入=${lastInputName} 音效=$fxInfo")
@@ -468,35 +468,35 @@ object VoiceSender {
     }
 
     /**
-     * 关掉**本 App 这条播放通路**上的 AEC / NS / AGC。
+     * Disable AEC / NS / AGC on **this App's own playback path**.
      *
-     * ## 为什么不是「遍历 session 音效」
+     * ## Why not "iterate session effects"
      *
-     * `android.jar` 里 `AudioEffect` 是 @hide 裁剪过的公开桩：
-     * `queryEffects()/getDescriptor()/setEnabled()` 有，
-     * 但 `AudioEffect.create(...)`、`AudioEffect.EFFECT_TYPE_NULL`、
-     * `Equalizer.numberOfEffects/getEffect` 全是 @hide，编译期直接报
-     * `Unresolved reference` —— 所以那条路走不通。
+     * In `android.jar`, `AudioEffect` is a public stub trimmed of @hide parts:
+     * `queryEffects()/getDescriptor()/setEnabled()` exist,
+     * but `AudioEffect.create(...)`, `AudioEffect.EFFECT_TYPE_NULL`,
+     * `Equalizer.numberOfEffects/getEffect` are all @hide and fail compilation with
+     * `Unresolved reference` -- so that route is dead.
      *
-     * ## 公开的等价做法
+     * ## The public equivalent
      *
-     * Android 提供了三个公开工厂类，`create(sessionId)` 返回的可直接 `setEnabled(false)`：
+     * Android provides three public factory classes; what `create(sessionId)` returns can be `setEnabled(false)` directly:
      * ```
      * AcousticEchoCanceler.create(id)
      * NoiseSuppressor.create(id)
      * AutomaticGainControl.create(id)
      * ```
      *
-     * ⚠️ **语义边界（重要，别误解）**：`create(sessionId)` 只对
-     * *自己拥有* 的 session 生效 —— 传别人的 session 会返回 `null`。
-     * 这里传的是我们自己 `MediaPlayer` 的 `audioSessionId`，合法有效。
-     * 也就是说：这一手只能保证**我们播放的这条通路干净**，
-     * 关不掉 QQ 录音通路上 QQ 自己挂的 AEC —— 那属于 QQ 的 session。
+     * **Semantic boundary (important, do not misunderstand)**: `create(sessionId)` works only on
+     * sessions *we own* -- passing someone else's session returns `null`.
+     * Here we pass our own `MediaPlayer`'s `audioSessionId`, which is legitimate.
+     * In other words this only guarantees **our playback path is clean**;
+     * it cannot disable the AEC QQ itself attaches on QQ's recording path -- that belongs to QQ's session.
      *
-     * 走耳机方案时 AEC 本来就不该生效（AEC 是为「扬声器→麦克风」设计的，
-     * 耳机没有这条声学回路），这一手是防某些厂商 ROM 按 usage 无脑挂效果。
+     * On the headset route AEC should not be active anyway (AEC is designed for "speaker -> mic",
+     * and a headset has no such acoustic loop); this step guards against OEM ROMs attaching effects purely by usage.
      *
-     * 返回值形如 `"AEC=关/无 NS=无 AGC=无"`，打到日志里便于排查。
+     * Returns something like `"AEC=off/none NS=none AGC=none"`, logged for diagnosis.
      */
     private fun disableEffects(sessionId: Int): String {
         if (sessionId == AudioManager.ERROR) return tr("Invalid session")
@@ -524,7 +524,7 @@ object VoiceSender {
         return s
     }
 
-    /** 本机是否支持这三类音效（不同 ROM 差异大，UI 用来提示） */
+    /** Whether this device supports these three effect types (varies widely by ROM; used for UI hints) */
     fun effectSupport(): String {
         val aec = runCatching { AcousticEchoCanceler.isAvailable() }.getOrDefault(false)
         val ns = runCatching { NoiseSuppressor.isAvailable() }.getOrDefault(false)
@@ -533,7 +533,7 @@ object VoiceSender {
             "AGC=${if (agc) tr("supported") else tr("unsupported")}"
     }
 
-    /** 注入模式：交给 MicInjector，状态映射回 onState / onFinished */
+    /** Injection mode: hand off to MicInjector, mapping its states back to onState / onFinished */
     private fun startInject(ctx: Context, f: File): Boolean {
         val inj = com.taocrypt.micmask.inject.MicInjector
         lastOutputName = if (com.taocrypt.micmask.inject.MicInjector.scopeAuto) tr("Inject → Auto-detect") else tr("Inject → {0}", injectTarget)
@@ -551,7 +551,7 @@ object VoiceSender {
         return true
     }
 
-    /** 注入模式最近一条状态文字（UI 显示） */
+    /** Latest injection-mode status text (shown in UI) */
     @Volatile
     var injectMessage: String = ""
 
@@ -575,19 +575,19 @@ object VoiceSender {
     }
 
     /**
-     * 把音量从 0 平滑推到 1（约 [FADE_IN_MS] 毫秒）。
+     * Ramp volume smoothly from 0 to 1 (about [FADE_IN_MS] ms).
      *
-     * 直接用 setVolume(1f,1f) 会在第一个采样就满幅 —— 听感上就是「突然蹦一声」，
-     * 用户原话是「很容易吓人一跳」。分 25ms 一步推上去听感上就自然了。
+     * setVolume(1f,1f) directly hits full amplitude on the first sample -- heard as a sudden "pop",
+     * in the user's words "very startling". Ramping in 25 ms steps sounds natural.
      *
-     * 分步数 = FADE_IN_MS / FADE_STEP_MS（共 14 步，每步约 1/14 音量）。
+     * Steps = FADE_IN_MS / FADE_STEP_MS (14 steps total, about 1/14 volume each).
      */
     private fun fadeIn(p: MediaPlayer) {
         val steps = (FADE_IN_MS / FADE_STEP_MS).toInt().coerceAtLeast(1)
         var i = 0
         lateinit var task: Runnable
         task = Runnable {
-            if (mp !== p) return@Runnable          // 已被换掉/停掉
+            if (mp !== p) return@Runnable          // already replaced/stopped
             i++
             val v = (i.toFloat() / steps).coerceIn(0f, 1f)
             runCatching { p.setVolume(v, v) }
@@ -598,7 +598,7 @@ object VoiceSender {
         mainHandler.postDelayed(task, FADE_STEP_MS)
     }
 
-    /** 恢复播放前被抬高的系统音量（没抬过就什么都不做） */
+    /** Restore the system volume raised before playback (no-op if never raised) */
     private fun restoreVolume() {
         val v = restoreVolumeTo
         restoreVolumeTo = -1
@@ -612,7 +612,7 @@ object VoiceSender {
         get() = if (route == Route.INJECT) com.taocrypt.micmask.inject.MicInjector.active
         else runCatching { mp?.isPlaying == true }.getOrDefault(false)
 
-    /** 循环剩余秒数（未播放返回 0） */
+    /** Remaining loop seconds (0 when not playing) */
     val loopLeftSec: Int
         get() {
             val e = loopEndsAt

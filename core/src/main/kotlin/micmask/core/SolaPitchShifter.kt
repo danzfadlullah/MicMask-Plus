@@ -8,63 +8,63 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * 流式实时移调（变速不变调的反面：音高变、时长不变），MeanVC2 声纹音色的「音高偏移」后处理用（feat/meanvc2 P3）。
+ * Streaming realtime pitch shift (the inverse of time-stretch without pitch change: pitch changes, duration does not), for MeanVC2 voiceprint/timbre "pitch offset" postprocessing (feat/meanvc2 P3).
  *
- * 算法：SOLA 延迟线移调（相关拼接）。输入写进环形延迟线，读指针按比率 r = 2^(半音/12) 前进（4 点 Hermite 插值读分数位置），
- * 等效于把波形按 r 重采样 → 音高 × r；读写指针的距离（= 延迟）随之漂移，漂出窗口时读指针整数跳回（r>1）/ 跳前（r<1）。
- * 跳到哪由归一化互相关决定：在 [SEARCH] 个候选里找和当前读位置之前 [CORR] 个样本最像的位置（≈ 对齐到整数个基音周期），
- * 新旧两个读头再用升余弦交叉淡化 [xf] 个样本，拼接处不起相位抵消、不出「嗒」声。
- * 不需要基音检测、没有 FFT 帧，额外延迟只有延迟线本身：
- *  - r<1（降调）：延迟在 [lo, lo+SEARCH+XF_DOWN] 间锯齿漂移，约 0.2–23 ms，平均约 12 ms；
- *  - r>1（升调）：读头会追上写头，需在交叉淡化期间留出余量，+12 半音约 10–33 ms（平均约 18 ms），+24 半音约 13–38 ms。
- * semis = 0 时完全旁路（输出 = 输入，逐样本相同）；在 0 与非 0 之间切换时与原声交叉淡化 [XF_MAX] 个样本，不爆音。
+ * Algorithm: SOLA delay-line pitch shifting (correlation splicing). Input is written into a ring delay line; the read pointer advances at ratio r = 2^(semis/12) (4-point Hermite interpolation at fractional positions),
+ * equivalent to resampling the waveform by r -> pitch x r; the read/write pointer distance (= delay) drifts along, and when it drifts out of the window the read pointer jumps back (r>1) / forward (r<1) by an integer amount.
+ * Where to jump is decided by normalized cross-correlation: among [SEARCH] candidates, find the position most similar to the [CORR] samples before the current read position (~aligned to a whole number of pitch periods),
+ * then crossfade the old and new read heads with a raised cosine over [xf] samples, so the splice has no phase cancellation and no "click".
+ * No pitch detection, no FFT frames; the only extra delay is the delay line itself:
+ *  - r<1 (pitch down): delay sawtooths within [lo, lo+SEARCH+XF_DOWN], ~0.2-23 ms, ~12 ms on average;
+ *  - r>1 (pitch up): the read head catches up with the write head, so headroom is needed during crossfades, ~10-33 ms at +12 semis (~18 ms average), ~13-38 ms at +24 semis.
+ * At semis = 0 it fully bypasses (output = input, sample-identical); switching between 0 and nonzero crossfades with the dry signal over [XF_MAX] samples, with no pops.
  *
- * 纯 Kotlin，无 Android 依赖，JVM 单测见 core/src/test/.../SolaPitchShifterTest.kt。单线程使用（推理线程里调）。
- * 注意：r>3（> +19 半音）时 48 kHz 下读快会把 8 kHz 以上内容折叠回来；MeanVC2 输出带宽只有 8 kHz（16 kHz 模型上采样），影响很小。
+ * Pure Kotlin, no Android dependencies; JVM unit test at core/src/test/.../SolaPitchShifterTest.kt. Single-threaded use (called from the inference thread).
+ * Note: at r>3 (> +19 semis) reading fast at 48 kHz folds content above 8 kHz back down; MeanVC2 output bandwidth is only 8 kHz (16 kHz model upsampled), so the impact is small.
  */
 class SolaPitchShifter(val sr: Int = 48000) {
     companion object {
         const val ALGO = "SOLA 延迟线移调（相关拼接）"
-        private const val RING = 1 shl 14          // 16384 样本 ≈ 341 ms @48k，远大于最大延迟
+        private const val RING = 1 shl 14          // 16384 samples ~= 341 ms @48k, far above the max delay
         private const val MASK = RING - 1
-        /** 半音绝对值小于它当作 0（旁路） */
+        /** |semis| below this counts as 0 (bypass) */
         const val EPS = 0.01f
     }
 
-    /** 候选跳转范围（样本）：12.5 ms @48k，覆盖到 80 Hz 的一个基音周期 */
+    /** Candidate jump range (samples): 12.5 ms @48k, covering one pitch period down to 80 Hz */
     private val SEARCH = sr * 125 / 10000
-    /** 互相关窗口：5 ms */
+    /** Cross-correlation window: 5 ms */
     private val CORR = sr * 5 / 1000
-    /** 交叉淡化上限：10 ms */
+    /** Crossfade cap: 10 ms */
     private val XF_MAX = sr / 100
-    /** 降调时跳转前允许多漂的量 */
+    /** Extra drift allowed before jumping when pitch is lowered */
     private val XF_DOWN = sr / 100
-    /** Hermite 插值要读 rp-1 .. rp+2，至少留 4 个样本 */
+    /** Hermite interpolation reads rp-1 .. rp+2, so keep at least 4 samples of guard */
     private val GUARD = 4
 
     private val ring = FloatArray(RING)
-    private var w = 0L                 // 已写入样本总数（下一个写位置）
-    private var rp = 0.0               // 主读头（绝对位置）
-    private var op = 0.0               // 交叉淡化中的旧读头
+    private var w = 0L                 // total samples written (next write position)
+    private var rp = 0.0               // main read head (absolute position)
+    private var op = 0.0               // old read head during crossfade
     private var xfLeft = 0; private var xfLen = 1
 
     var semis = 0f; private set
     var ratio = 1.0; private set
-    private var active = false         // 读头在用（非旁路）
-    /** 旁路 ↔ 移调切换时与原声交叉淡化：剩余样本数；>0 时 fadeToShift 指示方向 */
+    private var active = false         // read head in use (not bypassed)
+    /** Crossfade with the dry signal when switching bypass <-> shift: remaining samples; when >0, fadeToShift gives the direction */
     private var dryFade = 0; private var fadeToShift = true
 
-    // 当前比率下的参数
+    // Parameters at the current ratio
     private var xf = XF_MAX
-    private var trig = 0.0              // r>1：延迟低于它就跳
-    private var lo = 0                  // 跳转后的最小延迟
-    private var dMax = 0.0              // r<1：延迟高于它就跳
+    private var trig = 0.0              // r>1: jump when delay falls below this
+    private var lo = 0                  // minimum delay after a jump
+    private var dMax = 0.0              // r<1: jump when delay rises above this
 
-    /** 跳转次数（日志 / 单测） */
+    /** Jump count (logging / unit tests) */
     var jumps = 0L; private set
     private var dSum = 0.0; private var dN = 0L
 
-    /** 当前设置下的延迟范围（ms，[最小, 最大]），旁路为 0 */
+    /** Delay range under the current setting (ms, [min, max]); 0 when bypassed */
     fun delayRangeMs(): Pair<Float, Float> {
         if (abs(semis) < EPS) return 0f to 0f
         val lo0: Double; val hi0: Double
@@ -72,7 +72,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
         return (maxOf(0.0, lo0) * 1000 / sr).toFloat() to (hi0 * 1000 / sr).toFloat()
     }
 
-    /** 实测平均延迟（ms），自上次调用起；没有数据返回 0 */
+    /** Measured mean delay (ms) since the last call; returns 0 when there is no data */
     fun takeMeanDelayMs(): Float { val m = if (dN == 0L) 0.0 else dSum / dN; dSum = 0.0; dN = 0; return (m * 1000 / sr).toFloat() }
 
     fun setSemis(s: Float) {
@@ -85,12 +85,12 @@ class SolaPitchShifter(val sr: Int = 48000) {
             ratio = 2.0.pow(v / 12.0)
             params()
             if (!wasOn) {
-                // 旁路 → 移调：读头放到窗口中间，和原声淡入
+                // Bypass -> shift: place the read head mid-window and fade in from the dry signal
                 rp = w - (lo + SEARCH / 2).toDouble(); xfLeft = 0; active = true
                 dryFade = XF_MAX; fadeToShift = true
             }
         } else if (wasOn) {
-            // 移调 → 旁路：旧读头继续跑一段，和原声淡出
+            // Shift -> bypass: keep the old read head running a while and fade out to the dry signal
             dryFade = XF_MAX; fadeToShift = false
         }
     }
@@ -98,7 +98,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
     private fun params() {
         val r = ratio
         if (r > 1) {
-            // 交叉淡化期间读头会多追近 xf*(r-1)：高倍率时缩短淡化，控制延迟
+            // During a crossfade the read head catches up an extra xf*(r-1): shorten the fade at high ratios to control delay
             xf = minOf(XF_MAX, maxOf(sr / 400, (sr * 0.0125 / (r - 1)).toInt()))
             trig = xf * (r - 1) + GUARD + r
             lo = maxOf((trig + xf * (r - 1)).toInt() + 1, GUARD)
@@ -109,7 +109,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
         }
     }
 
-    /** 清空延迟线（两段不该接起来的声音之间调用，例如 MeanVC2 静音后重置） */
+    /** Clears the delay line (call between two pieces of audio that should not be joined, e.g. after MeanVC2 silence) */
     fun reset() {
         ring.fill(0f); w = 0; xfLeft = 0; dryFade = 0
         active = abs(semis) >= EPS
@@ -118,7 +118,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
 
     private fun at(i: Long): Float = ring[(i and MASK.toLong()).toInt()]
 
-    /** 4 点 Hermite（Catmull-Rom）插值 */
+    /** 4-point Hermite (Catmull-Rom) interpolation */
     private fun read(p: Double): Float {
         val i = floor(p).toLong(); val t = (p - i).toFloat()
         val y0 = at(i - 1); val y1 = at(i); val y2 = at(i + 1); val y3 = at(i + 2)
@@ -128,15 +128,15 @@ class SolaPitchShifter(val sr: Int = 48000) {
         return ((c3 * t + c2) * t + c1) * t + y1
     }
 
-    /** 在 [jLo, jHi] 个整数位移里找与 rp 之前 CORR 个样本最像的位置；sign=-1 往回（延迟加大），+1 往前 */
+    /** Among integer shifts in [jLo, jHi], find the position most similar to the CORR samples before rp; sign=-1 searches backward (increases delay), +1 forward */
     private fun bestShift(jLo: Int, jHi: Int, sign: Int): Int {
         if (jHi <= jLo) return jLo
         val base = floor(rp).toLong() - CORR
         val ref = FloatArray(CORR) { at(base + it) }
         var eRef = 0.0; for (v in ref) eRef += v * v
-        if (eRef < 1e-9) return (jLo + jHi) / 2   // 静音：随便跳，取中间
+        if (eRef < 1e-9) return (jLo + jHi) / 2   // Silence: jump anywhere, take the middle
         var best = jLo; var bestC = -2.0
-        // 候选窗口能量滑动计算
+        // Sliding candidate-window energy
         val start0 = base + sign * jLo
         var e = 0.0; for (k in 0 until CORR) { val v = at(start0 + k); e += v * v }
         var j = jLo
@@ -147,7 +147,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
             val n = c / sqrt(eRef * e + 1e-12)
             if (n > bestC) { bestC = n; best = j }
             if (j == jHi) break
-            // 窗口移到 j+1：sign=-1 时窗口往前（旧样本）挪一格
+            // Move window to j+1: for sign=-1 the window shifts one step earlier (older samples)
             if (sign < 0) { val add = at(st - 1); val sub = at(st + CORR - 1); e += add * add - sub * sub }
             else { val add = at(st + CORR); val sub = at(st); e += add * add - sub * sub }
             if (e < 0) e = 0.0
@@ -160,12 +160,12 @@ class SolaPitchShifter(val sr: Int = 48000) {
         val d = w - rp
         val shift: Double
         if (ratio > 1) {
-            // 往回跳：新延迟 ∈ [lo, lo+SEARCH]
+            // Jump backward: new delay in [lo, lo+SEARCH]
             val jLo = maxOf(1, (lo - d).toInt() + 1)
             val j = bestShift(jLo, jLo + SEARCH, -1)
             shift = -j.toDouble()
         } else {
-            // 往前跳：新延迟 ∈ [lo, lo+SEARCH]
+            // Jump forward: new delay in [lo, lo+SEARCH]
             val jHi = (d - lo).toInt()
             val jLo = maxOf(1, jHi - SEARCH)
             val j = bestShift(jLo, maxOf(jLo, jHi), +1)
@@ -176,11 +176,11 @@ class SolaPitchShifter(val sr: Int = 48000) {
         jumps++
     }
 
-    /** 处理任意长度，输出等长 */
+    /** Processes any length; output length equals input length */
     fun process(x: FloatArray): FloatArray {
         val on = abs(semis) >= EPS
         if (!on && dryFade == 0) {
-            // 旁路：只写延迟线（以便随时切回移调），输出原样
+            // Bypass: only write the delay line (so shifting can resume anytime), output unchanged
             for (v in x) { ring[(w and MASK.toLong()).toInt()] = v; w++ }
             active = false
             return x.copyOf()
@@ -206,7 +206,7 @@ class SolaPitchShifter(val sr: Int = 48000) {
             if (dryFade > 0) {
                 val t = (XF_MAX - dryFade + 0.5) / XF_MAX
                 val a = (0.5 - 0.5 * cos(PI * t)).toFloat()   // 0 → 1
-                val g = if (fadeToShift) a else 1 - a          // 移调声占比
+                val g = if (fadeToShift) a else 1 - a          // shifted-signal share
                 y = g * y + (1 - g) * x[i]
                 dryFade--
             }

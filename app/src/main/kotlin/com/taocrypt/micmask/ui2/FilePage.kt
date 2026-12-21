@@ -62,8 +62,8 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * 文件变声（句级，原版功能迁移）：选音频或录音 → 整段 RVC 转换（支持音色检索、无声段保护）→ 试听 / 设为待发送。
- * 用的是句级三件套（hubert + rmvpe + net_g），不是实时流式模型。
+ * File voice conversion (sentence-level, migrated from the original feature): choose audio or record → whole-segment RVC conversion (supports timbre retrieval, silent-segment protection) → preview / set as pending send.
+ * Uses the sentence-level trio (hubert + rmvpe + net_g), not a real-time streaming model.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,7 +93,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp)) {
         com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
-        // ---- 模型 ----
+        // ---- Model ----
         SmallTitle(tr("Sentence model"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             st.modelItems.filterNot { it.name in ModelStore.DEFAULT_VOICE_NETG }.forEach { m ->
@@ -123,15 +123,15 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             }
             if (st.engineLog.isNotBlank()) Text(st.engineLog, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 11.sp, color = Dim)
         }
-        // 推荐位 model_download：句级/基础模型下载中显示在模型卡片下方，下载结束自动收起
+        // Promo slot model_download: shown below the model card while a sentence-level/basic model is downloading, collapses automatically when the download ends
         if (st.dlId == "file") BeaconSlotCard("model_download", st.liveOn, Modifier.fillMaxWidth().padding(Pad2).padding(top = 12.dp))
 
-        // ---- 输入 ----
+        // ---- Input ----
         SmallTitle(tr("Input"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             Column(Modifier.padding(16.dp)) {
                 if (st.srcLoading != null) {
-                    // 读取/解码中：大文件要几秒，在这里显示，不然看起来像没反应
+                    // Reading/decoding: large files take a few seconds, shown here otherwise it looks unresponsive
                     Text(st.srcLoading, fontWeight = FontWeight.Medium, maxLines = 1)
                     Text(if (st.stage == tr("Importing audio")) tr("Importing to recording history…") else tr("Reading and decoding; long audio takes a few seconds…"), fontSize = 12.sp, color = Dim)
                     Spacer(Modifier.height(8.dp))
@@ -150,7 +150,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
                             else -> perm.launch(android.Manifest.permission.RECORD_AUDIO) }
                     }, enabled = !st.busy, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                 }
-                // round5：悬浮窗录音（复用快捷录音悬浮窗：录麦克风 / 其他 App 的声音），录完回到这里作为待转换文件
+                // round5: floating-window recording (reuses the quick-recording floating window: record microphone / other apps audio), returns here as the file to convert when done
                 Spacer(Modifier.height(8.dp))
                 QuickRecButton(vm, com.taocrypt.micmask.QuickRec.TARGET_FILE, Modifier.fillMaxWidth(), enabled = !st.busy && !st.recording, live = st.liveOn)
                 if (st.recording) {
@@ -170,10 +170,10 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             ArrowPreference(title = tr("Import to recording history"), summary = tr("Pick audio with the file picker, multiple allowed"), onClick = { impPicker.launch(arrayOf("audio/*")) })
         }
 
-        // ---- 参数 ----
+        // ---- Parameters ----
         SmallTitle(tr("Parameters"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
-            // 第 6 轮：±24 半音、精度 0.1；点数值可直接输入
+            // Round 6: ±24 semitones, precision 0.1; tap the value to enter it directly
             var pitchInput by remember { mutableStateOf(false) }
             LabeledSlider(tr("Pitch shift"), tr("{0} semitones", fmtSigned(st.pitchShift)), tr("Male to female is usually +8 ~ +12"), st.pitchShift, -24f..24f, onValueClick = { pitchInput = true }) { vm.setPitch(snapTo(it, 0.1f)) }
             if (pitchInput) NumberInputDialog(tr("Pitch shift"), tr("semitones"), st.pitchShift, -24f, 24f, 0.1f, { pitchInput = false }) { vm.setPitch(it) }
@@ -184,7 +184,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             if (st.useIndex) LabeledSlider(tr("Retrieval mix ratio"), "%.2f".format(st.indexRate), null, st.indexRate, 0f..1f) { vm.setIndexRate(it) }
             LabeledSlider(tr("Unvoiced protection"), "%.2f".format(st.protect), tr("Lower is closer to the retrieved timbre; too low may add noise in silent parts. Default 0.33"), st.protect, 0f..0.5f) { vm.setProtect(it) }
         }
-        // ---- 高级参数（样式同文字转语音页：开关展开，默认关） ----
+        // ---- Advanced parameters (same style as the text-to-speech page: switch expands, off by default) ----
         var advOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         SmallTitle(tr("Advanced parameters"))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
@@ -201,7 +201,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             .clickable { vm.resetFileParams() }.padding(vertical = 6.dp, horizontal = 4.dp),
             fontSize = 14.sp, color = MiuixTheme.colorScheme.primary)
 
-        // ---- 转换 ----
+        // ---- Conversion ----
         Spacer(Modifier.height(16.dp))
         Card(Modifier.fillMaxWidth().padding(Pad2)) {
             Column(Modifier.padding(16.dp)) {
@@ -217,7 +217,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             }
         }
 
-        // ---- 结果 ----
+        // ---- Result ----
         var addOpen by remember { mutableStateOf(false) }
         st.resultFile?.let { rf ->
             SmallTitle(tr("Result"))
@@ -262,7 +262,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
             }
         }
 
-        // alpha91：点开始变声就显示（转换中+完成后保持同一条；BeaconHub 每次启动每位置只挑一次）
+        // alpha91: shown as soon as voice conversion starts (kept through conversion and after completion; BeaconHub picks once per position per launch)
         if (st.fileVcStarted || st.resultFile != null) BeaconSlotCard("file_result", st.liveOn, Modifier.fillMaxWidth().padding(Pad2).padding(top = 12.dp))
 
         val resCount = remember(st.resultFile, resList) { vm.listResults().size }
@@ -381,7 +381,7 @@ internal fun FilePage(vm: MainViewModel, st: UiState) {
 private fun recTitle(f: File): String =
     Regex("^rec_(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})").find(f.name)?.groupValues?.let { g -> "${g[1]}-${g[2]} ${g[3]}:${g[4]}:${g[5]}" } ?: f.nameWithoutExtension
 
-/** 时长（读 wav 头）+ 大小 */
+/** Duration (reads the wav header) + size */
 private fun recInfo(f: File): String {
     val sec = runCatching {
         java.io.RandomAccessFile(f, "r").use { r ->
@@ -396,7 +396,7 @@ private fun recInfo(f: File): String {
     return (if (sec != null) tr("%.1f s · ").format(sec) else "") + size
 }
 
-/** 输入波形缩略图（峰值柱状） */
+/** Input waveform thumbnail (peak bars) */
 @Composable
 private fun WaveThumb(w: FloatArray) {
     val c = MiuixTheme.colorScheme.primary

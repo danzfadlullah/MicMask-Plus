@@ -14,11 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
 
 /**
- * 旋钮/推子用的触觉反馈，按机器能力分三级：
- * - Android 14+：系统的 SEGMENT_FREQUENT_TICK / SEGMENT_TICK（专为滑块设计，线性马达上是细颗粒的「咔哒」，跟随系统触感开关）
- * - Android 11–13 且马达支持原语：VibrationEffect 组合原语 LOW_TICK / TICK / CLICK，按强度缩放
- * - 其他（多为转子马达）：只在刻度和端点给 CLOCK_TICK，不做细刻度，免得一路嗡嗡
- * 细刻度限速 12 ms 一次，快速拖动时不会糊成连续震动。
+ * Haptic feedback for knobs/sliders, in three levels by device capability:
+ * - Android 14+: system SEGMENT_FREQUENT_TICK / SEGMENT_TICK (designed for sliders; on linear actuators a fine-grained "click", follows the system haptics toggle)
+ * - Android 11–13 with primitive-capable motors: VibrationEffect composed primitives LOW_TICK / TICK / CLICK, scaled by intensity
+ * - Others (mostly rotor motors): only CLOCK_TICK at detents and endpoints, no fine detents, to avoid a constant buzz
+ * Fine detents are rate-limited to once every 12 ms, so fast dragging does not blur into continuous vibration.
  */
 class Haptics(private val view: View) {
     private val vib: Vibrator? = runCatching {
@@ -39,12 +39,12 @@ class Haptics(private val view: View) {
 
     private fun prim(p: Int, scale: Float) {
         if (!sysOn()) return
-        // round5 lint NewApi：VibrationEffect.Composition 是 API 30
+        // round5 lint NewApi: VibrationEffect.Composition is API 30
         if (android.os.Build.VERSION.SDK_INT < 30) return
         runCatching { vib?.vibrate(VibrationEffect.startComposition().addPrimitive(p, scale).compose()) }
     }
 
-    /** 每走一小格（1%）轻轻一下 */
+    /** A light tick for each small step (1%) */
     fun fine() {
         val now = SystemClock.uptimeMillis()
         if (now - lastFine < 12) return
@@ -55,7 +55,7 @@ class Haptics(private val view: View) {
         }
     }
 
-    /** 大刻度（每 10%）、越过默认值 */
+    /** Large detent (every 10%), crossing the default value */
     fun detent() {
         lastFine = SystemClock.uptimeMillis()
         when {
@@ -65,7 +65,7 @@ class Haptics(private val view: View) {
         }
     }
 
-    /** 顶到头 / 双击复位 */
+    /** Hitting the end / double-tap to reset */
     fun edge() {
         lastFine = SystemClock.uptimeMillis()
         when {
@@ -76,7 +76,7 @@ class Haptics(private val view: View) {
     }
 
     /**
-     * 值从 old 变到 new（0..1）时该怎么震：越过 10% 刻度或默认值 → detent，碰到 0/1 → edge，其余每 1% → fine。
+     * How to vibrate when the value changes from old to new (0..1): crossing a 10% detent or the default value → detent, hitting 0/1 → edge, otherwise every 1% → fine.
      */
     fun onValue(old: Float, new: Float, home: Float?) {
         if (old == new) return

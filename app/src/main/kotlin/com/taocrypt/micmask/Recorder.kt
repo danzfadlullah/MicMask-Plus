@@ -19,43 +19,43 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * 麦克风录音。
+ * Microphone recording.
  *
- * 目标不是「录一段好听的音频」，而是「录一段能直接喂进 RVC 管线的素材」，
- * 所以有三条硬约束：
+ * The goal is not "record a pleasant audio clip" but "record material that feeds the RVC pipeline directly",
+ * so there are three hard constraints:
  *
- * 1. **直采 16 kHz**。管线前端本来就是 16k（HuBERT / RMVPE 的输入采样率），
- *    直接在硬件层拿 16k 就省掉一次重采样，也避免 48k→16k 的抗混叠损失。
- *    设备不支持时按 44100 → 48000 退让，拿到后统一重采样回 16k。
- * 2. **走 UNPROCESSED / VOICE_RECOGNITION 音源**，绕开系统 AGC、降噪、回声消除。
- *    `MIC` 在很多机器上挂着 AGC，会把音量拉平，破坏 RVC 需要的动态。
- * 3. **预处理口径与文件输入完全一致**（[AudioIo.preprocess16k] 去直流 + 峰值归一化），
- *    否则同一个人「录进来」和「选文件进来」会得到不同幅度的特征，结果对不上。
+ * 1. **Capture 16 kHz directly**. The pipeline frontend is 16k anyway (HuBERT / RMVPE input sample rate),
+ *    taking 16k at the hardware layer saves one resampling and avoids 48k->16k anti-aliasing loss.
+ *    On unsupported devices fall back 44100 -> 48000, then uniformly resample back to 16k after capture.
+ * 2. **Use the UNPROCESSED / VOICE_RECOGNITION source**, bypassing system AGC, noise reduction and echo cancellation.
+ *    `MIC` carries AGC on many devices, flattening volume and destroying the dynamics RVC needs.
+ * 3. **Preprocessing identical to file input** ([AudioIo.preprocess16k] DC removal + peak normalization),
+ *    otherwise the same person "recorded in" vs "selected as file" yields features of different magnitude and results will not match.
  *
- * 线程模型：读循环跑在独立线程，[state] 是给 UI 的唯一出口（时长 / 电平）。
+ * Thread model: the read loop runs on its own thread, [state] is the sole outlet to the UI (duration / level).
  */
 class Recorder(private val ctx: Context) {
 
     data class State(
         val recording: Boolean = false,
         val elapsedMs: Long = 0L,
-        /** 0..1 当前音量，已映射到 dB 刻度，直接喂电平条 */
+        /** 0..1 current volume, already mapped to a dB scale, fed straight to the level bar */
         val level: Float = 0f,
-        /** 0..1 整段录音出现过的最大音量，用于提示爆音 */
+        /** 0..1 maximum volume of the whole recording so far, for clipping warnings */
         val peakLevel: Float = 0f,
         val sampleRate: Int = 0,
     )
 
     class Result(
-        /** 16k 单声道、已去直流 + 峰值归一化，可直接作为变声输入 */
+        /** 16k mono, DC-removed + peak-normalized, usable directly as conversion input */
         val samples16k: FloatArray,
-        /** 落盘的 wav（原始采样率，已归一化），可用于回放或当 TTS 参考音频 */
+        /** WAV written to disk (original sample rate, normalized), usable for playback or as TTS reference audio */
         val file: File,
         val seconds: Float,
         val originRate: Int,
-        /** 峰值贴到 0 dBFS，说明录入时可能已经削波 */
+        /** Peak touching 0 dBFS suggests clipping may already have occurred at record time */
         val clipped: Boolean,
-        /** 原始峰值低于 -40dBFS，说明基本没收到声音，多半是没说话或麦克风被挡 */
+        /** Raw peak below -40dBFS suggests basically nothing was captured, most likely no speech or a blocked microphone */
         val tooQuiet: Boolean,
     )
 
@@ -74,12 +74,12 @@ class Recorder(private val ctx: Context) {
 
     val isRecording: Boolean get() = running
 
-    /** 设备上实际生效的采样率（未开始录音时为 0） */
+    /** Sample rate actually in effect on the device (0 when not recording) */
     val activeSampleRate: Int get() = srcRate
 
     /**
-     * 开始录音。返回 null 表示成功，非 null 是给用户看的错误原因。
-     * 调用方需自行保证已拿到 RECORD_AUDIO 权限。
+     * Start recording. Returns null for success, non-null is the error reason shown to the user.
+     * The caller must guarantee RECORD_AUDIO permission has been obtained.
      */
     @SuppressLint("MissingPermission")
     fun start(): String? {
@@ -91,7 +91,7 @@ class Recorder(private val ctx: Context) {
         var created: AudioRecord? = null
         var chosenRate = 0
 
-        // UNPROCESSED 最干净但设备支持率低；VOICE_RECOGNITION 覆盖面广且通常不带 AGC；MIC 兜底。
+        // UNPROCESSED is cleanest but device support is low; VOICE_RECOGNITION has broad coverage and usually no AGC; MIC as fallback.
         val sources = intArrayOf(
             MediaRecorder.AudioSource.UNPROCESSED,
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -105,7 +105,7 @@ class Recorder(private val ctx: Context) {
                     rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
                 )
                 if (minSz <= 0) continue
-                val bufBytes = max(minSz * 2, rate / 5 * 2)   // 至少 200ms，避免欠载爆音
+                val bufBytes = max(minSz * 2, rate / 5 * 2)   // At least 200ms, to avoid underrun clipping
                 val r = try {
                     AudioRecord.Builder()
                         .setAudioSource(src)
@@ -195,7 +195,7 @@ class Recorder(private val ctx: Context) {
         }
     }
 
-    /** 停止并取回结果。录音短于 0.3 秒直接丢弃（多半是误触）。 */
+    /** Stop and retrieve the result. Recordings shorter than 0.3 seconds are discarded directly (most likely mistaps). */
     fun stop(): Result? {
         if (!running) return null
         running = false
@@ -244,7 +244,7 @@ class Recorder(private val ctx: Context) {
         return Result(at16k, file, total.toFloat() / rate, rate, clipped, tooQuiet)
     }
 
-    /** 放弃本次录音（不落盘） */
+    /** Abandon this recording (nothing written to disk) */
     fun cancel() {
         if (!running) return
         running = false
@@ -262,16 +262,16 @@ class Recorder(private val ctx: Context) {
 
     private fun rmsToLevel(rms: Float): Float {
         if (rms <= 1e-7f) return 0f
-        // -60dB..0dB 线性映射到 0..1，-60dB 以下视作静音
+        // -60dB..0dB linearly mapped to 0..1, below -60dB counts as silence
         val db = 20f * log10(rms)
         return ((db + 60f) / 60f).coerceIn(0f, 1f)
     }
 
     companion object {
-        /** 归一化增益上限（约 +30dB）。防止「没出声」的录音把底噪放大成满幅噪声。 */
+        /** Normalization gain cap (about +30dB). Prevents no-sound recordings from amplifying base noise into full-scale noise. */
         private const val GAIN_CAP = 32f
 
-        /** 原始峰值低于此值判定为几乎没收到声音（约 -40dBFS） */
+        /** Raw peaks below this count as hardly anything captured (about -40dBFS) */
         private const val QUIET_THRESHOLD = 0.01f
     }
 }

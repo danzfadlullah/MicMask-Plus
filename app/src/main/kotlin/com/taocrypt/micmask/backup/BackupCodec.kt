@@ -8,35 +8,35 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * 配置备份包（本地 zip）的打包 / 解包核心。纯 JVM、不依赖 Android（也不用 org.json，单测里那是桩），见 BackupCodecTest。
+ * Core packing / unpacking for the configuration backup package (local zip). Pure JVM, no Android dependency (and no org.json, which is a stub in unit tests); see BackupCodecTest.
  *
- * ## 包结构（formatVersion = 1）
+ * ## Package structure (formatVersion = 1)
  *
  * ```
- * manifest.json                 格式版本、App 版本、创建时间、内容清单
- * prefs/<名>.json               一个 SharedPreferences 文件：{"键":{"t":"s|i|l|f|b|ss","v":值}}，
- *                               标量的 v 一律存字符串（Long / Float 精确往返），ss 存字符串数组
- * files/<根>/<相对路径>          用户内容目录，根只认 [ROOTS]
+ * manifest.json                 Format version, app version, creation time, contents list
+ * prefs/<name>.json             One SharedPreferences file: {"key":{"t":"s|i|l|f|b|ss","v":value}},
+ *                               scalar v is always stored as a string (Long / Float round-trip exactly), ss stores a string set
+ * files/<root>/<relative path>  User content directories; only roots in [ROOTS] are recognized
  * ```
  *
- * ## 备什么、不备什么
- * 「用户自定义的全部内容，不含模型」：三个配置文件 [PREF_FILES] 里除 [keepPrefKey] 排除项外的所有键（新版本加的键默认也备份），
- * 加上 [ROOTS] 三个目录里用户添加/录入的文件。模型、权重、日志、崩溃、输出、录音、手册缓存、插件、各种缓存一律不进包。
+ * ## What is backed up, and what is not
+ * "All user-customized content, excluding models": all keys in the three preference files [PREF_FILES] except those excluded by [keepPrefKey] (keys added by newer versions are backed up by default),
+ * plus user-added / entered files in the three directories in [ROOTS]. Models, weights, logs, crashes, output, recordings, manual caches, plugins, and various caches are never included.
  *
- * 恢复时：manifest 里不认识的字段、不认识的 prefs 文件 / zip 条目一律忽略；条目路径做穿越检查（[safeEntry]）。
+ * On restore: unknown fields in the manifest, unknown prefs files / zip entries are ignored; entry paths are checked for traversal ([safeEntry]).
  */
 object BackupCodec {
     const val FORMAT = "micmask-backup"
     const val FORMAT_VERSION = 1
     const val MANIFEST = "manifest.json"
 
-    /** 备份的 SharedPreferences 文件：micmask = 主配置（Prefs.main），live = 实时变声，ui = 外观 / 语言 / 折叠状态 */
+    /** Backed-up SharedPreferences files: micmask = main configuration (Prefs.main), live = real-time voice conversion, ui = appearance / language / collapsed state */
     val PREF_FILES = listOf("micmask", "live", "ui")
 
-    /** 备份的用户内容目录（zip 里 files/<根>/…）：sounds = 音效 / 语音包，voiceprint = 声纹录入，tts_library = TTS 常用语音收藏 */
+    /** Backed-up user content directories (in zip: files/<root>/…): sounds = sound effects / voice packs, voiceprint = voiceprint enrollment, tts_library = TTS favorite clips */
     val ROOTS = listOf("sounds", "voiceprint", "tts_library")
 
-    /** 不备份的键（全部 prefs 文件通用），每个都是运行态 / 设备标识 / 缓存 / 迁移标记，理由见 [EXCLUDED_KEY_REASONS] */
+    /** Keys not backed up (applies to all prefs files); each is runtime state / a device identifier / a cache / a migration marker — see [EXCLUDED_KEY_REASONS] for reasons */
     val EXCLUDED_KEY_REASONS: Map<String, String> = linkedMapOf(
         "_migrated" to "旧配置 atri_vc → micmask 的迁移标记，目标机自己维护",
         "routeMigrated" to "路由硬迁移标记，目标机自己维护",
@@ -62,26 +62,26 @@ object BackupCodec {
         "lf_y" to "同上",
     )
 
-    /** 不备份的键前缀 */
+    /** Excluded key prefixes */
     val EXCLUDED_PREFIX_REASONS: Map<String, String> = linkedMapOf(
         "bench_" to "各音色测速 / 性能测试结果摘要，随机型、模型、版本变化，换机后会误导",
         "slot_dismiss_" to "旧版公告关闭记录",
     )
 
-    /** 该 prefs 文件的该键是否进备份 / 是否允许从备份写回 */
+    /** Whether the given key in the given prefs file is included in the backup / may be written back from a backup */
     fun keepPrefKey(file: String, key: String): Boolean {
         if (file !in PREF_FILES) return false
         if (key.isEmpty() || key in EXCLUDED_KEY_REASONS) return false
         return EXCLUDED_PREFIX_REASONS.keys.none { key.startsWith(it) }
     }
 
-    /** 模型 / 权重类扩展名：即使误放进用户目录也不进包（voiceprint.bin 是声纹数据，不按 .bin 排除） */
+    /** Model / weight file extensions: excluded even if mistakenly placed in a user directory (voiceprint.bin is voiceprint data, not excluded by .bin) */
     val MODEL_EXT = setOf("onnx", "pth", "pt", "ckpt", "index", "alk", "safetensors", "tflite", "mnn", "so", "data", "qnn", "dlc")
 
-    /** App 自带的 9 个预设音效（SoundBoard.ORDER，sounds/效果包/<名>.pcm）：目标机启动时自己装，不进包、恢复时也不删 */
+    /** The 9 preset sound effects shipped with the app (SoundBoard.ORDER, sounds/<effect packs>/<name>.pcm): installed by the target device at startup, never included, and not deleted on restore */
     val BUILTIN_SFX = setOf("大笑", "鼓掌", "欢呼", "唏嘘", "哇哦", "叮", "失败", "冷笑话", "乌鸦")
 
-    /** 某根目录下相对路径 [rel]（用 / 分隔）的文件是否属于用户内容 */
+    /** Whether the file at relative path [rel] (separated by /) under a root directory is user content */
     fun keepFile(root: String, rel: String): Boolean {
         if (root !in ROOTS || !safeRel(rel)) return false
         val name = rel.substringAfterLast('/')
@@ -93,21 +93,21 @@ object BackupCodec {
         return true
     }
 
-    /** 相对路径是否安全：非空、无绝对路径 / 盘符 / 反斜杠 / 控制字符，没有空段、"."、".." */
+    /** Whether a relative path is safe: non-empty, no absolute path / drive letter / backslash / control characters, and no empty segment, ".", or ".." */
     fun safeRel(rel: String): Boolean {
         if (rel.isEmpty() || rel.length > 512 || rel.startsWith("/") || rel.contains('\\') || rel.contains(':')) return false
         if (rel.any { it < ' ' || it == '\u007f' }) return false
         return rel.split('/').all { it.isNotEmpty() && it != "." && it != ".." }
     }
 
-    /** zip 条目分类；不安全或不认识的返回 null（解包时忽略 / 拒绝） */
+    /** zip entry classification; unsafe or unrecognized entries return null (ignored / rejected on unpack) */
     sealed class Entry {
         object ManifestFile : Entry()
         data class Prefs(val file: String) : Entry()
         data class Data(val root: String, val rel: String) : Entry()
     }
 
-    /** 条目名 → 分类；路径穿越（../、绝对路径、反斜杠、盘符）一律 null */
+    /** Entry name → classification; path traversal (../, absolute paths, backslashes, drive letters) always returns null */
     fun safeEntry(name: String): Entry? {
         if (!safeRel(name)) return null
         if (name == MANIFEST) return Entry.ManifestFile
@@ -126,7 +126,7 @@ object BackupCodec {
         return null
     }
 
-    // ---------------------------------------------------------------- 数据结构
+    // ---------------------------------------------------------------- Data structures
 
     class FileItem(val root: String, val rel: String, val file: File)
 
@@ -138,15 +138,15 @@ object BackupCodec {
         val appVersionCode: Long,
         val createdAtMs: Long,
         val createdAt: String,
-        /** prefs 文件名 → 键数 */
+        /** prefs file name → key count */
         val prefs: Map<String, Int>,
-        /** 根目录 → 文件数 / 字节数；出现在这里的根恢复时整体覆盖（哪怕 0 个文件） */
+        /** Root directory → file count / byte count; roots listed here are fully overwritten on restore (even with 0 files) */
         val roots: Map<String, RootInfo>,
-        /** 摘要计数：userPresets / repos / voiceAliases … */
+        /** Summary counts: userPresets / repos / voiceAliases … */
         val counts: Map<String, Int>,
     )
 
-    /** 打包：prefs 先按 [keepPrefKey] 过滤，文件按 [keepFile] 过滤。返回写进去的 manifest */
+    /** Packing: prefs are filtered by [keepPrefKey] first, files by [keepFile]. Returns the manifest written inside */
     fun pack(
         out: OutputStream,
         appVersionName: String,
@@ -192,7 +192,7 @@ object BackupCodec {
         else -> null
     }
 
-    /** 摘要计数（恢复确认时给用户看） */
+    /** Summary counts (shown to the user when confirming a restore) */
     fun summaryCounts(prefs: Map<String, Map<String, Any>>): Map<String, Int> {
         val main = prefs["micmask"].orEmpty()
         val live = prefs["live"].orEmpty()
@@ -203,17 +203,17 @@ object BackupCodec {
         return linkedMapOf("userPresets" to presets, "repos" to repos, "voiceAliases" to aliases)
     }
 
-    // ---------------------------------------------------------------- 解包
+    // ---------------------------------------------------------------- Unpacking
 
     class Limits(val maxEntries: Int = 20_000, val maxEntryBytes: Long = 1L shl 30, val maxTotalBytes: Long = 4L shl 30, val maxSmallBytes: Int = 8 shl 20)
 
     class Unpacked(
         val manifest: Manifest,
-        /** prefs 文件 → 过滤后的键值（类型已还原） */
+        /** prefs file → filtered key-values (types restored) */
         val prefs: Map<String, Map<String, Any>>,
-        /** 已解到 staging/<根>/… 的文件，根 → 相对路径列表 */
+        /** Files unpacked to staging/<root>/…, as root → relative path list */
         val files: Map<String, List<String>>,
-        /** 被忽略的条目数（不认识 / 不安全 / 被过滤） */
+        /** Number of ignored entries (unrecognized / unsafe / filtered out) */
         val ignored: Int,
         val staging: File,
     )
@@ -221,8 +221,8 @@ object BackupCodec {
     class BadBackup(msg: String) : Exception(msg)
 
     /**
-     * 解包到 [staging]（调用方给一个空目录）。manifest 缺失 / 格式不对抛 [BadBackup]；
-     * 路径穿越的条目直接拒绝整个包（被篡改的包不可信）。
+     * Unpack into [staging] (the caller supplies an empty directory). A missing / malformed manifest throws [BadBackup];
+     * a path-traversal entry rejects the whole package (a tampered package is untrusted).
      */
     fun unpack(input: InputStream, staging: File, limits: Limits = Limits()): Unpacked {
         staging.mkdirs()
@@ -295,7 +295,7 @@ object BackupCodec {
         return MiniJson.write(o)
     }
 
-    /** 读回 prefs；类型不认识 / 值解析不了的键忽略（不崩），再按 [keepPrefKey] 过滤 */
+    /** Read prefs back; keys with an unrecognized type / unparseable value are ignored (no crash), then filtered by [keepPrefKey] */
     fun parsePrefs(file: String, text: String): Map<String, Any> {
         val root = MiniJson.parse(text) as? Map<*, *> ?: throw BadBackup("bad prefs $file")
         val o = linkedMapOf<String, Any>()
@@ -348,7 +348,7 @@ object BackupCodec {
     }
 }
 
-/** 够用就好的 JSON 读写（对象 / 数组 / 字符串 / 数字 / 布尔 / null），给备份包用；不依赖 org.json，单测可跑 */
+/** Just-good-enough JSON read/write (objects / arrays / strings / numbers / booleans / null) for backup packages; no org.json dependency, runnable in unit tests */
 object MiniJson {
     fun write(v: Any?): String = StringBuilder().also { w(it, v) }.toString()
 
