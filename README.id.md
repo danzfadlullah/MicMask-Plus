@@ -10,7 +10,7 @@ Pengubah suara RVC real-time untuk Android. Fork pribadi dari [Taocrypt/MicMask]
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisensi-GPL--3.0-555555?style=flat-square" alt="Lisensi GPL-3.0"></a>
 </p>
 
-[English](README.md) · **Bahasa Indonesia** · [English Upstream](README.en.md) · [中文（上游）](README.zh.md)
+[English](README.md) · **Bahasa Indonesia**
 
 [Yang berubah](#yang-berubah-dari-upstream) · [Instalasi](#instalasi) · [Penggunaan awal](#penggunaan-awal) · [Perangkat & NPU](#status-perangkat-dan-npu) · [Build](#build) · [Lisensi](#lisensi-dan-kredit)
 
