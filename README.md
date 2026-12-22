@@ -5,7 +5,7 @@
 Real-time RVC voice changer for Android, maintained as a personal fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) optimized for MediaTek.
 
 <p>
-  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/version-1.0.0-1f6feb?style=flat-square" alt="Version 1.0.0"></a>
+  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/version-1.0.1-1f6feb?style=flat-square" alt="Version 1.0.1"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 8.0+ arm64-v8a">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square" alt="GPL-3.0 License"></a>
 </p>
@@ -30,15 +30,15 @@ Real-time RVC voice changer for Android, maintained as a personal fork of [Taocr
 | Song cover | Adds a Cover page (`CoverPage.kt`) that separates vocals on device using `Kim_Vocal_2.onnx` (UVR MDX-Net), downloaded on demand from Hugging Face with SHA-256 verification. |
 | Logs | Log export writes plain-text `.log` copies next to the ZIP archive (`LogPlainExport.kt`) so you can read them without unzipping. |
 | Documentation | `docs/manual.md` is translated to English and fetched from this fork. |
-| Updates | Hybrid in-app updater (`Updater.kt`): Stable channel tracks versioned `v*` releases (`v1.0.0`+) and Dev channel tracks rolling `dev-build` builds via `update.json` and `build_stamp`, with SHA-256 verification before install. |
+| Updates | Hybrid in-app updater (`Updater.kt`): Stable channel tracks versioned `v*` releases and Dev channel tracks rolling `dev-build` builds via `update.json` and `build_stamp`, with SHA-256 verification before install. |
 | Tailscale plugin | Plugin releases (`ts-plugin-v0.1.0` and `ts-plugin-v0.1.1`) are mirrored to this repository with rewritten manifest URLs. |
-| Identity | Display name is **MicMask Plus**. Versioning starts at `1.0.0` (separate from upstream `2.x`), while `versionCode` stays monotonic (`208`) and package ID stays `com.danzfadlullah.micmask` so updates preserve app data and Shizuku authorization. |
+| Identity | Display name is **MicMask Plus**. Current version is `1.0.1` (separate from upstream `2.x`), with `versionCode` `209` monotonic and package ID `com.danzfadlullah.micmask` so updates preserve app data and Shizuku authorization. |
 
 ## Install
 
 Grab the latest stable APK from [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) (or switch to the rolling [`dev-build`](https://github.com/danzfadlullah/MicMask-Plus/releases/tag/dev-build) channel inside **About → Update channel**). All CI builds are signed with the same stable keystore so updates install directly over existing builds:
 
-- **Stable download:** [app-release.apk (v1.0.0)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.0/app-release.apk) (arm64-v8a only)
+- **Stable download:** [app-release.apk (v1.0.1)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk) (arm64-v8a only)
 - **Rolling dev download:** [app-release.apk (dev-build)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/dev-build/app-release.apk)
 - **Requirements:** Android 8.0+ (`minSdk 26`; Shizuku injection needs Android 10+), arm64-v8a device, and [Shizuku](https://shizuku.rikka.app/) or ROOT.
 
@@ -49,7 +49,7 @@ Models are **not** bundled in the APK. Download them inside the app from the pre
 <details>
 <summary>Quick start checklist (4 steps)</summary>
 
-1. Install [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.0/app-release.apk) and grant microphone permission.
+1. Install [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk) and grant microphone permission.
 2. Start Shizuku (or grant ROOT) and approve MicMask Plus when prompted.
 3. Let the first-run wizard fetch the essential models (`hubert_dyn8.onnx`, `rmvpe_q8.onnx`, `atri_net_g_t1024_q8.onnx`, plus the streaming synth) and run the benchmark. Pick the preset you want to apply.
 4. Select a voice, set pitch shift if needed, and start voice conversion. Wear headphones to prevent speaker feedback.

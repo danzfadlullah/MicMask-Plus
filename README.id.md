@@ -5,7 +5,7 @@
 Pengubah suara RVC real-time untuk Android. Fork pribadi dari [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) yang disesuaikan untuk perangkat MediaTek Dimensity 7300.
 
 <p>
-  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/versi-1.0.0-1f6feb?style=flat-square" alt="Versi 1.0.0"></a>
+  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/versi-1.0.1-1f6feb?style=flat-square" alt="Versi 1.0.1"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 8.0+ arm64-v8a">
   <a href="LICENSE"><img src="https://img.shields.io/badge/lisensi-GPL--3.0-555555?style=flat-square" alt="Lisensi GPL-3.0"></a>
 </p>
@@ -30,15 +30,15 @@ Pengubah suara RVC real-time untuk Android. Fork pribadi dari [Taocrypt/MicMask]
 | Cover lagu | Menyediakan halaman Cover (`CoverPage.kt`) untuk pisah vokal langsung di perangkat memakai `Kim_Vocal_2.onnx` (UVR MDX-Net), diunduh sesuai kebutuhan dari Hugging Face dengan cek SHA-256. |
 | Log | Ekspor log menyertakan salinan `.log` plain-text di samping arsip ZIP (`LogPlainExport.kt`) agar bisa dibaca tanpa mengekstrak zip. |
 | Dokumentasi | `docs/manual.md` sudah diterjemahkan ke Bahasa Inggris dan diambil dari repo fork ini. |
-| Pembaruan | Updater hybrid di dalam app (`Updater.kt`): kanal Stabil melacak rilis bertag `v*` (`v1.0.0`+) dan kanal Dev melacak `dev-build` bergulir lewat `update.json` serta `build_stamp`, lengkap dengan cek SHA-256 sebelum pasang. |
+| Pembaruan | Updater hybrid di dalam app (`Updater.kt`): kanal Stabil melacak rilis bertag `v*` dan kanal Dev melacak `dev-build` bergulir lewat `update.json` serta `build_stamp`, lengkap dengan cek SHA-256 sebelum pasang. |
 | Plugin Tailscale | Rilis plugin (`ts-plugin-v0.1.0` dan `ts-plugin-v0.1.1`) dicerminkan ke repo ini dengan URL manifest yang diperbarui. |
-| Identitas | Nama tampil **MicMask Plus**. Penomoran versi mulai dari `1.0.0` (terpisah dari `2.x` upstream), sementara `versionCode` tetap naik (`208`) dan package tetap `com.danzfadlullah.micmask` supaya update tidak menghapus data dan izin Shizuku. |
+| Identitas | Nama tampil **MicMask Plus**. Versi saat ini `1.0.1` (terpisah dari `2.x` upstream), dengan `versionCode` `209` yang monoton dan package tetap `com.danzfadlullah.micmask` supaya update tidak menghapus data dan izin Shizuku. |
 
 ## Instalasi
 
 Unduh APK stabil terbaru dari [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) (atau pilih kanal [`dev-build`](https://github.com/danzfadlullah/MicMask-Plus/releases/tag/dev-build) dari **Tentang → Kanal pembaruan**). Semua build CI memakai keystore stabil sehingga update bisa langsung menimpa versi sebelumnya:
 
-- **Unduhan stabil:** [app-release.apk (v1.0.0)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.0/app-release.apk) (khusus `arm64-v8a`)
+- **Unduhan stabil:** [app-release.apk (v1.0.1)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk) (khusus `arm64-v8a`)
 - **Unduhan dev bergulir:** [app-release.apk (dev-build)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/dev-build/app-release.apk)
 - **Kebutuhan:** Android 8.0+ (`minSdk 26`; injeksi Shizuku butuh Android 10+), perangkat `arm64-v8a`, dan [Shizuku](https://shizuku.rikka.app/) atau ROOT.
 
@@ -49,7 +49,7 @@ Model suara **tidak** dibundel di dalam APK. Unduh langsung dari repo bawaan di 
 <details>
 <summary>Langkah cepat mulai (4 langkah)</summary>
 
-1. Pasang [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.0/app-release.apk) lalu berikan izin mikrofon.
+1. Pasang [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk) lalu berikan izin mikrofon.
 2. Jalankan Shizuku (atau aktifkan ROOT) dan izinkan MicMask Plus saat dialog otorisasi muncul.
 3. Biarkan wizard awal mengunduh model esensial (`hubert_dyn8.onnx`, `rmvpe_q8.onnx`, `atri_net_g_t1024_q8.onnx`, serta synth streaming) dan menyelesaikan benchmark. Pilih preset yang ingin diterapkan.
 4. Pilih suara, atur pergeseran nada jika perlu, lalu mulai ubah suara. Pakai earphone agar tidak muncul gema dari speaker.
