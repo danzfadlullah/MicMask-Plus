@@ -2,6 +2,10 @@
 
 # MicMask Plus
 
+<p align="center">
+  <img src="docs/screenshots/micmask-plus-logo.png" width="180" alt="MicMask Plus logo">
+</p>
+
 Real-time RVC voice changer for Android, maintained as a personal fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) optimized for MediaTek.
 
 <p>

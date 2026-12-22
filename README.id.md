@@ -2,6 +2,10 @@
 
 # MicMask Plus
 
+<p align="center">
+  <img src="docs/screenshots/micmask-plus-logo.png" width="180" alt="Logo MicMask Plus">
+</p>
+
 Pengubah suara RVC real-time untuk Android. Fork pribadi dari [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) yang disesuaikan untuk perangkat MediaTek Dimensity 7300.
 
 <p>

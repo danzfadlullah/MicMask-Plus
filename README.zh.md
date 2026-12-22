@@ -2,6 +2,10 @@
 
 # MicMask Plus
 
+<p align="center">
+  <img src="docs/screenshots/micmask-plus-logo.png" width="180" alt="MicMask Plus 标志">
+</p>
+
 适用于 Android 的实时 RVC 变声软件，是 [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) 的个人 fork，针对 MediaTek 设备优化。
 
 <p>
