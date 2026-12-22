@@ -15,6 +15,15 @@ MicMask 由 atri-vc 改造而来，保留其版权与许可声明：
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## 上游项目 · Taocrypt/MicMask (GPL-3.0)
+
+本项目直接 fork 自 Taocrypt/MicMask，保留其版权与许可声明（GPL-3.0）：
+
+> Taocrypt/MicMask — https://github.com/Taocrypt/MicMask
+> GNU General Public License v3.0, Copyright (c) Taocrypt
+
+Garis keturunan: atri-vc → Taocrypt/MicMask → MicMask-Plus (fork pribadi ini, applicationId com.danzfadlullah.micmask). Lihat LICENSE untuk teks lengkap GPL-3.0.
+
 ## 第三方组件
 
 Apache-2.0 全文见 notices/Apache-2.0.txt。ui2/glass 下的组件经 Miuzarte/ScrcpyForAndroid（Apache-2.0）移植而来，源文件头部保留了出处。

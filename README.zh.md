@@ -8,9 +8,9 @@
 
 ![MicMask](docs/screenshots/banner.png)
 
-[![Release](https://img.shields.io/github/v/release/Taocrypt/MicMask?label=release)](https://github.com/Taocrypt/MicMask/releases/latest)
-[![License](https://img.shields.io/github/license/Taocrypt/MicMask)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/Taocrypt/MicMask?style=flat)](https://github.com/Taocrypt/MicMask/stargazers)
+[![Release](https://img.shields.io/github/v/release/danzfadlullah/MicMask-Plus?label=release)](https://github.com/danzfadlullah/MicMask-Plus/releases/latest)
+[![License](https://img.shields.io/github/license/danzfadlullah/MicMask-Plus)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/danzfadlullah/MicMask-Plus?style=flat)](https://github.com/danzfadlullah/MicMask-Plus/stargazers)
 
 MicMask 在手机本地把你的声音实时转换成另一个音色，并直接送进 QQ、微信、游戏等应用的麦克风。对方听到的，就是变声后的声音。
 
@@ -51,7 +51,7 @@ MicMask 在手机本地把你的声音实时转换成另一个音色，并直接
 
 ## 下载
 
-前往 [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest) 下载 `MicMask-<版本>-android-arm64-v8a.apk`。已安装的用户可以在 App 内「设置 → 其他 → 关于 MicMask → 检查更新」直接升级。
+前往 [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) 下载 `MicMask-<版本>-android-arm64-v8a.apk`。已安装的用户可以在 App 内「设置 → 其他 → 关于 MicMask → 检查更新」直接升级。
 
 ## 快速开始
 
@@ -114,7 +114,7 @@ MicMask **不附带任何音色模型**。在「设置 → 模型仓库」填写
 
 - **赞赏**：MicMask 完全免费、开源。喜欢的话可以在 [爱发电](https://afdian.com/a/taocrypt) 支持一下，赞助者会出现在 App 的赞赏墙上，赞助期内 App 不显示推广。
 - **QQ 交流群**：780988679
-- **问题反馈**：[GitHub Issues](https://github.com/Taocrypt/MicMask/issues)，或 App 内「关于 MicMask → 交流反馈 → 反馈问题」（可附带日志）
+- **问题反馈**：[GitHub Issues](https://github.com/danzfadlullah/MicMask-Plus/issues)，或 App 内「关于 MicMask → 交流反馈 → 反馈问题」（可附带日志）
 
 ## 致谢
 

@@ -6,6 +6,13 @@
 
 ## [未发布]
 
+## [1.0.1] - 2026-12-22
+
+- Repo & link migrasi: semua referensi Taocrypt di aplikasi, manual, dan README diarahkan ke fork pribadi (danzfadlullah/MicMask-Plus); komunitas QQ / Channel Tencent upstream dihapus dari aplikasi; workflow sponsor (sponsors.yml) dan deploy Pages (pages.yml) dinonaktifkan.
+- Credit upstream: Taocrypt/MicMask (GPL-3.0) dicantumkan di NOTICE.md sebagai upstream langsung, dan di footer About sebagai link yang bisa diklik.
+- Pembaruan dalam aplikasi: channel Stable (rilis ber-tag v*) dan Dev (dev-build rolling) aktif dengan verifikasi SHA-256 + ukuran APK; stable.json (update-feed) dan dev-build telah terbit di repo fork.
+- Tidak ada perubahan fitur intan (injection, RVC, MeanVC2, model) dibanding v1.0.0.
+
 ## [2.1.4-alpha.13] - 2026-12-17
 
 - 修复录播转换选 MeanVC2 声纹音色时报「缺流式合成器模型，请导入实时变声模型包」：录播转换以前只按 RVC 音色加载，声纹音色没有 RVC 合成器文件就失败；现在声纹音色改用 MeanVC2 引擎整段离线转换（不走噪声门限，音高偏移照用）。电脑联动的变声引擎同样能认出声纹音色。**未真机验证**

@@ -79,14 +79,8 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
 @Composable
 internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) {
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
-        // User 12-16 23:06: added a "Go to Tencent Channel" button, noting that materials can be found in the channel "Material sharing" section
-        Text(tr("You can download \"{0}\" from the resources page on our website, or look in the \"Material Sharing\" section of our QQ Channel, then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
+        Text(tr("You can download \"{0}\" from the resources page on our website (see the links above), then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
         ResourcePageButtons(listOf(anchor), top = 12.dp, onOpen = onDismiss)
-        val ctx = LocalContext.current
-        TextButton(tr("Open QQ Channel"), onClick = {
-            runCatching { com.taocrypt.micmask.L.i("No file selected dialog: going to Tencent channel ($anchor)") }
-            onDismiss(); openQqChannel(ctx)
-        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         // User 12-16 23:35: cancel button tinted with the primary color (same as "Got it")
         TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             colors = ButtonDefaults.textButtonColorsPrimary())
@@ -111,8 +105,8 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
     val noOff = DownloadNetHint.noOfficial.value
     if (noRepo || noOff) {
         WindowDialog(show = true, title = if (noRepo) tr("No model repository enabled yet") else tr("Official model repository not enabled"), onDismissRequest = { show = false }) {
-            if (noRepo) Text(tr("To download online, first add and enable the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
-            else Text(tr("None of the enabled model repositories is the official one. Third-party repositories are maintained by third parties and MicMask can't review their content; they may lack the base models and other files, so downloads may fail or not work. We recommend adding and enabling the official repository in \"Settings › Model repository\"; the address is available in the QQ group or the Tencent channel."), fontSize = 14.sp)
+            if (noRepo) Text(tr("To download online, first add and enable the official repository in \"Settings › Model repository\" (official address: https://cnb.build/taocrypt/MicMask)."), fontSize = 14.sp)
+            else Text(tr("None of the enabled model repositories is the official one. Third-party repositories are maintained by third parties and MicMask can't review their content; they may lack the base models and other files, so downloads may fail or not work. We recommend adding and enabling the official repository in \"Settings › Model repository\" (official address: https://cnb.build/taocrypt/MicMask)."), fontSize = 14.sp)
             Text(tr("You can also: ") + resourceTip(topic, baseReady), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             // round9 (user 12-15 16:46): after explaining "Download anyway", no longer remind (noOfficialAck is only valid within this run, consistent with the round6 rule)
             if (noOff) Text(tr("After you tap \"Download anyway\", you won't be reminded again until you close and reopen the app."), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
@@ -141,8 +135,8 @@ internal fun DownloadNetHintDialog(openRepo: () -> Unit, manualImport: ((Int) ->
     WindowDialog(show = true, title = tr("Slow or interrupted download?"), onDismissRequest = { show = false }) {
         Text(tr("This is usually a network issue, not the app. Try:"), fontSize = 14.sp)
         listOf(
-            if (sfx) tr("1. Switch to a backup repository: add or switch it in model repository settings; addresses are available in the QQ group or QQ Channel (sound pack items also come from the model repository)")
-            else tr("1. Use a backup repository: add or switch it in model repository settings; get the address from the QQ group or QQ Channel"),
+            if (sfx) tr("1. Switch to a backup repository: add or switch it in model repository settings (backup address: https://github.com/danzfadlullah/MicMask-Plus; sound pack items also come from the model repository)")
+            else tr("1. Use a backup repository: add or switch it in model repository settings (backup address: https://github.com/danzfadlullah/MicMask-Plus)"),
             tr("2. Switch networks, e.g. to mobile data (many users report it's faster)"),
             "3. " + resourceTip(topic, baseReady),
         ).forEach { Text(it, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }

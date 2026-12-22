@@ -4,8 +4,6 @@ import com.taocrypt.micmask.ui2.chrome.FoldContent
 import com.taocrypt.micmask.ui2.chrome.FoldArrow
 import androidx.compose.ui.graphics.luminance
 import com.taocrypt.micmask.tr
-import com.taocrypt.micmask.QqLinks
-
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,19 +81,6 @@ object AboutLinks {
     /** Standalone official-module download page (site/module/index.html: the full disclaimer must be read + countdown elapsed before download is allowed) */
     const val SITE_MODULE = "${SITE}module/"
     val RELEASE_TAG get() = "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
-    const val QQ_GROUP = "https://qm.qq.com/q/WHDZb3bXws"
-    const val QQ_GROUP_NAME = "MicMask User Group"
-    const val QQ_GROUP_NO = "780988679"
-    /** Directly launches the QQ/TIM group profile card (tap "Join group chat"); falls back to a web link if QQ is not installed. */
-    const val QQ_GROUP_APP = "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=$QQ_GROUP_NO&card_type=group&source=qrcode"
-    /**
-     * Web address of the Tencent Channel (backup entry when the QQ group is often full): tapping "Join channel" first uses `mqqapi://forward/url` to launch QQ to open it
-     * (same as the QQ web "Join channel" button; `mqqguild://` launch tested to a white screen and is no longer used), and falls back to the browser if launching fails.
-     * Remote mqqguild / pd.qq.com links in announcements / promo slots are handled the same way, see [openQqWeb].
-     */
-    const val QQ_CHANNEL = QqLinks.CHANNEL_WEB
-    const val QQ_CHANNEL_NAME = "MicMask Official"
-    const val QQ_CHANNEL_NO = "MicMask001"
     /** Sponsorship link: Afdian checkout page for the "MicMask sponsorship" plan; if empty, shows "Coming soon". */
     const val DONATE_PLAN = "5a2e6d94e42011f18ad35254001e7c00"
     const val DONATE = ""
@@ -145,8 +131,6 @@ object AboutLinks {
 }
 
 internal fun openUrl(ctx: Context, url0: String) {
-    // QQ Channel / voice rooms (mqqguild:// or pd.qq.com web page): first launch QQ to open the web page, fall back to the browser on failure
-    QqLinks.channelWeb(url0)?.let { openQqWeb(ctx, it); return }
     openBrowser(ctx, url0)
 }
 
@@ -156,45 +140,7 @@ private fun openBrowser(ctx: Context, url: String): Boolean {
     return ok
 }
 
-/**
- * Channel / voice-room web page: first launch QQ via `mqqapi://forward/url` (when QQ / TIM is installed, specifying the package name hands it over preferentially),
- * use the browser to open the web page when no app can handle it or launching throws (ActivityNotFound / Security). Returns whether anything was opened.
- */
-internal fun openQqWeb(ctx: Context, web: String, quietFail: Boolean = false): Boolean {
-    val app = QqLinks.forward(web, System.currentTimeMillis())
-    val pm = ctx.packageManager
-    fun intent(pkg: String?) = Intent(Intent.ACTION_VIEW, Uri.parse(app)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { if (pkg != null) setPackage(pkg) }
-    val installed = QqLinks.QQ_PACKAGES.filter { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
-    for (pkg in installed + listOf<String?>(null)) {
-        val i = intent(pkg)
-        if (runCatching { i.resolveActivity(pm) }.getOrNull() == null) continue
-        if (runCatching { ctx.startActivity(i) }.isSuccess) {
-            com.taocrypt.micmask.L.i("Join channel: QQ launched (${pkg ?: i.resolveActivity(pm)?.packageName ?: "?"}) → $web")
-            return true
-        }
-    }
-    com.taocrypt.micmask.L.i("Join channel: failed to launch QQ (installed ${installed.ifEmpty { listOf("none") }.joinToString()}), opening webpage in browser instead → $web")
-    if (quietFail) return runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-    return openBrowser(ctx, web)
-}
 
-internal fun openQqGroup(ctx: Context) {
-    val ok = runCatching {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AboutLinks.QQ_GROUP_APP)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }.isSuccess
-    if (!ok) openUrl(ctx, AboutLinks.QQ_GROUP)
-}
-
-/** Open the Tencent Channel: first launch QQ to open the channel web page, fall back to the browser; if neither opens, copy the channel number and show a hint. */
-internal fun openQqChannel(ctx: Context) {
-    if (!openQqWeb(ctx, AboutLinks.QQ_CHANNEL, quietFail = true)) {
-        runCatching {
-            ctx.getSystemService(android.content.ClipboardManager::class.java)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText(tr("Channel ID"), AboutLinks.QQ_CHANNEL_NO))
-        }
-        Toast.makeText(ctx, tr("Channel ID {0} copied. Search for it in QQ to join", AboutLinks.QQ_CHANNEL_NO), Toast.LENGTH_LONG).show()
-    }
-}
 
 @Composable
 fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit = {}, openDisclaimer: () -> Unit = {}, openRefs: () -> Unit = {}, openPrivacy: () -> Unit = {}, openFeedback: () -> Unit = {}) {
@@ -315,9 +261,16 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             ArrowPreference(title = tr("Disclaimer"), summary = tr("Copyright, usage guidelines and privacy"), onClick = openDisclaimer)
             ArrowPreference(title = tr("References"), summary = AboutLinks.REFS.joinToString(" · ") { it.first }, onClick = openRefs)
         }
-        Text("© 2026 MicMask Plus · Fork of Taocrypt/MicMask (GPL-3.0)",
-            fontSize = 11.sp, color = summary, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("© 2026 MicMask Plus · Fork of ", fontSize = 11.sp, color = summary)
+            TextButton(onClick = { openUrl(ctx, "https://github.com/Taocrypt/MicMask") }) {
+                Text("Taocrypt/MicMask (GPL-3.0)", fontSize = 11.sp, color = MiuixTheme.colorScheme.primary)
+            }
+        }
     }
 }
 

@@ -86,7 +86,7 @@ import java.net.URL
 
 /*
  * Beacon-related UI: first-launch consent dialog, dialog announcements, banner, promo slot cards, feedback page, privacy notes page.
- * When BeaconHub.enabled=false (source / local build): the consent dialog only keeps the disclaimer, announcements/banner/promo slots are not shown, and the feedback page is replaced with QQ group, Tencent Channel, and GitHub Issues.
+ * When BeaconHub.enabled=false (source / local build): the consent dialog only keeps the disclaimer, announcements/banner/promo slots are not shown, and the feedback page is replaced with GitHub Issues.
  */
 
 
@@ -696,8 +696,6 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
             com.taocrypt.micmask.ui2.chrome.ChromeTopSpacer()
             SmallTitle(tr("Feedback channels"))
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                ArrowPreference(title = tr("Join the community"), summary = tr("QQ group {0}", AboutLinks.QQ_GROUP_NO), onClick = { openQqGroup(ctx) })
-                ArrowPreference(title = tr("Join the QQ Channel"), summary = tr("Group full? Join channel {0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
                 ArrowPreference(title = tr("Report an issue"), summary = tr("GitHub Issues; attach logs for faster diagnosis"), onClick = { openUrl(ctx, AboutLinks.ISSUES) })
             }
             Text(tr("In-app feedback is not enabled in this build (source or local build); please use the channels above. Logs can be exported in Settings → Logs."), fontSize = 12.sp, color = Dim,
@@ -717,9 +715,7 @@ fun FeedbackPage(liveTier: Int, speakerMode: Boolean) {
     var fb405 by remember { mutableStateOf(false) }
     if (fb405) WindowDialog(show = true, title = tr("Feedback not sent"), onDismissRequest = { fb405 = false }) {
         Column {
-            Text(tr("The feedback service can't accept submissions right now (405). Please report it in the \"Bug reports\" section of our Tencent QQ Channel, and attach your logs (export them on the Logs page) to help us pin it down."), fontSize = 14.sp)
-            TextButton(tr("Open QQ Channel"), onClick = { fb405 = false; openQqChannel(ctx) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary())
+            Text(tr("The feedback service can't accept submissions right now (405). Please report it on GitHub Issues instead, and attach your logs (export them on the Logs page) to help us pin it down."), fontSize = 14.sp)
             TextButton(tr("Got it"), onClick = { fb405 = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
     }

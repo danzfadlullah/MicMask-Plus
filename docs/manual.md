@@ -34,7 +34,7 @@
 
 If it is your first time, just follow these three steps; you can read the details later.
 
-1. **Install**: Download `MicMask-<version>-android-arm64-v8a.apk` from [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest) and install it. Then install [Shizuku](https://shizuku.rikka.app/) and start it following its prompts (if your phone is already rooted, you can skip it; see [Run Modes](#runtime-mode)). Open MicMask, go to **Settings → Run Mode** and select "Shizuku Mode" (or "ROOT Mode"), then tap Allow in the authorization dialog that appears.
+1. **Install**: Download `MicMask-<version>-android-arm64-v8a.apk` from [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) and install it. Then install [Shizuku](https://shizuku.rikka.app/) and start it following its prompts (if your phone is already rooted, you can skip it; see [Run Modes](#runtime-mode)). Open MicMask, go to **Settings → Run Mode** and select "Shizuku Mode" (or "ROOT Mode"), then tap Allow in the authorization dialog that appears.
 2. **Prepare a voice (model)**: MicMask does not include any voices. In **Settings → Model repository**, add a repository you trust, then go back to the bottom bar **Voice Changer → AI Voice** and download a voice from "Model repository"; if you already have a model file, tap "Import model" or share the file to "Import to MicMask" (if online download is unavailable, you can download base models and voices from the official [Resources page](https://micmask.taocrypt.com/resources/) via cloud storage). After downloading / importing, tap it to select it.
 3. **Tap Start**: In **Voice Changer → AI Voice**, tap "Start" on the top card, then switch to WeChat, QQ, or a game and speak normally; the other party will hear the changed voice. Want to hear the effect first: press and hold "Hold to Record Preview", say a sentence, and release to play it back.
 
@@ -95,7 +95,7 @@ In addition to AI real-time voice changing, MicMask also offers Basic Voice (pit
 
 ### Download and Install
 
-1. Open [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest).
+1. Open [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest).
 2. Download the file named `MicMask-<version>-android-arm64-v8a.apk`.
 3. Open the APK on your phone to install. If the system prompts "Unknown sources", follow the prompt to allow your browser or file manager to install apps.
 
@@ -897,14 +897,14 @@ When you run into a problem, logs help locate it quickly.
 3. Tap "Export", fill in the **title** (used as the file name; when an issue type is selected, "[type]" is prefixed to the file name) and **the specific problem you ran into** (describe the situation or the reproduction steps as fully as you can: what you did, what happened, and when it started; at least 20 characters excluding punctuation and spaces, and padding with repeated characters or sentences does not count). It is recommended to also fill in the optional **QQ number** (5–12 digits) so you can be contacted, otherwise the report may be ignored; it is written to report.txt in the export package. Then save it to `Download/MicMask` and share it directly; or tap "Share" to send the log text currently shown. With Shizuku / ROOT, logcat.txt in the export package includes filtered system logs (crash, module, audio, and Bluetooth related) and contains no recordings.
    The top of the export dialog lets you choose an **issue type** (High latency / Slow or interrupted download / Audio dropouts and stutter / The other side cannot hear me / Other), which is written to the log and report.txt. If you choose "High latency" you can run a [latency self-check](#latency-too-high-one-tap-self-check) first, and the result is attached to the log automatically; if you choose "Slow or interrupted download", the [network explanation](#slow-or-interrupted-downloads) is shown first, and you can still continue exporting after reading it.
 4. Without Shizuku, or if you suspect a system compatibility problem, tap "Self-check", copy the adb self-check command, run it on a computer, and send the output to the developer together with the log.
-5. For stutter problems you can send the log together with the [lag analysis prompt](https://github.com/Taocrypt/MicMask/blob/main/docs/lag-prompt.md) to an AI such as Doubao for a first check.
+5. For stutter problems you can send the log together with the [lag analysis prompt](https://github.com/danzfadlullah/MicMask-Plus/blob/main/docs/lag-prompt.md) to an AI such as Doubao for a first check.
 
 Feedback channels (**Settings → Other → About MicMask → Feedback**):
 
 - **Report a problem**: describe the problem in the app, with logs and screenshots attached if you like.
 - **QQ group**: 780988679 (MicMask user group).
 - **Tencent Channel**: MicMask001 (the only MicMask channel, [channel share page](https://pd.qq.com/qqweb/qunpro/share?_wv=3&_wwv=128&appChannel=share&attaContentID=52e2f61d5f1b4354a3fc33b79c39a447&biz=ka&businessType=9&from=246610&inviteCode=2ShAXwM1bvp&mainSourceId=share&subSourceId=others)); if the QQ group is full you can join the channel. Tapping "Join channel" opens QQ directly first, and falls back to opening the channel web page in a browser if QQ is not installed or cannot be opened.
-- **GitHub Issues**: <https://github.com/Taocrypt/MicMask/issues>; please put the phone model and chip in the title.
+- **GitHub Issues**: <https://github.com/danzfadlullah/MicMask-Plus/issues>; please put the phone model and chip in the title.
 
 When reporting, please state as much as possible: phone model, Android version, MicMask version, runtime mode, the voice and tier you use, and the steps that led to the problem.
 
@@ -935,6 +935,6 @@ MicMask is completely free and open source. If it has helped you, you are welcom
 
 ## Open-source license
 
-MicMask is open source under the [GPL-3.0](https://github.com/Taocrypt/MicMask/blob/main/LICENSE) license. Declarations for upstream projects and third-party components are in [NOTICE.md](https://github.com/Taocrypt/MicMask/blob/main/NOTICE.md) in the repository.
+MicMask is open source under the [GPL-3.0](https://github.com/danzfadlullah/MicMask-Plus/blob/main/LICENSE) license. Declarations for upstream projects and third-party components are in [NOTICE.md](https://github.com/danzfadlullah/MicMask-Plus/blob/main/NOTICE.md) in the repository.
 
-Source code: <https://github.com/Taocrypt/MicMask>
+Source code: <https://github.com/danzfadlullah/MicMask-Plus>
