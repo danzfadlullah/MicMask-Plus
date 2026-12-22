@@ -1,70 +1,111 @@
+<div align="center">
+
 # MicMask Plus
 
-A personal fork of [MicMask](https://github.com/Taocrypt/MicMask) (real-time Android voice changer
-based on RVC), reworked for personal use on a MediaTek Dimensity 7300 with a **friendly fully
-Indonesian UI** and several simplifications. Upstream code remains GPL-3.0; this fork is licensed
-under the same GPL-3.0 (see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md)).
+Real-time RVC voice changer for Android, maintained as a personal fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) for MediaTek Dimensity 7300.
 
-> This is a one-person personal project, not a community release. Upstream fixes and features may
-> lag behind in this fork — for the latest official version, using upstream directly is always the
-> safe choice.
+<p>
+  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/tag/dev-build"><img src="https://img.shields.io/badge/version-2.1.4--id.4-1f6feb?style=flat-square" alt="Version 2.1.4-id.4"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 8.0+ arm64-v8a">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square" alt="GPL-3.0 License"></a>
+</p>
 
-Indonesian version: [README.id.md](README.id.md) · Upstream English README: [README.en.md](README.en.md) · 上游中文 README：[README.zh.md](README.zh.md)
+**English** · [Bahasa Indonesia](README.id.md) · [Upstream English](README.en.md) · [上游中文](README.zh.md)
+
+[What changed](#what-changed-from-upstream) · [Install](#install) · [First run](#first-run-and-usage) · [Hardware & NPU](#hardware-and-npu-status) · [Build](#build) · [License](#license-and-credits)
+
+</div>
+
+> Personal single-maintainer fork, not a community release. Upstream fixes may lag behind here; if you want the official version, use [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask).
 
 ## What changed from upstream
 
 | Area | MicMask Plus |
-|---|---|
-| Language | Full Indonesian UI (“kamu” tone, short plain sentences), including display names for preset sound effects |
-| Runtime mode | **Shizuku (or ROOT when available) is required** — Normal/speaker mode removed; without permission the app asks you to authorize instead of falling back |
-| Built-in model repos | Two repositories are preloaded on first run: the official `cnb.build/taocrypt/MicMask`, then this fork's backup — no URLs to type |
-| First-run wizard | One-time guide: downloads the essential models (HuBERT, RMVPE, ATRI synth, sentence model), then **auto-benchmarks** and immediately applies the best tier/vocoder/threads for your device. Re-runnable anytime from Settings → Appearance |
-| Experimental features | Every experimental/testing toggle asks first: a dialog explains what will happen, pros, and cons, with a “don't ask again” option per feature |
-| Logs | Log export now also writes plain-text copies (`.log`) next to the ZIP, readable without unzipping |
-| Identity | Display name “MicMask Plus” (package unchanged, see note below) |
+| --- | --- |
+| Languages | English is the base language (`app/src/main/assets/i18n/`). Bahasa Indonesia (`id.json`) and Simplified Chinese (`zh.json`) are keyed by English, and the app follows the system language unless overridden. |
+| Runtime mode | Shizuku or ROOT is required. Normal speaker-fallback mode is removed, so missing authorization prompts you directly instead of falling back. |
+| Built-in model repos | First launch seeds two repos in order (`PresetRepos.kt`): upstream `cnb.build/taocrypt/MicMask`, then this fork's backup release (`models-v1`). |
+| First-run wizard | Downloads missing essential models, benchmarks Latency / Balanced / Quality presets across ORT, NEON, and NPU paths, and applies the option you pick. |
+| Experimental toggles | Enabling experimental or NPU options opens a warning dialog listing trade-offs, with a per-feature option not to ask again (`ExperimentalSpecs.kt`). |
+| Song cover | Adds a Cover page (`CoverPage.kt`) that separates vocals on device using `Kim_Vocal_2.onnx` (UVR MDX-Net), downloaded on demand from Hugging Face with SHA-256 verification. |
+| Logs | Log export writes plain-text `.log` copies next to the ZIP archive (`LogPlainExport.kt`) so you can read them without unzipping. |
+| Documentation | `docs/manual.md` is translated to English and fetched from this fork. |
+| Identity | Display name is **MicMask Plus**. The package ID stays `com.danzfadlullah.micmask` so app data and Shizuku authorization survive updates. |
 
-Package note: the package name stays `com.danzfadlullah.micmask` so data and Shizuku authorization
-survive the rename.
+## Install
 
-## Download
+Grab the rolling APK from the [`dev-build`](https://github.com/danzfadlullah/MicMask-Plus/releases/tag/dev-build) release (overwritten on each CI build, signed with a stable keystore so new builds install over existing ones):
 
-- **APK**: rolling [`dev-build`](https://github.com/danzfadlullah/micmask-id/releases/tag/dev-build)
-  release (asset `app-debug.apk`, overwritten on every CI build). This repo is public — grab it without
-  signing in: <https://github.com/danzfadlullah/micmask-id/releases/download/dev-build/app-debug.apk>
-- **Models**: download right inside the app (built-in repos are preloaded), or from the
-  [`models-v1`](https://github.com/danzfadlullah/micmask-id/releases/tag/models-v1) backup release —
-  see [docs/models-backup.md](docs/models-backup.md) for the SHA-256 table and restore steps.
+- **Direct download:** [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/dev-build/app-release.apk) (published by `fork-build.yml`, arm64-v8a only)
+- **Requirements:** Android 8.0+ (`minSdk 26`; Shizuku injection needs Android 10+), arm64-v8a device, and [Shizuku](https://shizuku.rikka.app/) or ROOT.
 
-The primary model source stays the official upstream repository; this fork's backup exists only in
-case upstream stops hosting the files. The ATRI voice is a copyrighted character (ANIPLEX.EXE /
-Frontwing) — personal use only; do not redistribute or sell.
+Models are **not** bundled in the APK. Download them inside the app from the preloaded repositories, or inspect the backup files manually in [docs/models-backup.md](docs/models-backup.md).
+
+## First run and usage
+
+<details>
+<summary>Quick start checklist (4 steps)</summary>
+
+1. Install [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/dev-build/app-release.apk) and grant microphone permission.
+2. Start Shizuku (or grant ROOT) and approve MicMask Plus when prompted.
+3. Let the first-run wizard fetch the essential models (`hubert_dyn8.onnx`, `rmvpe_q8.onnx`, `atri_net_g_t1024_q8.onnx`, plus the streaming synth) and run the benchmark. Pick the preset you want to apply.
+4. Select a voice, set pitch shift if needed, and start voice conversion. Wear headphones to prevent speaker feedback.
+
+For full parameters, routing options, and troubleshooting, read the [English user manual](docs/manual.md) (see [FAQ and troubleshooting](docs/manual.md#faq-and-troubleshooting)).
+
+</details>
+
+<details>
+<summary>Backup models and song-cover model</summary>
+
+The upstream repository (`https://cnb.build/taocrypt/MicMask`) remains the primary model source. This fork hosts two separate references:
+
+- **Essential RVC backup (`models-v1`):** 7 files mirrored byte-for-byte with SHA-256 checksums and restore steps in [docs/models-backup.md](docs/models-backup.md).
+- **Vocal separation (`Kim_Vocal_2.onnx`):** Downloaded directly by the device from `aaatmy/uvr-mdx-net-onnx` on Hugging Face (`CoverModel.kt`) and checked against its expected size (`66759214` bytes) and SHA-256 before use. The weights are not redistributed in this repository.
+
+The ATRI voice model (`atri48` / `atri_net_g`) belongs to ANIPLEX.EXE / Frontwing. Use it only for personal testing and do not redistribute or sell it.
+
+</details>
+
+## Hardware and NPU status
+
+- **Target device:** Infinix X6857 (MediaTek Dimensity 7300 / MT6878, Android 16).
+- **Vocoder and RMVPE pitch:** Dimensity NPU path runs on the target device.
+- **HuBERT on MediaTek NPU:** Under active iteration on `main` (`MtkHubert.kt` uses depthwise-mean normalization, `eps` scaled x16, cache key `mtkhub6`, and median cosine verification against CPU). If verification fails or the NPU is slower, inference falls back to CPU automatically.
+- **Isolated op testing:** MediaTek NPU operator bisect probes live on the [`npu-probe`](https://github.com/danzfadlullah/MicMask-Plus/tree/npu-probe) branch so `main` stays app-only.
+
+<details>
+<summary>Planned work and open items</summary>
+
+- Finish verifying HuBERT NPU speed and accuracy on Dimensity 7300 (`mtkhub6` vs CPU fallback).
+- Continue refining the on-device song cover workflow (separation, RVC conversion, and mix-back).
+- Keep the English manual and translation keys (`id.json`, `zh.json`) aligned as features change.
+
+</details>
 
 ## Build
 
-CI is the primary build path (local ARM64 hosts cannot run the x86_64 NDK/build-tools):
+GitHub Actions is the primary build path because ARM64 hosts cannot run the x86_64 Android NDK toolchain directly.
 
 ```bash
-gh workflow run fork-build.yml --ref main -R danzfadlullah/micmask-id
+gh workflow run fork-build.yml --ref main -R danzfadlullah/MicMask-Plus
 ```
 
-The `fork-build.yml` workflow installs JDK 17 + Android SDK 37 + NDK 28.2 (cached between runs),
-runs `:app:assembleDebug :app:testDebugUnitTest`, and publishes the APK to the `dev-build` release
-with a **stable debug keystore** (from a GitHub secret) so updates install directly over previous
-builds. Local build requirements are the same (JDK 17, SDK 37, NDK `28.2.13676358`, arm64-v8a only).
+<details>
+<summary>What CI runs and local build requirements</summary>
 
-## Status & roadmap
+The [`fork-build.yml`](.github/workflows/fork-build.yml) workflow installs JDK 17, Android SDK 37, NDK `28.2.13676358`, and CMake `3.22.1`, then runs:
 
-- Development device: Infinix X6857 (Dimensity 7300 / MT6878, Android 16).
-- Dimensity NPU verified working for the vocoder and RMVPE pitch; HuBERT NPU is not yet available
-  (CPU fallback) — the next optimization target.
-- Song-cover feature (on-device vocal separation + conversion + mix-back) is planned.
+```bash
+./gradlew --no-daemon --parallel --build-cache :app:assembleRelease :app:testDebugUnitTest -PsigningProps=signing.properties
+```
 
-## Credits & license
+If `MICMASK_DEBUG_KEYSTORE` is configured in GitHub Secrets, CI signs the release APK with that stable debug keystore before overwriting the `dev-build` release asset. Local builds need the same JDK, SDK, and NDK versions and target `arm64-v8a` only.
 
-MicMask Plus is a fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) by Taocrypt
-(GPL-3.0). All upstream credits, third-party licenses, and NOTICE are preserved in
-[NOTICE.md](NOTICE.md); upstream documentation (including the manual) lives in the upstream repo and
-in this repo's `docs/` folder. Changes in this fork are also licensed under GPL-3.0.
+</details>
 
-Only use your own voice or voices you are authorized to use. Do not use this fork to impersonate
-others without permission, for fraud, or to spread unlawful content.
+## License and credits
+
+MicMask Plus is a GPL-3.0 fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask). All upstream credits, third-party licenses, and attribution notices remain in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
+
+Only use your own voice or voices you have permission to use. Do not use this app for unauthorized impersonation, fraud, or unlawful content.

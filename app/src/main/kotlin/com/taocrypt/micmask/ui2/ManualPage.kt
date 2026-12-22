@@ -65,7 +65,7 @@ import java.io.File
  * When the page opens, fetch the latest manual from the GitHub main branch in the background (direct → mirror, reusing Updater); on success replace the displayed content and write the cache.
  */
 object ManualStore {
-    const val URL = "https://raw.githubusercontent.com/danzfadlullah/micmask-id/main/docs/manual.md"
+    const val URL = "https://raw.githubusercontent.com/danzfadlullah/MicMask-Plus/main/docs/manual.md"
     private fun cache(ctx: Context) = File(ctx.filesDir, "manual.md")
     private fun cacheVer(ctx: Context) = File(ctx.filesDir, "manual.ver")
 

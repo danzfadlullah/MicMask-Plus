@@ -22,7 +22,7 @@ sha256 sendiri saat download in-app). Backup ini hanya untuk keadaan darurat.
 
 Repo ini publik, dan `models.json` di root repo menunjuk ke asset release `models-v1` di atas.
 Di app: **Settings → Model repository → Tambah repositori** → isi
-`https://github.com/danzfadlullah/micmask-id`. App mengambil `models.json` dari GitHub raw,
+`https://github.com/danzfadlullah/MicMask-Plus`. App mengambil `models.json` dari GitHub raw,
 mengunduh dari release asset repo ini, dan memverifikasi sha256+ukuran per file seperti biasa.
 Manifest hanya berisi suara atri48 + base + file-conversion + FCPE (sumber unggulan tetap
 `https://cnb.build/taocrypt/MicMask` untuk 14 suara penuh).

@@ -1,14 +1,11 @@
-> **Fork notice (MicMask Plus):** this repository is a personal fork of MicMask with an
-> Indonesian UI, Shizuku-required mode, preset model repositories, and a first-run setup
-> wizard. See [README.md](README.md) (English) and [README.id.md](README.id.md)
-> (Bahasa Indonesia) for the fork's own documentation.
-> The document below is the upstream English README, kept as-is.
+> **Fork notice (MicMask Plus):** This repository is a personal fork of MicMask with an English base language plus Bahasa Indonesia and Chinese translations, required Shizuku/ROOT mode, preset model repositories, a first-run setup wizard, and an on-device song cover page. Read the fork docs in [README.md](README.md) (English) or [README.id.md](README.id.md) (Bahasa Indonesia).
+> The document below is the upstream English README kept for reference; manual links in this fork point to the English translation in [docs/manual.md](docs/manual.md).
 
 # MicMask
 
 **Truly native real-time AI voice changer for Android**
 
-[中文](README.md) | English
+[Fork English](README.md) · [Bahasa Indonesia](README.id.md) · **Upstream English** · [上游中文](README.zh.md)
 
 ![MicMask](docs/screenshots/banner.png)
 
@@ -18,7 +15,7 @@
 
 MicMask converts your voice into another voice in real time, right on your phone, and feeds it straight into the microphone of QQ, WeChat, games and other apps. What the other side hears is the converted voice.
 
-> This is the English version of the README. The Chinese [README.md](README.md) is the primary version; if the two differ, the Chinese one is authoritative. The [user manual](docs/manual.md) is in Chinese (the app's built-in guide follows the app language where a translation is available).
+> This is the English version of the upstream README. In this fork, the [user manual](docs/manual.md) has been translated to English.
 
 ## Why MicMask
 
@@ -87,7 +84,7 @@ Detailed steps, parameter explanations and troubleshooting are in the **[user ma
 - Normal Mode plays through the speaker, so the other side may also hear your original voice.
 - Shizuku started via Wireless debugging must be started again after the phone reboots.
 
-More in the manual's [FAQ and troubleshooting](docs/manual.md#常见问题与排查) section.
+More in the manual's [FAQ and troubleshooting](docs/manual.md#faq-and-troubleshooting) section.
 
 ## Models
 

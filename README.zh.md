@@ -1,10 +1,10 @@
-> **Fork 通知（MicMask Plus）：** 本仓库是 MicMask 的个人 fork，带有印尼语界面、强制 Shizuku 模式、预置模型仓库与首次运行向导。Fork 文档见 [README.md](README.md)（英文）与 [README.id.md](README.id.md)（印尼语）。以下为上游中文 README 原文。
+> **Fork 通知（MicMask Plus）：** 本仓库是 MicMask 的个人 fork，当前以英文为基础语言并提供印尼语与中文翻译，同时包含强制 Shizuku/ROOT 模式、预置模型仓库、首次运行向导与本地翻唱页面。Fork 文档见 [README.md](README.md)（英文）和 [README.id.md](README.id.md)（印尼语）。以下为上游中文 README 原文，供参考。
 
 # MicMask
 
 **安卓端真正的原生实时 AI 变声软件**
 
-中文 | [English](README.en.md)
+[Fork 英文](README.md) · [Bahasa Indonesia](README.id.md) · [上游英文](README.en.md) · **上游中文**
 
 ![MicMask](docs/screenshots/banner.png)
 
@@ -81,7 +81,7 @@ MicMask 在手机本地把你的声音实时转换成另一个音色，并直接
 - 普通模式为扬声器外放，对方可能同时听到原声。
 - 无线调试启动的 Shizuku 在手机重启后需要重新启动。
 
-更多问题见手册的 [常见问题与排查](docs/manual.md#常见问题与排查)。
+更多问题见手册的 [常见问题与排查](docs/manual.md#faq-and-troubleshooting)。
 
 ## 模型说明
 

@@ -7,7 +7,7 @@ package com.taocrypt.micmask
  */
 object PresetRepos {
     const val OFFICIAL_URL = "https://cnb.build/taocrypt/MicMask"
-    const val BACKUP_URL = "https://github.com/danzfadlullah/micmask-id"
+    const val BACKUP_URL = "https://github.com/danzfadlullah/MicMask-Plus"
 
     fun seeded(existing: List<RepoEntry>): List<RepoEntry> =
         if (existing.isNotEmpty()) existing
