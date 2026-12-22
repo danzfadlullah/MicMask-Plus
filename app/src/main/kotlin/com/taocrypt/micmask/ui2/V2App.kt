@@ -2935,7 +2935,7 @@ private fun ThemePage(ui: UiPrefs, vm: MainViewModel) {
         Card(Modifier.fillMaxWidth().padding(PagePad)) {
             GlassDropdownPreference(items = listOf(tr("Follow system"), "简体中文", "English", "Bahasa Indonesia"),
                 selectedIndex = com.taocrypt.micmask.I18n.lang.coerceIn(0, 3), title = tr("Interface language"),
-                summary = tr("Logs are always in English"),
+                summary = tr("Logs are in English; status messages follow the interface language"),
                 onSelectedIndexChange = { v ->
                     if (v != com.taocrypt.micmask.I18n.lang) {
                         com.taocrypt.micmask.I18n.set(ctx, v)

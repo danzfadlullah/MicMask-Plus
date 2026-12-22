@@ -929,7 +929,7 @@
  "Log in in browser": "在浏览器中登录",
  "Log out and remove plugin": "登出并删除插件",
  "Logs": "日志",
- "Logs are always in English": "日志始终为英文",
+ "Logs are in English; status messages follow the interface language": "日志为英文；状态信息跟随界面语言",
  "Loli": "萝莉",
  "Long-press a ★ preset to share, rename or delete": "长按 ★ 预设可分享、重命名、删除",
  "Long-press to multi-select (delete, rename, move to group)": "长按进入多选（删除、重命名、移动到分组）",

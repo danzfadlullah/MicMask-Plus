@@ -298,7 +298,7 @@ object Updater {
     /** Check for updates; [silent] = auto-check at startup: only show the dialog when there is a new version that was not skipped (or it is forced) */
     fun check(ctx: Context, silent: Boolean = false) {
         if (DISABLED_IN_FORK) {
-            L.i("updater: dinonaktifkan di fork")
+            L.i("updater: disabled in fork")
             return
         }
         val s = _state.value
