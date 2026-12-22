@@ -1,940 +1,940 @@
-# MicMask 使用手册
-<!-- manual-rev: 2026120168 -->
+# MicMask User Manual
+<!-- manual-rev: 2026122201 -->
 
-> 本手册按 MicMask 2.1.3（正式版）编写。手册随项目更新，App 内「设置 → 其他 → 使用教程」会自动拉取最新版。
+> This manual is written for MicMask 2.1.3 (stable release). The manual is updated with the project; in the app, "Settings → Other → Tutorials" automatically fetches the latest version.
 
-## 目录
+## Table of Contents
 
-1. [三步上手](#三步上手)
-2. [我该选哪个](#我该选哪个)
-3. [简介](#简介)
-4. [系统要求](#系统要求)
-5. [安装与更新](#安装与更新)
-6. [运行模式](#运行模式)（声音怎么送进别的应用）
-7. [三种变声方式](#三种变声方式)
-8. [首次使用流程](#首次使用流程)
-9. [AI 实时变声](#ai-实时变声)
-10. [导入音色](#导入音色)
-11. [普通变声与声卡](#普通变声与声卡)
-12. [悬浮窗](#悬浮窗)
-13. [文件变声、文字转语音与音效包](#文件变声文字转语音与音效包)
-14. [分享与打开方式](#分享与打开方式)
-15. [传音](#传音)（和电脑 / 另一台手机互传声音）
-16. [在 QQ / 微信 / 游戏中使用](#在-qq--微信--游戏中使用)
-17. [性能状态行怎么看](#性能状态行怎么看)
-18. [常见问题与排查](#常见问题与排查)
-19. [导出日志与反馈](#导出日志与反馈)
-20. [赞赏支持](#赞赏支持)
-21. [免责声明与模型授权](#免责声明与模型授权)
-22. [开源协议](#开源协议)
-
----
-
-## 三步上手
-
-第一次用，照着这三步做就行，细节后面再看。
-
-1. **装好**：从 [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest) 下载 `MicMask-<版本>-android-arm64-v8a.apk` 安装。再装一个 [Shizuku](https://shizuku.rikka.app/) 并按它的提示启动（手机已 ROOT 可以不装，见[运行模式](#运行模式)）。打开 MicMask，**设置 → 运行模式** 选「Shizuku 模式」（或「ROOT 模式」），在弹出的授权框里点允许。
-2. **准备音色（模型）**：MicMask 不自带音色。在 **设置 → 模型仓库** 添加一个你信任的仓库，回到底栏 **变声 → AI 变声**，在「模型仓库」里下载一个音色；手里已有模型文件的，点「导入模型」或把文件分享到「导入到 MicMask」（在线下载不了时，可以到官网[资源下载页](https://micmask.taocrypt.com/resources/)用网盘下载基础模型和音色）。下载 / 导入后点一下它，选中。
-3. **点开始**：在 **变声 → AI 变声** 点顶部卡片的「开始」，然后切到微信、QQ、游戏里正常说话，对方听到的就是变声后的声音。想先听效果：按住「按住 录制预览」说一句，松手回放。
-
-> 第一次用建议点一次「性能测试」（在本地音色列表上方），让 App 按你的手机自动调好参数。延迟参考：骁龙 8 Gen 3 标准档实测约 300 ms。
+1. [Three Steps to Get Started](#three-steps-to-get-started)
+2. [Which One Should I Choose](#which-one-should-i-choose)
+3. [Introduction](#introduction)
+4. [System Requirements](#system-requirements)
+5. [Installation and Updates](#installation-and-updates)
+6. [Run Modes](#runtime-mode) (How audio is routed to other apps)
+7. [Three Voice-Changing Methods](#three-voice-changing-methods)
+8. [First-Time Setup](#first-time-setup-flow)
+9. [AI Real-Time Voice Changer](#real-time-ai-voice)
+10. [Importing Voices](#importing-voices)
+11. [Basic Voice Changing and Virtual Sound Card](#basic-voice-change-and-sound-card)
+12. [Floating Window](#floating-window)
+13. [File Voice Changer, Text-to-Speech, and Sound Effect Packs](#file-voice-change-text-to-speech-and-sound-packs)
+14. [Sharing and Open With](#sharing-and-open-with)
+15. [Sound Transfer](#transmit) (Send audio between your phone and a computer / another phone)
+16. [Using in QQ / WeChat / Games](#using-in-qq--wechat--games)
+17. [Reading the Performance Status Line](#how-to-read-the-performance-status-line)
+18. [FAQ and Troubleshooting](#faq-and-troubleshooting)
+19. [Exporting Logs and Feedback](#exporting-logs-and-reporting)
+20. [Donation Support](#support-and-donations)
+21. [Disclaimer and Model Licensing](#disclaimer-and-model-licensing)
+22. [Open Source License](#open-source-license)
 
 ---
 
-## 我该选哪个
+## Three Steps to Get Started
 
-先看你想在哪儿变声，再按表里的组合设置。「运行模式」决定声音怎么送进别的应用，「变声方式」决定声音变成什么样，「传音」用来和电脑或另一台手机配合。
+If it is your first time, just follow these three steps; you can read the details later.
 
-| 你想做什么 | 运行模式 | 变声方式 / 传音 | 还需要 |
+1. **Install**: Download `MicMask-<version>-android-arm64-v8a.apk` from [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest) and install it. Then install [Shizuku](https://shizuku.rikka.app/) and start it following its prompts (if your phone is already rooted, you can skip it; see [Run Modes](#runtime-mode)). Open MicMask, go to **Settings → Run Mode** and select "Shizuku Mode" (or "ROOT Mode"), then tap Allow in the authorization dialog that appears.
+2. **Prepare a voice (model)**: MicMask does not include any voices. In **Settings → Model repository**, add a repository you trust, then go back to the bottom bar **Voice Changer → AI Voice** and download a voice from "Model repository"; if you already have a model file, tap "Import model" or share the file to "Import to MicMask" (if online download is unavailable, you can download base models and voices from the official [Resources page](https://micmask.taocrypt.com/resources/) via cloud storage). After downloading / importing, tap it to select it.
+3. **Tap Start**: In **Voice Changer → AI Voice**, tap "Start" on the top card, then switch to WeChat, QQ, or a game and speak normally; the other party will hear the changed voice. Want to hear the effect first: press and hold "Hold to Record Preview", say a sentence, and release to play it back.
+
+> For first-time use, it is recommended to run "Performance test" once (above the local voice list) so the app can automatically tune parameters for your phone. Latency reference: measured about 300 ms on Snapdragon 8 Gen 3 at the standard preset.
+
+---
+
+## Which One Should I Choose
+
+First decide where you want to change your voice, then configure the combination in the table. "Run Mode" determines how audio is routed to other apps, "Voice-changing method" determines what your voice sounds like, and "Sound Transfer" is used to work with a computer or another phone.
+
+| What you want to do | Run Mode | Voice-changing method / Sound Transfer | Also needed |
 | --- | --- | --- | --- |
-| 微信 / QQ 语音通话、发语音消息 | Shizuku 或 ROOT 模式 | AI 变声（要省电就用普通变声） | 外放容易有回声，建议戴耳机 |
-| 王者荣耀等游戏里开麦 | Shizuku 或 ROOT 模式 | AI 变声 | 建议戴耳机；性能不够见最后两行 |
-| 抖音直播、录视频、其他录音应用 | Shizuku 或 ROOT 模式 | AI 变声 / 普通变声；唱歌用虚拟声卡 | — |
-| 用系统录音机录变声 | Shizuku 或 ROOT 模式 | AI 变声 | 部分 vivo / iQOO 手机不行，改用下一行 |
-| vivo / iQOO 系统录音机、手机开麦会被系统静音的应用 | 手机：Shizuku / ROOT | 传音：电脑上的变声软件（RVC 等）变声，MicMask 电脑版发到手机，手机只开「接收」（[用法 5](#8-种用法两台设备--麦克风在哪台)） | 电脑装 MicMask 电脑版和变声软件，同一网络或远程连接 |
-| 手机太卡，想借另一台手机算 | 本机：Shizuku / ROOT / 系统权限模式 | 另一台高级里开「为对方变声」；本机开「接收」+「发送」点它（[用法 2](#8-种用法两台设备--麦克风在哪台)） | 另一台手机能跑 AI 变声；两台在同一网络，或用远程连接 |
-| 手机太卡，想借电脑变声 | 手机：Shizuku / ROOT | 手机开「发送」+「接收」连电脑，电脑上的变声软件处理后传回（[用法 6](#8-种用法两台设备--麦克风在哪台)） | 电脑装 MicMask 电脑版和 RVC 等变声软件 |
-| 把手机当电脑的变声麦克风 | 不限 | 手机变声 +「发送」，电脑打开接收（[用法 3](#8-种用法两台设备--麦克风在哪台)） | 电脑装 MicMask 电脑版（还需 VB-CABLE）或 MicYou 电脑端 |
-| 没有 Shizuku、也没有 ROOT | 普通模式 | 录一句、放一句（外放） | 对方会同时听到原声，效果有限 |
-| shell 没有音频权限的 ROOT 手机（如部分 Android 11 小米） | 系统权限模式（刷 MicMask 模块） | AI / 普通变声 | Magisk / KernelSU / APatch |
+| WeChat / QQ voice calls, voice messages | Shizuku or ROOT Mode | AI Voice (use Basic Voice to save battery) | Speaker playback easily causes echo; headphones recommended |
+| In-game mic in Honor of Kings and other games | Shizuku or ROOT Mode | AI Voice | Headphones recommended; if performance is insufficient, see the last two rows |
+| Douyin live streaming, video recording, other recording apps | Shizuku or ROOT Mode | AI Voice / Basic Voice; use Virtual Sound Card for singing | — |
+| Recording changed voice with the system recorder | Shizuku or ROOT Mode | AI Voice | Does not work on some vivo / iQOO phones; use the next row instead |
+| vivo / iQOO system recorder, apps where the system mutes the phone mic | Phone: Shizuku / ROOT | Sound Transfer: voice-changing software on a computer (RVC, etc.) changes the voice, MicMask Desktop sends it to the phone, and the phone only turns on "Receive" ([Usage 5](#8-setups-two-devices--which-one-has-the-microphone)) | Install MicMask Desktop and voice-changing software on the computer; same network or remote connection |
+| Phone too slow, want another phone to do the processing | This phone: Shizuku / ROOT / System Permission Mode | On the other phone, enable "Voice change for the other party" in Advanced; on this phone, turn on "Receive" + "Send" and connect to it ([Usage 2](#8-setups-two-devices--which-one-has-the-microphone)) | The other phone can run AI Voice; both on the same network or using a remote connection |
+| Phone too slow, want a computer to change the voice | Phone: Shizuku / ROOT | Phone turns on "Send" + "Receive" to connect to the computer; voice-changing software on the computer processes it and sends it back ([Usage 6](#8-setups-two-devices--which-one-has-the-microphone)) | Install MicMask Desktop and voice-changing software such as RVC on the computer |
+| Use the phone as a voice-changing mic for a computer | Any | Phone voice changing + "Send", computer turns on Receive ([Usage 3](#8-setups-two-devices--which-one-has-the-microphone)) | Install MicMask Desktop (VB-CABLE also required) or MicYou desktop on the computer |
+| No Shizuku and no ROOT | Normal Mode | Record a sentence, play a sentence (speaker) | The other party will also hear your original voice; limited effect |
+| ROOT phone whose shell lacks audio permission (e.g. some Android 11 Xiaomi phones) | System Permission Mode (flash MicMask module) | AI / Basic Voice | Magisk / KernelSU / APatch |
 
 ---
 
-## 简介
+## Introduction
 
-MicMask 是一款安卓端的**原生实时 AI 变声软件**。它在手机本地把你的声音实时转换成另一个音色，并直接送进 QQ、微信、游戏等应用的麦克风，对方听到的就是变声后的声音。
+MicMask is a **native real-time AI voice-changing app for Android**. It converts your voice into another voice in real time locally on the phone and routes it directly into the microphone of apps such as QQ, WeChat, and games, so the other party hears the changed voice.
 
-主要特点：
+Key features:
 
-- **无需 Root**：借助 [Shizuku](https://shizuku.rikka.app/) 把声音直接送进其他应用的麦克风；已 ROOT 的手机也可以不装 Shizuku（ROOT 模式、系统权限模块）。
-- **不用虚拟机或双开容器**：目标应用正常安装、正常打开即可。
-- **真正的本地 AI 推理**：基于 RVC 音色转换，ONNX Runtime 在手机 CPU 上运行，录音不上传任何服务器。
-- **延迟**：骁龙 8 Gen 3 标准档实测约 300 ms。
-- **免费开源**：GPL-3.0 协议，源码公开在 GitHub。
+- **No Root required**: Uses [Shizuku](https://shizuku.rikka.app/) to route audio directly into the microphones of other apps; rooted phones can also skip Shizuku (ROOT Mode, system permission module).
+- **No virtual machine or dual-app container**: Just install and open the target app normally.
+- **True local AI inference**: Based on RVC voice conversion, ONNX Runtime runs on the phone's CPU; recordings are not uploaded to any server.
+- **Latency**: Measured about 300 ms on Snapdragon 8 Gen 3 at the standard preset.
+- **Free and open source**: GPL-3.0 license, source code publicly available on GitHub.
 
-除了 AI 实时变声，MicMask 还提供普通变声（升降调 + 音色效果）、虚拟声卡、音效包送麦、文件变声、文字转语音，以及「传音」（手机与电脑 / 另一台手机互传声音）。
+In addition to AI real-time voice changing, MicMask also offers Basic Voice (pitch shift + voice effects), Virtual Sound Card, sound effect pack mic injection, file voice changing, text-to-speech, and "Sound Transfer" (send audio between your phone and a computer / another phone).
 
 ---
 
-## 系统要求
+## System Requirements
 
-| 项目 | 要求 |
+| Item | Requirement |
 | --- | --- |
-| Android 版本 | 安装需要 Android 8.0 及以上；**Shizuku 注入模式需要 Android 10 及以上** |
-| 处理器架构 | 仅支持 **arm64-v8a**（64 位 ARM），不支持 32 位手机和 x86 模拟器 |
-| 芯片 | AI 实时变声对 CPU 要求较高，实测设备是骁龙 8 Gen 3（标准档实测约 300 ms）和天玑 9400 / 9500（开 NPU 后状态行延迟与骁龙 8 Gen 3 相当，约 610–690 ms）。其他芯片先跑一次「性能测试」，跟不上时用省电档 0.5 秒，或用「传音」请另一台手机代为变声 |
-| 存储空间 | 安装包约几十 MB；每个音色另需数十 MB；文件变声句级模型约 75 MB；文字转语音模型需单独下载 |
-| 其他 | 实时注入需要 Shizuku、ROOT 或系统权限模块之一；建议佩戴耳机 |
+| Android version | Installation requires Android 8.0 or later; **Shizuku injection mode requires Android 10 or later** |
+| Processor architecture | Only supports **arm64-v8a** (64-bit ARM); does not support 32-bit phones or x86 emulators |
+| Chip | AI real-time voice changing has high CPU requirements; tested devices are Snapdragon 8 Gen 3 (about 300 ms measured at the standard preset) and Dimensity 9400 / 9500 (after enabling NPU, the status line latency is comparable to Snapdragon 8 Gen 3, about 610–690 ms). For other chips, run "Performance test" first; if it cannot keep up, use the 0.5-second power-saving preset, or use "Sound Transfer" to have another phone do the voice changing |
+| Storage space | The installer is about a few dozen MB; each voice needs another few dozen MB; the file voice-changing sentence-level model is about 75 MB; text-to-speech models must be downloaded separately |
+| Other | Real-time injection requires one of Shizuku, ROOT, or the system permission module; headphones are recommended |
 
-> 2.1 测试版起，骁龙平台可以把声码器和 HuBERT 交给 NPU 加速（见[高级参数](#高级参数)）；2.1.4-alpha.7 起天玑（Android 12 及以上）可以把声码器交给 NPU，之后 HuBERT / 音高也可以（测试中）。全部开启后实测状态行延迟：天玑 9400（MT6991）前台 688 ms / 后台 666 ms、天玑 9500（MT6993）682 / 668 ms，与骁龙 8 Gen 3（前台 610–646 ms）相当；开 NPU 前分别为前台 827–986 ms、857 ms。其他芯片只用 CPU。不使用 GPU。
-
----
-
-## 安装与更新
-
-### 下载安装
-
-1. 打开 [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest)。
-2. 下载名为 `MicMask-<版本>-android-arm64-v8a.apk` 的文件。
-3. 在手机上打开 APK 安装。系统提示「未知来源」时，按提示允许浏览器或文件管理器安装应用。
-
-### 应用内更新
-
-打开 **设置 → 其他 → 关于 MicMask**：
-
-- **检查更新**：点一下立即检查，有新版本会显示更新内容，下载完成后点「点此安装」。
-- **接收测试版**：打开后 alpha / beta / rc 测试版和正式版都会推送，新功能先到但可能不稳定；关闭则只推送正式版。
-- **启动时检查**：关闭后仍会检查强制更新。
-- **下载镜像**：GitHub 连不上时会自动测速选择镜像，也可以在这里手动添加镜像。
-
-### 升级注意
-
-- 覆盖安装即可升级，音色、预设、设置都会保留。
-- 升级后如果实时变声表现异常，先停止变声再重新开始（新版本会重启注入服务）。退出 App 后仍在变声、停不下来时，点 **设置 → 其他 → 停止注入**。
-
-### 备份与恢复
-
-换手机、卸载重装或清除数据前，可以把自己调好的东西备份成一个文件，之后一键恢复。位置：**设置 → 其他 → 备份与恢复**（在「电池白名单」下面）。
-
-- **备份到文件**：选一个保存位置（默认文件名 `MicMask-备份-年月日-时分.zip`），生成一个 zip。文件只存在你选的地方，**不联网、不上传**。卸载 App 会清掉 App 自己的目录，所以请存到「下载」等公共目录（或自行拷到电脑 / 网盘），不要存在 `Android/data` 下。
-- **包含**：全部设置（变声参数、AI 高级参数、运行模式、生效范围、悬浮窗、外观与语言、传音设置与已保存设备、更新设置等）、用户预设、模型仓库地址、音色别名 / 排序 / 置顶、自己添加的音效（内置的 9 个预设音效不备份，新装会自带）、声纹录入（声纹门限与声纹聚焦）、文字转语音的「常用语音」。
-- **不包含**：模型和音色文件（体积大，恢复后到模型仓库重新下载或重新导入；音色名、别名等设置会保留，等音色回来后自动对上）、日志、崩溃记录、录音、文件变声输出、使用教程缓存、远程连接插件，以及测速结果、本机设备标识、隐私同意等只属于这台手机的状态（换机后请重新测速）。
-- **从文件恢复**：选之前备份的 zip，先显示备份时间、版本和内容摘要，确认后**覆盖**本机当前的设置、预设、音效、声纹和常用语音（已下载的模型不受影响），完成后按提示重启 App。变声正在运行时会先自动停止。
-- 用新版本做的备份恢复到旧版本时会提示，旧版本不认识的设置会被忽略，其余照常恢复。不是 MicMask 备份的文件、被改坏的文件会直接拒绝，不会写入任何东西。
+> Starting from the 2.1 beta, Snapdragon platforms can offload the vocoder and HuBERT to the NPU for acceleration (see [Advanced Parameters](#advanced-parameters)); starting from 2.1.4-alpha.7, Dimensity (Android 12 and above) can offload the vocoder to the NPU, and later HuBERT / pitch as well (testing). With everything enabled, measured status line latency: Dimensity 9400 (MT6991) 688 ms foreground / 666 ms background, Dimensity 9500 (MT6993) 682 / 668 ms, comparable to Snapdragon 8 Gen 3 (foreground 610–646 ms); before enabling NPU, foreground was 827–986 ms and 857 ms respectively. Other chips use CPU only. GPU is not used.
 
 ---
 
-## 运行模式
+## Installation and Updates
 
-在 **设置 → 运行模式** 中切换。变声进行中不能切换，需先关闭变声。
+### Download and Install
 
-运行模式决定 MicMask 怎么把变声后的声音送进微信、QQ、游戏等应用的「麦克风」。能用 Shizuku 或 ROOT 就别用普通模式。
+1. Open [GitHub Releases](https://github.com/Taocrypt/MicMask/releases/latest).
+2. Download the file named `MicMask-<version>-android-arm64-v8a.apk`.
+3. Open the APK on your phone to install. If the system prompts "Unknown sources", follow the prompt to allow your browser or file manager to install apps.
 
-### Shizuku 模式（推荐）
+### In-App Updates
 
-- **适合**：没有 ROOT 的手机，微信 / QQ 通话、游戏开麦、直播、录音等几乎所有场景。
-- **需要**：Android 10 及以上，安装并启动 Shizuku。
-- **效果**：对方只听到变声，听不到原声。支持**实时 AI 变声、普通变声和虚拟声卡**。
+Open **Settings → Other → About MicMask**:
 
-准备步骤：
+- **Check for updates**: Tap to check immediately; if a new version is available, the release notes will be shown; after downloading, tap "Tap to install".
+- **Receive beta versions**: When enabled, alpha / beta / rc test builds and stable releases are all pushed; new features arrive earlier but may be unstable; when disabled, only stable releases are pushed.
+- **Check at startup**: Even when disabled, forced updates are still checked.
+- **Download mirrors**: When GitHub is unreachable, mirrors are speed-tested and selected automatically; you can also add mirrors manually here.
 
-1. 安装 Shizuku：从 [Shizuku 官网](https://shizuku.rikka.app/) 或应用商店下载（也可以在 MicMask 官网[资源下载页](https://micmask.taocrypt.com/resources/#shizuku)用网盘下载最新版）。
-2. 启动 Shizuku：
-   - **Android 11 及以上**：在开发者选项中打开「无线调试」，在 Shizuku 里选择「通过无线调试启动」，按提示配对。
-   - **Android 10**：需要连接电脑，用 adb 执行 Shizuku 给出的启动命令。
-   - 已 Root 的手机也可以直接用 Root 启动 Shizuku。
-3. 回到 MicMask，点 **设置 → 运行模式 → Shizuku 模式**，在弹出的 Shizuku 授权框中选择允许。
+### Upgrade Notes
 
-> Shizuku 用无线调试启动后，**手机重启需要重新启动 Shizuku**。部分系统关闭 WLAN 或断开无线调试后也会停止，需要重新启动。
+- Install over the existing app to upgrade; voices, presets, and settings are preserved.
+- If real-time voice changing behaves abnormally after upgrading, stop voice changing and start it again (the new version restarts the injection service). If voice changing continues after you exit the app and will not stop, tap **Settings → Other → Stop injection**.
 
-常见问题：重启手机后变声没反应 → 先打开 Shizuku 重新启动它；授权框没弹 → 在 Shizuku 的「应用管理」里给 MicMask 打开授权。
+### Backup and Restore
 
-### ROOT 模式
+Before switching phones, reinstalling, or clearing data, you can back up your customizations to a single file and restore them with one tap later. Location: **Settings → Other → Backup and Restore** (below "Battery whitelist").
 
-- **适合**：已经 ROOT（Magisk / KernelSU / APatch）、不想装 Shizuku 的手机。
-- **需要**：ROOT 权限。
-- **怎么用**：**设置 → 运行模式 → ROOT 模式**，在 ROOT 管理器弹出的授权框里允许。功能和 Shizuku 模式一样，重启手机后不用再做别的。
-- 这是实验功能；不好用时换回 Shizuku 模式。
-
-### 普通模式（无需授权）
-
-- **适合**：暂时没有 Shizuku、也没有 ROOT，想先试试效果。
-- **需要**：什么都不用。
-
-变声和音效从**扬声器外放**：
-
-- AI 变声和普通变声变成「**录一句再放**」的录播方式：按住按钮录一句，松手自动转换并从扬声器播放。悬浮窗里也能按住录音。AI 变声的「后期效果」在这里不生效。
-- 虚拟声卡不可用。
-- 因为是外放，**对方可能同时听到你的原声**。适合没有条件使用 Shizuku 时临时使用。
-
-### MicMask 模块（ROOT 机型可选）
-
-每个版本的 Release 里附带 `MicMask-<版本>-privapp-module.zip`，在 Magisk / KernelSU / APatch 里「从本地安装」后重启手机；也可以在官网模块下载页（https://micmask.taocrypt.com/module/）完整阅读免责声明后下载。「这台手机不能用 Shizuku 注入」的弹窗里点「下载模块」会直接打开这个页面。模块提供两项功能：
-
-- **系统权限模式**：给 shell 没有音频路由权限的机型（例如部分 Android 11 小米）用。刷入后「设置 → 运行模式」下方出现「系统权限模式」下拉（首次检测到自动开启），注入在 App 自己的进程里运行，不再需要 Shizuku 或 su。个别系统要再重启一次才生效。
-- **进程内供音（模块 2.0）**：在「设置 → 运行模式」里开启，并在「进程内供音目标应用」里勾选要变声的应用（默认一个都不选，未选时仍走普通注入）。变声直接送进这些应用读取录音的地方。
-  - **勾选后需要重启这些应用才生效**：模块只在应用启动时加载，微信、QQ 等常驻后台的应用在勾选之前就已运行，不重启就还是原声。勾选或进入该列表时，MicMask 会列出「需重启这些应用才能生效」的应用，点「一键重启」即可结束它们（需要 ROOT），重新打开后生效。
-  - 变声中如果有应用在录音却没接入，状态行会点名该应用并提示重启。
-  - 游戏的反作弊可能检测到进程内加载的代码，勾选游戏前请自行斟酌。
-- **模块要与 App 同版本**：升级 App 后，如果「进程内供音（模块）」下面或状态行提示「模块版本与 App 不一致」，请把同一个 Release 里的模块 zip 重新刷入并重启手机（2.1.1-alpha.23 起模块为构建 3，2.1.4-alpha.5 起为构建 4）。旧模块配新 App 可能缺少修复、统计显示乱码。
-- **在管理器里更新模块**（构建 4 起）：模块带了更新地址，Magisk / KernelSU / APatch 的模块列表里出现「更新」时，**先把 App 更新到同一版本**，再点更新并重启（模块刷入时复制手机上已装的 App）。测试版模块只提示测试版更新，正式版模块只提示正式版更新。
-- **防卡开机（构建 4 起）**：模块会记录每次开机的过程，开机出问题时自动退让，不用进安全模式：
-  - 上一次开机**没有完成**（卡在开机画面持续 45 秒以上后被强制重启，或开机过程中系统进程 system_server / zygote 反复重启 2 次以上），下一次开机时模块自动**关闭「系统权限」和「进程内供音」**（不挂系统特权应用、不加载进程内供音），其余照常，手机正常开机。Magisk 上这一步在同一次开机里生效，赶在 Magisk 自己「连续两次没开完机、第三次停用全部模块并关闭 Zygisk」之前。
-  - 关闭这两项后开机**仍然失败**，下一次开机时模块**整体停用**（管理器里显示为已停用）。
-  - 一直停在开机画面、系统进程在反复重启（还没开完机就重启了 3 次）时，模块会**主动重启手机一次**，下次开机按上面处理；1 小时内最多主动重启 2 次。完全卡住不动时不会主动重启，需要你长按电源键（或电源 + 音量上）强制重启一次。
-  - 打开 MicMask 会弹出「上次开机异常，模块已自动降级」，写明时间和原因猜测，可以：**导出日志反馈**、**只恢复系统权限**、**只恢复进程内供音**、**全部恢复**、**保持关闭**。恢复需要 ROOT 授权，重启手机后生效；建议一次只恢复一项，确认能开机再恢复另一项。之后也可以在「设置 → 运行模式 → 模块自救」里重新打开这个对话框。在管理器里重刷模块会全部恢复。
-  - 模块只能处理它自己能运行之后的问题：卡在更早阶段（内核、分区挂载）、或原因不在 MicMask（例如同时开了两套 Zygisk），仍要用管理器的安全模式处理，见[常见问题](#开机卡住--无限重启模块自动停用了)。
-- **进程内供音不会加载进关键系统应用**（构建 4 起）：系统界面（SystemUI）、桌面、Google Play 服务及其进程、Google 服务框架、Play 商店、电话、通话管理、设置、权限控制器、网络栈、蓝牙、NFC、系统内容提供者等，目标应用列表里不再列出，已选中的标红提示取消，模块也会直接跳过它们。
+- **Back up to file**: Choose a save location (default file name `MicMask-backup-YYYYMMDD-HHMM.zip`), and a zip is generated. The file is stored only where you choose; **no network connection, no upload**. Uninstalling the app clears the app's own directory, so save it to a public directory such as "Downloads" (or copy it to a computer / cloud storage yourself), not under `Android/data`.
+- **Included**: All settings (voice-changing parameters, AI advanced parameters, Run Mode, effective scope, floating window, appearance and language, Sound Transfer settings and saved devices, update settings, etc.), user presets, model repository addresses, voice aliases / ordering / pinned items, user-added sound effects (the 9 built-in preset sound effects are not backed up; they come with a fresh install), voiceprint enrollment (voiceprint threshold and voiceprint focus), and "Frequently used voices" for text-to-speech.
+- **Not included**: Models and voice files (large; re-download from the model repository or re-import after restoring; settings such as voice names and aliases are preserved and will automatically match once the voices are back), logs, crash records, recordings, file voice-changing output, tutorial cache, remote connection plugins, as well as speed test results, device identifiers, privacy consent, and other state that belongs only to this phone (please re-run the speed test after switching phones).
+- **Restore from file**: Choose a previously backed-up zip; the backup time, version, and content summary are shown first; after confirmation, it **overwrites** the current settings, presets, sound effects, voiceprints, and frequently used voices on this phone (already downloaded models are unaffected); when finished, restart the app as prompted. If voice changing is running, it is stopped automatically first.
+- Restoring a backup made with a newer version to an older version will show a warning; settings the older version does not recognize are ignored, and the rest are restored as usual. Files that are not MicMask backups or have been corrupted are rejected outright, and nothing is written.
 
 ---
 
-## 三种变声方式
+## Runtime mode
 
-底栏 **变声** 页顶部可以切换三种方式。**同一时间只用一种**：开着 AI 变声时切到「普通变声」或「虚拟声卡」页只是翻页，页上会提示「另一模式运行中」、开始按钮灰掉；要换方式，先回原来那一页停止，再到新的一页开始；或者在悬浮窗里直接点另一种方式，会自动热切换。正在运行的那一段标题前有个小圆点。三种方式的参数各自保存、互不覆盖。
+Switch it in **Settings → Runtime mode**. You cannot switch while voice changing is running; stop voice changing first.
 
-小技巧：双击底栏当前所在的那一栏，页面会滚回顶部，并把临时展开的内容（如「展开全部」音色、高级设置、实验功能）收回到默认状态；在设置里折叠过的分组保持你的选择。
+The runtime mode decides how MicMask feeds the voice-changed audio into the "microphone" of apps such as WeChat, QQ, and games. If Shizuku or ROOT is available, do not use Normal mode.
 
-想要「AI 换声 + 混响 / 均衡等效果」，不用同时开两种：在 AI 变声页把 **后期效果** 选成「普通变声」或「虚拟声卡」，AI 输出之后就会再套一层那一页当前的效果（见 [后期效果](#后期效果)）。
+### Shizuku mode (recommended)
 
-### AI 变声
+- **Best for**: phones without ROOT; almost every scenario, such as WeChat / QQ calls, in-game voice chat, live streaming, and recording.
+- **Requires**: Android 10 or later, with Shizuku installed and started.
+- **Result**: the other side hears only the changed voice, not your original voice. Supports **real-time AI voice changing, Basic voice changing, and Virtual sound card**.
 
-- **适合**：想换成另一个人的声音（男变女、女变男、特定音色），微信 / QQ 通话、游戏开麦、直播都能用。
-- **需要**：一个音色模型（从模型仓库下载或自己导入）；手机性能越好越流畅。延迟参考：骁龙 8 Gen 3 标准档实测约 300 ms。
-- **怎么用**：选中音色 → 调「音高偏移」（男声用女声音色一般 +12，同性别 0）→ 点「开始」。
-- **常见问题**：断断续续 → 先跑「性能测试」，还不行就在「高级」里选省电 0.5s 档，或用传音请另一台手机 / 电脑代为变声；开头的字被吞 → 调低「静音门限」。详见 [AI 实时变声](#ai-实时变声)。
+Setup steps:
 
-### 普通变声
+1. Install Shizuku: download it from the [Shizuku website](https://shizuku.rikka.app/) or an app store (you can also download the latest version from a cloud drive on the MicMask website's [downloads page](https://micmask.taocrypt.com/resources/#shizuku)).
+2. Start Shizuku:
+   - **Android 11 and later**: turn on "Wireless debugging" in Developer options, choose "Start via wireless debugging" in Shizuku, and pair as prompted.
+   - **Android 10**: connect to a computer and run the start command Shizuku gives you with adb.
+   - A rooted phone can also start Shizuku directly with Root.
+3. Go back to MicMask, tap **Settings → Runtime mode → Shizuku mode**, and choose Allow in the Shizuku permission dialog.
 
-- **适合**：手机性能一般、想要几乎没有延迟的变声（升降调、萝莉、大叔、机器人等效果），不需要像某个人。
-- **需要**：不需要模型。
-- **怎么用**：选一个声线预设，或自己调音调和音色 → 点「开始」。
-- **常见问题**：听起来和原声差不多 → 看看是不是选了「原声」预设、音调是不是 0。
+> If Shizuku was started via wireless debugging, **you need to start Shizuku again after rebooting the phone**. On some systems it also stops when WLAN is turned off or wireless debugging is disconnected, and needs to be started again.
 
-### 虚拟声卡
+Common issues: no response from voice changing after a reboot → open Shizuku and start it again; no permission dialog appears → grant MicMask permission in Shizuku's "App management".
 
-- **适合**：唱歌、直播，想加混响、均衡、压限等效果，不改变是谁的声音。
-- **需要**：Shizuku / ROOT 模式（普通模式不可用）；建议戴耳机。
-- **怎么用**：选场景预设，按需调旋钮推子 → 点「开始」。双击旋钮或推子复位。
-- **常见问题**：开耳返时啸叫 → 戴耳机，或关掉耳返。
+### ROOT mode
+
+- **Best for**: phones that are already rooted (Magisk / KernelSU / APatch) and do not want to install Shizuku.
+- **Requires**: ROOT permission.
+- **How to use**: **Settings → Runtime mode → ROOT mode**, then allow it in the permission dialog from your ROOT manager. It works the same as Shizuku mode, and you do not need to do anything else after rebooting.
+- This is an experimental feature; if it does not work well, switch back to Shizuku mode.
+
+### Normal mode (no authorization needed)
+
+- **Best for**: trying it out when you have neither Shizuku nor ROOT for now.
+- **Requires**: nothing at all.
+
+Voice changing and sound effects play through the **speaker**:
+
+- AI voice changing and Basic voice changing become a "**record a line, then play it back**" flow: hold the button to record a line, release, and it converts automatically and plays from the speaker. You can also hold to record in the floating window. The AI voice changing "Post effects" do not apply here.
+- Virtual sound card is unavailable.
+- Because the sound goes through the speaker, **the other side may hear your original voice as well**. This suits temporary use when Shizuku is not an option.
+
+### MicMask module (optional on rooted devices)
+
+Each Release ships with `MicMask-<version>-privapp-module.zip`; install it in Magisk / KernelSU / APatch with "Install from storage" and reboot the phone. You can also download it from the official module download page (https://micmask.taocrypt.com/module/) after reading the full disclaimer. Tapping "Download module" in the "This phone cannot use Shizuku injection" dialog opens that page directly. The module provides two features:
+
+- **System permission mode**: for models where shell lacks audio routing permission (for example some Android 11 Xiaomi phones). After flashing, a "System permission mode" dropdown appears below **Settings → Runtime mode** (it turns on automatically the first time it is detected); injection then runs inside the app's own process and no longer needs Shizuku or su. A few systems need one more reboot for it to take effect.
+- **In-process audio feed (module 2.0)**: turn it on in **Settings → Runtime mode**, and tick the apps you want to voice-change in "In-process audio feed target apps" (none are selected by default; when none are selected, ordinary injection is still used). The changed voice is delivered straight to the places where these apps read the recording.
+  - **After ticking, you must restart those apps for it to take effect**: the module only loads when an app starts, and persistent background apps such as WeChat and QQ were already running before you ticked them, so without a restart they still get your original voice. When you tick apps or open that list, MicMask lists the apps that "must be restarted to take effect"; tap "Restart all" to end them (requires ROOT), and they take effect once reopened.
+  - If an app is recording during voice changing but is not connected, the status line names that app and prompts you to restart it.
+  - A game's anti-cheat may detect code loaded in-process, so consider carefully before ticking a game.
+- **The module must match the app version**: after upgrading the app, if "In-process audio feed (module)" or the status line says "Module version does not match the app", re-flash the module zip from the same Release and reboot the phone (from 2.1.1-alpha.23 the module is build 3, and from 2.1.4-alpha.5 it is build 4). An old module with a new app may lack fixes and show garbled statistics.
+- **Update the module in the manager** (from build 4): the module carries an update URL, so when "Update" appears in the Magisk / KernelSU / APatch module list, **first update the app to the same version**, then tap update and reboot (flashing the module copies the app already installed on the phone). A beta module only offers beta updates, and a stable module only offers stable updates.
+- **Boot-loop protection** (from build 4): the module records every boot and backs off automatically when a boot goes wrong, so you do not need to enter safe mode:
+  - If the previous boot **did not complete** (stuck on the boot screen for more than 45 seconds before a forced reboot, or the system processes system_server / zygote restarted more than twice during boot), the module automatically **turns off "System permission" and "In-process audio feed"** on the next boot (no privileged system app is mounted and in-process audio feed is not loaded); everything else proceeds as usual and the phone boots normally. On Magisk this takes effect within the same boot, ahead of Magisk's own "disable all modules and turn off Zygisk on the third failed boot in a row".
+  - If booting **still fails** after these two are turned off, the module is **disabled entirely** on the next boot (shown as disabled in the manager).
+  - If the phone stays on the boot screen with system processes restarting repeatedly (rebooted 3 times before finishing boot), the module **reboots the phone once on its own**, and the next boot is handled as described above; it reboots on its own at most 2 times per hour. If it is completely frozen, it does not reboot on its own, and you need to hold the power button (or power + volume up) to force a reboot.
+  - Opening MicMask shows "The last boot was abnormal, the module was automatically downgraded", stating the time and a guess at the cause; you can **export logs and report**, **restore system permission only**, **restore in-process audio feed only**, **restore everything**, or **keep it off**. Restoring requires ROOT authorization and takes effect after rebooting; it is best to restore one item at a time, confirm the phone boots, and then restore the other. You can reopen this dialog later in **Settings → Runtime mode → Module self-rescue**. Re-flashing the module in the manager restores everything.
+  - The module can only handle problems that occur after it can run: a hang in an earlier stage (kernel, partition mounting), or a cause unrelated to MicMask (for example two sets of Zygisk enabled at once), still has to be handled with the manager's safe mode; see [Common issues](#stuck-at-boot--endless-reboots-the-module-disabled-itself).
+- **In-process audio feed is never loaded into critical system apps** (from build 4): SystemUI, the launcher, Google Play services and its processes, Google services framework, Play Store, Phone, Call management, Settings, permission controller, network stack, Bluetooth, NFC, system content providers, and so on are no longer listed in the target app list; any that were selected are marked in red with a prompt to deselect them, and the module skips them outright.
 
 ---
 
-## 首次使用流程
+## Three voice changing methods
 
-1. **同意使用说明**：首次打开会弹出信息收集说明与免责声明，阅读后同意（可选择是否参与匿名统计）。
-2. **授予麦克风权限**：开始变声或录音时，按系统提示允许录音。
-3. **选择运行模式**：按上一节准备 Shizuku 并授权（或用 ROOT 模式）；暂时都没有就用普通模式。
-4. **获取音色**：
-   - 在 **设置 → 模型仓库** 点「添加仓库」，填写你信任的仓库地址（支持 models.json 链接、GitHub 仓库主页或 CNB 仓库地址）。
-     添加官方仓库（地址含 `Taocrypt/MicMask`）时会弹一次说明：官方仓库的音色由社区维护，仅供试用，不保证变声效果；本项目不提供任何额外的音色模型（尤其是未授权或有版权的模型），有已获授权的音色欢迎到仓库提交 PR 投稿，也可按仓库规范自建仓库。完整免责声明见仓库 README。
-   - 回到底栏 **变声 → AI 变声**，在「模型仓库」列表里下载一个音色；或点「导入模型」导入手机里的模型（见[导入音色](#导入音色)）。
-5. **设置生效范围**：**设置 → 变声设置 → 生效范围**，默认「自动识别」即可。
-6. **开始变声**：在 **变声 → AI 变声** 选中音色，点顶部卡片的「开始」。
-7. **试听**：开始变声后，按住「按住 录制预览」录一段，松手回放，确认效果；也可以打开「实时耳返」用耳机监听。
+You can switch between the three methods at the top of the **Voice** page in the bottom bar. **Only one is used at a time**: while AI voice changing is on, switching to the "Basic voice changing" or "Virtual sound card" page only turns the page, the page shows "Another mode is running", and the start button is greyed out; to change methods, first go back to the original page and stop, then start on the new page; or tap another method directly in the floating window and it hot-switches. The method that is running has a small dot before its title. The three methods save their parameters separately and do not overwrite each other.
+
+Tip: double-tap the current tab in the bottom bar to scroll the page back to the top and collapse temporarily expanded content (such as "Show all" voices, advanced settings, and experimental features) back to its default state; groups you collapsed in Settings keep your choice.
+
+To get "AI voice conversion + reverb / equalizer and other effects", you do not need to run two methods at once: on the AI voice changing page, set **Post effects** to "Basic voice changing" or "Virtual sound card", and the AI output then goes through that page's current effects (see [Post effects](#post-effects)).
+
+### AI voice changing
+
+- **Best for**: changing into another person's voice (male to female, female to male, a specific voice); works for WeChat / QQ calls, in-game voice chat, and live streaming.
+- **Requires**: a voice model (downloaded from the model repository or imported by yourself); the better your phone's performance, the smoother it runs. Latency reference: measured at about 300 ms on a Snapdragon 8 Gen 3 at the standard tier.
+- **How to use**: select a voice → adjust "Pitch shift" (with a female voice model for a male voice, usually +12; same gender, 0) → tap "Start".
+- **Common issues**: choppy audio → run "Performance test" first; if that does not help, choose the 0.5s power-saving tier in "Advanced", or use audio relay to have another phone / computer do the voice changing; the first word gets cut off → lower the "Silence threshold". See [AI real-time voice changing](#real-time-ai-voice) for details.
+
+### Basic voice changing
+
+- **Best for**: phones with average performance that want voice changing with almost no latency (pitch up/down, loli, uncle, robot, and other effects), without needing to sound like a particular person.
+- **Requires**: no model.
+- **How to use**: choose a voice preset, or adjust the pitch and timbre yourself → tap "Start".
+- **Common issues**: it sounds about the same as your original voice → check whether the "Original" preset is selected and whether the pitch is 0.
+
+### Virtual sound card
+
+- **Best for**: singing and live streaming, adding reverb, equalizer, compression, and other effects without changing whose voice it is.
+- **Requires**: Shizuku / ROOT mode (unavailable in Normal mode); headphones recommended.
+- **How to use**: choose a scene preset, adjust the knobs and faders as needed → tap "Start". Double-tap a knob or fader to reset it.
+- **Common issues**: howling when monitoring is on → wear headphones, or turn monitoring off.
 
 ---
 
-## AI 实时变声
+## First-time setup flow
 
-位置：底栏 **变声** → 顶部切换到 **AI 变声**。
+1. **Agree to the instructions**: on first launch a data collection notice and disclaimer appear; read them and agree (you can choose whether to take part in anonymous statistics).
+2. **Grant microphone permission**: when you start voice changing or recording, allow recording as the system prompts.
+3. **Choose a runtime mode**: prepare Shizuku as described in the previous section and authorize it (or use ROOT mode); if neither is available for now, use Normal mode.
+4. **Get a voice**:
+   - In **Settings → Model repository**, tap "Add repository" and enter a repository address you trust (models.json links, GitHub repository home pages, and CNB repository addresses are supported).
+     When you add the official repository (address contains `Taocrypt/MicMask`), a notice appears once: the official repository's voices are maintained by the community and are for trial only, with no guarantee of voice changing quality; this project provides no additional voice models (especially unauthorized or copyrighted models). If you have an authorized voice, you are welcome to submit a PR to the repository, and you can also build your own repository following the repository spec. See the repository README for the full disclaimer.
+   - Go back to **Voice → AI voice changing** in the bottom bar and download a voice from the "Model repository" list; or tap "Import model" to import a model from your phone (see [Importing voices](#importing-voices)).
+5. **Set the scope**: **Settings → Voice settings → Scope**; the default "Automatic detection" is enough.
+6. **Start voice changing**: in **Voice → AI voice changing**, select a voice and tap "Start" on the top card.
+7. **Listen to it**: after voice changing starts, hold "Hold to record preview" to record a segment, release to play it back, and confirm the result; you can also turn on "Real-time monitoring" and listen through headphones.
 
-### 下载音色与模型仓库
+---
 
-- 页面下方「模型仓库」列出已添加仓库中的音色，可按「男声 / 女声 / 动漫 / 其他」分类、搜索、按仓库筛选。点击下载即可，下载完会出现在「本地音色」中。
-- **试听**（仓库提供了试听时才显示）：分类下方选「男声原素材」或「女声原素材」（会记住上次的选择），再点音色卡片上的「▶ 试听」，听同一段录音经这个音色转换后的效果，不用先下载整个音色。
-  - 卡片上写着「男声原素材 +12」这样的字样：后面的数字是生成试听时用的音调（半音）。男声素材配女声音色一般是 +12，女声素材配男声音色一般是 −12，同性别是 0；自己用时可以参照它设「音高偏移」。
-  - 右上角「▶ 原声」播转换前的录音，方便对比。
-  - 播放时显示进度，再点一次停止；同一时间只播一段，点别的试听或离开 AI 变声页、切到后台都会停。
-  - 试听用媒体音量在本机外放或耳机里播放，**不会送进麦克风**，变声进行中也能听（外放时麦克风可能收进去，建议戴耳机）。
-  - 第一次点会从仓库下载这一段（约 90 KB），校验 sha256 和大小后存在 App 缓存里，之后直接播；仓库更新了试听会自动重新下载。下载失败会提示原因，可以再点一次重试。添加了多个仓库时，同一段试听会在各仓库之间按顺序回退。
-  - 试听是仓库维护者按 App 默认参数离线生成的，和你手机上实时变声的效果（NEON / NPU 声码器、FCPE 音高、降噪、检索等设置）可能略有差别，仅供挑选音色参考。
-- 仓库在 **设置 → 模型仓库** 管理：
-  - 「添加仓库」：填写备注名（可空）和仓库地址或 models.json 链接。点保存时会先检查清单：红色 ✕ 表示用不了（打不开、是网页、JSON 格式错、缺字段、清单为空、已添加过），黄色 ⚠ 表示能用但不规范（音色 id 重复、没写 sha256 / size 等）；确认无误可点「仍然添加」。地址里多打的空格、中文标点、写错的协议头会自动修正。
-    - 打开时如果剪贴板里是别人分享的仓库文字或一个仓库链接，会自动填好（输入框下显示「已从剪贴板填入」）；已添加过的不填，提示「剪贴板里的仓库已添加」。
-    - 添加或改成非官方仓库时会先弹「添加非官方仓库」：第三方仓库的内容 MicMask 无法审核，确认「我已了解风险，继续添加」才会保存。
-  - 按住 ⋮⋮ 拖动排序，靠上的仓库优先；点一项可改备注名、删除，或「分享」「复制」给别人（对方复制后在「添加仓库」里自动填入）；右侧开关启用/停用。
-  - 「刷新全部」重新获取清单。获取中再点不会重复获取，刚获取完 10 秒内再点只提示稍后再试；获取成功后显示拿到几个音色，点「去查看」直接到 **变声 → AI 变声**。
-  - 可选的 FCPE 音高模型（AI 页「高级 → 推理后端 → 音高算法」）也从这里的仓库下载，不会随音色自动下载。
-- 仓库由社区维护，请只添加你信任、有权使用的仓库。
+## Real-time AI Voice
 
-### 本地音色
+Location: bottom bar **Voice Changer** → switch to **AI Voice** at the top.
 
-- 点一个音色即选中；**变声进行中也可以直接切换音色**，状态行会显示「正在切换到 X…」，切换完成后生效。声码器设为 NPU 时，会先在后台给新音色准备好 NPU 声码器（期间仍是旧音色出声，状态行显示「准备声码器…」），准备好后连同声码器一起换上，不再先用音质较粗的 CPU 整图过渡；最多等 20 秒，超时就先用 CPU 整图出声、准备好再换上。
-- 按住左侧 ⋮⋮ 拖动排序；右侧有「置顶 / 取消置顶」和三个图标：编辑（改显示名称）、分享（导出音色）、删除。
-- 带「兼容模式」标记的音色是直接导入的 w-okada 格式 ONNX，速度较慢（见[导入音色](#导入音色)）。
-- 打开「音色独立配置」后，名称下方的灰色小字里带「已配置」的音色已有自己的一套设置，见下面的[音色独立配置](#音色独立配置)。名称较长时会换行显示（最多 3 行）。
-- 音色超过 8 个时自动折叠：只显示前 6 个（当前选中的音色总会显示），下方点「展开全部」看全部、「收起」折回去。置顶的音色排在最前面，折叠时也看得到。
-- 「性能测试」按钮：约 1–2 分钟，实测本机后自动采用：档位设为自动，声码器（ORT / NEON / NPU）和 HuBERT 后端取最快，再在「两段合计不超过大核数」的范围里试几组特征 / 合成线程数取最稳的一组（按平时的跑法测：「允许测速比较核心分配」开着时绑大核；当前线程设置作为基线一起比较，串行的按两段耗时之和算）。声码器和 HuBERT 测完就弹窗显示采用了哪些设置，线程在后台接着试（按钮显示「试线程中…」，状态行显示正在试哪一组），试完自动采用最快的一组：结果窗口还开着就在窗口里更新，关掉了就弹一条提示，不会再弹一次窗。线程还在试时点「开始」，会等当前这一组测完、结束寻优后自动开始变声（按已测过的最快一组采用）；这期间不能换音色。测试时不要切到后台。天玑（联发科）机型上这个按钮做的是「联合测速」（用内置人声比较多组配置，见[高级参数](#高级参数)里的说明），下方另有「清除当前测速配置」。
+### Downloading voices and the model repository
 
-### 音色独立配置
+- The **Model repository** at the bottom of the page lists the voices in the repositories you have added. You can filter by category (Male voice / Female voice / Anime / Other), search, and filter by repository. Just tap download; when the download finishes the voice appears under **Local voices**.
+- **Preview** (shown only when the repository provides previews): below the categories, choose **Male source material** or **Female source material** (your last choice is remembered), then tap **▶ Preview** on a voice card to hear the same recording converted with that voice, without downloading the whole voice first.
+  - A card may read something like "Male source material +12": the number is the pitch (in semitones) used when the preview was generated. Male material with a female voice is usually +12, female material with a male voice usually −12, and same sex is 0; you can use it as a reference when setting **Pitch shift** for your own use.
+  - **▶ Original** in the top-right corner plays the recording before conversion, for easy comparison.
+  - Progress is shown during playback; tap again to stop. Only one clip plays at a time, and tapping another preview, leaving the AI Voice page, or switching to the background stops it.
+  - Previews play at media volume through the phone speaker or headphones and are **never sent to the microphone**; they can be heard even while voice changing is running (when using the speaker the microphone may pick them up, so headphones are recommended).
+  - The first tap downloads that clip from the repository (about 90 KB); after its sha256 and size are verified it is stored in the app cache and plays directly afterwards. If the repository updates a preview, it is downloaded again automatically. A failed download shows the reason, and you can tap again to retry. When several repositories are added, the same preview falls back from one repository to the next in order.
+  - Previews are generated offline by the repository maintainer using the app's default parameters, so they may differ slightly from real-time voice changing on your phone (NEON / NPU vocoder, FCPE pitch, noise reduction, retrieval and other settings). Use them only as a reference when choosing a voice.
+- Repositories are managed in **Settings → Model repository**:
+  - **Add repository**: enter a display name (optional) and the repository address or models.json link. When you tap save, the manifest is checked first: a red ✕ means it cannot be used (cannot be opened, is a web page, malformed JSON, missing fields, empty manifest, already added), and a yellow ⚠ means it works but is non-standard (duplicate voice IDs, missing sha256 / size, and so on); if everything checks out you can tap **Add anyway**. Extra spaces, Chinese punctuation, and mistyped protocol headers in the address are corrected automatically.
+    - When opened, if the clipboard contains repository text shared by someone else or a repository link, it is filled in automatically (the field shows "Filled from clipboard"); if it has already been added, nothing is filled and "Repository from clipboard already added" is shown.
+    - When adding or switching to an unofficial repository, an **Add unofficial repository** dialog appears first: MicMask cannot review third-party repository content, so nothing is saved until you confirm **I understand the risks, continue adding**.
+  - Press and hold ⋮⋮ to drag and reorder; repositories higher up take priority. Tap an entry to change its display name, delete it, or **Share** / **Copy** it for someone else (after they copy it, it is filled in automatically in **Add repository**). The switch on the right enables or disables it.
+  - **Refresh all** fetches the manifests again. Tapping again while a fetch is running does not start another one, and tapping within 10 seconds of finishing only shows a "try again later" message. On success it shows how many voices were fetched; tap **View** to go straight to **Voice Changer → AI Voice**.
+  - The optional FCPE pitch model (AI page **Advanced → Inference backend → Pitch algorithm**) is also downloaded from the repositories here; it is not downloaded automatically with voices.
+- Repositories are maintained by the community; only add repositories you trust and are entitled to use.
 
-**总开关（默认关闭）**：「AI → 高级」里「恢复默认」上方的「音色独立配置」开关。从 2.1.4-alpha.5 起默认关闭，升级上来的也是关闭。
+### Local voices
 
-- **关闭时**（和有这个功能之前一样）：所有音色共用同一套音高、增益、共振峰、检索等设置，换音色不会改这些值，也不弹配置提示；音色列表里不显示「已配置」；导出音色不附带配置（导出框里没有这一项）；导入带配置的音色包时，本机这个音色还没有配置就把它存下来（不套用），已经有了就保留本机的、不再询问；「恢复默认」只恢复这一套共用设置，不提供「同时清除所有音色的单独配置」。以前存下的每个音色的设置**保留不删**，再打开时还在（删除音色时它的设置仍会一起删除）。
-- **打开时**：当前音色有自己的设置就立即换上；还没有的话就以你此刻的设置为准，存为它的设置。之后按下面的规则工作。
-- **从打开改成关闭时**：保持此刻正在用的这套值（也就是关之前当前音色的设置）作为所有音色共用的设置。
+- Tap a voice to select it; **you can switch voices directly while voice changing is running**. The status line shows "Switching to X…" and the new voice takes effect once the switch completes. When the vocoder is set to NPU, the NPU vocoder for the new voice is prepared in the background first (the old voice keeps playing meanwhile and the status line shows "Preparing vocoder…"); once it is ready, the voice and its vocoder are swapped in together, with no intermediate period on the coarser CPU whole-graph path. The wait is at most 20 seconds; on timeout, playback starts on the CPU whole graph and switches over once ready.
+- Press and hold ⋮⋮ on the left to drag and reorder; on the right there is **Pin / Unpin** and three icons: edit (change display name), share (export voice), and delete.
+- Voices marked **Compatibility mode** are w-okada format ONNX files imported directly; they are slower (see [Importing voices](#importing-voices)).
+- With **Per-voice configuration** enabled, a voice whose grey subtext below the name includes **Configured** already has its own set of settings; see [Per-voice configuration](#per-voice-configuration) below. Long names wrap (up to 3 lines).
+- When there are more than 8 voices the list collapses automatically: only the first 6 are shown (the currently selected voice is always shown). Tap **Expand all** below to see them all, or **Collapse** to fold it back. Pinned voices come first and stay visible when collapsed.
+- **Performance test** button: takes about 1–2 minutes. After measuring the device it adopts settings automatically: the tier is set to auto, the fastest vocoder (ORT / NEON / NPU) and HuBERT backend are chosen, and then several combinations of feature / synthesis thread counts are tried within the limit "the two stages together do not exceed the number of big cores", picking the most stable one (measured the way you normally run: with **Allow speed test to compare core allocation** on, it binds to big cores; the current thread settings are compared as a baseline too, and serial stages are counted as the sum of their two durations). As soon as the vocoder and HuBERT tests finish, a dialog shows which settings were adopted while the thread trials continue in the background (the button shows "Trying threads…" and the status line shows which combination is being tried). When they finish, the fastest combination is adopted automatically: if the result window is still open it updates there, otherwise a notification appears and the window is not shown a second time. If you tap **Start** while threads are still being tried, voice changing begins automatically once the current combination finishes and the search ends (adopting the fastest combination measured so far); voices cannot be switched during this time. Do not switch to the background while testing. On Dimensity (MediaTek) devices this button performs a **joint speed test** (using built-in voices to compare multiple configurations; see the notes in [Advanced parameters](#advanced-parameters)), and there is a separate **Clear current speed-test configuration** below.
 
-打开后，每个音色单独记住自己的一套设置，换音色时自动换上：
+### Per-voice configuration
 
-- **按音色记住的**：音高偏移、音量增益、共振峰（含共振峰算法）、检索比例、无声段保护、响度跟随、音高算法（RMVPE / FCPE）、相位锁定。
-- **所有音色共用的**：档位、静音门限、特征 / 合成线程、声码器、NPU、输入 / 输出降噪、绑大核、调度诊断、后期效果等其余设置。
-- **切换音色时**：先把当前音色的设置存回它自己；新音色有自己的设置就自动加载，提示「已自动加载该音色的配置」；还没有的话就沿用上一个音色此刻的设置并存为它的起始设置，提示「该音色暂无单独配置，已沿用上一个音色的设置」。之后两个音色各改各的，互不影响。变声进行中切换也一样，新音色出声后设置即套上（相位锁定或检索比例与上一个音色不同、且用着测速配置时，会再重新加载一次，停顿约 1–3 秒）。
-- **「已配置」标记**：本地音色列表里，已有自己设置的音色在名称下方的小字（大小、「使用中」等那一行）里显示「已配置」。升级到这个版本后第一次打开，只有当前选中的音色会以你现在的设置建立配置，其他音色第一次被切到时再按上面的规则建立。
-- 删除音色时，它的设置一起删除。设置随「备份与恢复」一起备份。
-- 声线预设（普通变声 / 声卡页的 ★ 预设）只改普通变声的音调和效果，不影响 AI 变声各音色的设置。
+**Master switch (off by default)**: the **Per-voice configuration** switch above **Restore defaults** in **AI → Advanced**. It has been off by default since 2.1.4-alpha.5, and stays off when you upgrade.
 
-**恢复默认**（以下是开关打开时；关闭时见上面）：高级页底部的「恢复默认」会先弹确认框。确认后高级参数照旧恢复默认；当前音色的共振峰（含算法）、检索比例、无声段保护、响度跟随、相位锁定、音高算法回到默认值并存回当前音色，**音高偏移和音量增益不变**，其他音色的设置不动。确认框里勾选「同时清除所有音色的单独配置」（默认不勾）会删掉所有音色的设置，当前音色随即以上面恢复默认后的值（音高偏移和音量增益不变）重新建立自己的设置，之后调滑块照常记进去；「已配置」标签只留当前音色，其他音色之后被切到时按「沿用」重新建立。
+- **When off** (as before this feature existed): all voices share one set of pitch, gain, formant, retrieval and other settings; switching voices does not change these values, and no configuration prompt appears. **Configured** is not shown in the voice list. Exported voices do not carry a configuration (the export dialog has no such option). When importing a voice pack that includes a configuration, if this device has no configuration for that voice yet it is stored (but not applied); if one already exists the local one is kept without asking. **Restore defaults** only restores this shared set, and there is no **Also clear the individual configuration of all voices**. Settings previously stored per voice are **kept, not deleted**, and are still there when you turn the feature back on (deleting a voice still deletes its settings along with it).
+- **When on**: if the current voice already has its own settings they are applied immediately; if not, your settings at this moment are used as its settings. From then on the rules below apply.
+- **When switching from on to off**: the values currently in use (that is, the settings of the current voice before turning it off) are kept as the shared settings for all voices.
 
-**导出与导入**（以下是开关打开时）：分享（导出）音色时，「附带该音色的配置」默认关闭，需要时手动打开，才会把这个音色的设置一起写进导出包（音色还没有自己的设置时这个开关是灰的）。在另一台手机导入这个包时，设置会存为该音色的配置（导入的正是当前音色时立即套用）；如果那台手机上这个音色已经有不同的设置，会弹框让你选「覆盖」或「保留本机」。旧版 MicMask 导入新导出包时会忽略这份设置，不影响导入模型。
+With it on, each voice remembers its own set of settings, and they are applied automatically when you switch voices:
 
-### 音高偏移（半音）
+- **Remembered per voice**: pitch shift, volume gain, formant (including formant algorithm), retrieval ratio, unvoiced segment protection, loudness following, pitch algorithm (RMVPE / FCPE), and phase lock.
+- **Shared by all voices**: tier, silence threshold, feature / synthesis threads, vocoder, NPU, input / output noise reduction, big-core binding, scheduling diagnostics, post effects, and the remaining settings.
+- **When switching voices**: the current voice's settings are first saved back to it; if the new voice has its own settings they are loaded automatically, with "Configuration for this voice loaded automatically"; if not, the previous voice's settings at that moment are carried over and stored as its starting settings, with "This voice has no separate configuration yet; the settings of the previous voice are in use". After that the two voices change independently without affecting each other. The same applies when switching during voice changing: the settings are applied once the new voice starts playing (if phase lock or the retrieval ratio differs from the previous voice and a speed-test configuration is in use, it reloads once more, pausing about 1–3 seconds).
+- **The "Configured" marker**: in the local voice list, a voice that already has its own settings shows **Configured** in the small text below its name (the line with size, "In use", and so on). The first time you open this version after upgrading, only the currently selected voice gets a configuration from your current settings; other voices get one the first time you switch to them, following the rules above.
+- Deleting a voice deletes its settings too. Settings are included in **Backup and restore**.
+- Voice presets (the ★ presets on the Basic Voice / Sound Card pages) only change Basic Voice pitch and effects; they do not affect the per-voice settings of AI Voice.
 
-滑杆范围 -12 ～ +12 半音，提供三个快捷按钮：
+**Restore defaults** (the following applies when the switch is on; see above for when it is off): **Restore defaults** at the bottom of the Advanced page shows a confirmation dialog first. After you confirm, the advanced parameters are restored to their defaults as before; the current voice's formant (including algorithm), retrieval ratio, unvoiced segment protection, loudness following, phase lock, and pitch algorithm return to their default values and are saved back to the current voice, while **pitch shift and volume gain stay unchanged**, and other voices' settings are untouched. Checking **Also clear the individual configuration of all voices** in the dialog (unchecked by default) deletes every voice's settings; the current voice then rebuilds its own settings from the values restored above (pitch shift and volume gain unchanged), and slider changes are recorded in it as usual afterwards. Only the current voice keeps the **Configured** label; other voices rebuild theirs by "carrying over" when you next switch to them.
 
-| 按钮 | 值 | 适合 |
+**Export and import** (the following applies when the switch is on): when sharing (exporting) a voice, **Include this voice's configuration** is off by default; turn it on when needed so that the voice's settings are written into the export package (the switch is greyed out if the voice has no settings of its own yet). When the package is imported on another phone the settings are stored as that voice's configuration (and applied immediately if the voice being imported is the current one); if that phone already has different settings for the voice, a dialog lets you choose **Overwrite** or **Keep local**. Older MicMask versions ignore this configuration when importing a new export package, and the model import is unaffected.
+
+### Pitch shift (semitones)
+
+The slider ranges from -12 to +12 semitones and provides three shortcut buttons:
+
+| Button | Value | Suited to |
 | --- | --- | --- |
-| 男声→女声 | +12 | 男声用女声音色。偏低沉可 +12，偏尖可回到 +10 |
-| 同性别 | 0 | 你的声音与音色同性别。偏闷或偏尖时 ±1～3 微调 |
-| 女声→男声 | -12 | 女声用男声音色 |
+| Male→Female | +12 | A male voice using a female voice. Use +12 if it sounds too deep, go back to +10 if too shrill |
+| Same sex | 0 | Your voice and the voice are the same sex. Fine-tune by ±1–3 if it sounds muffled or shrill |
+| Female→Male | -12 | A female voice using a male voice |
 
-+4 ～ +9 介于两者之间，适合中性声线或想要少年 / 低沉女声的效果。
++4 to +9 fall in between and suit an androgynous voice, or a boyish / deep female voice effect.
 
-### 音量增益
+### Volume gain
 
-对方听着太小声就调高；声音发炸、破音就调低。开着变声也能实时调，点「重置」恢复。
+Raise it if the other person hears you too quietly; lower it if the sound is harsh or distorted. It can be adjusted in real time while voice changing is on; tap **Reset** to restore it.
 
-### 后期效果
+### Post effects
 
-位置：AI 变声页「音量增益」下面。三选一，默认 **无**：
+Location: below **Volume gain** on the AI Voice page. Choose one of three; the default is **None**:
 
-- **无**：AI 输出不再加效果（和以前一样）。
-- **普通变声**：套用「普通变声」页当前的音色参数（厚度、清晰度、明亮度、去闷、沙哑、空间感、底噪抑制，以及所选声线预设里的其他效果）。**只用音色，不含音调**——普通变声的「音调」和音量增益都不参与，音高请用 AI 页的「音高偏移」，音量用 AI 页的「音量增益」。
-- **虚拟声卡**：套用「虚拟声卡」页当前的全部旋钮推子（混响、回声、均衡、压限等），音量在声卡的输出之上再加 AI 页的「音量增益」。
+- **None**: no effect is added to the AI output (as before).
+- **Basic Voice**: applies the current voice parameters from the **Basic Voice** page (thickness, clarity, brightness, de-muffle, rasp, space, noise floor suppression, and the other effects in the selected voice preset). **Only the voice is used, not the pitch** — Basic Voice's **Pitch** and volume gain do not take part; use **Pitch shift** on the AI page for pitch and **Volume gain** on the AI page for volume.
+- **Virtual Sound Card**: applies all current knobs and faders on the **Virtual Sound Card** page (reverb, echo, EQ, compression, and so on); the volume is the sound card output plus **Volume gain** from the AI page.
 
-不另设参数：选中后下面会显示正在套用的预设名，点「去调参 ›」跳到对应页调整（只切页面，不会切换变声方式）。AI 变声中切换选项、或在对应页改参数，都**即时生效**，不会重新加载模型。
+There are no separate parameters: once selected, the name of the preset being applied is shown below; tap **Adjust parameters ›** to jump to the corresponding page (this only switches pages and does not change the voice-changing mode). Switching options during AI voice changing, or changing parameters on the corresponding page, takes effect **immediately** without reloading the model.
 
-- 如果所选来源开着**噪声门**（底噪抑制），会提示「可能切字尾」：AI 输出的字尾比较轻，容易被噪声门切掉；不需要的话到对应页把噪声门调到最左（关）。不会自动替你关。
-- 悬浮窗在 AI 模式下有「后期」按钮：每点一下在「后期」（无）→「普通」（普通变声）→「声卡」（虚拟声卡）之间循环，按钮文字就是当前选项，亮色表示正在套用。选了「普通」或「声卡」时，音色那一行下面会多一行对应的预设（含自建 ★ 预设），点一下即时套到 AI 输出。
-- **不支持**：普通模式（无 Shizuku，「录一句放一句」）和传音「为对方变声」（替对方变声的那一端）不使用后期效果。Shizuku、ROOT、系统权限模式（含进程内供音）都支持。
-- 设置会随「备份与恢复」一起备份。
+- If the selected source has the **noise gate** (noise floor suppression) on, a "may cut word endings" hint appears: the endings of the AI output are relatively quiet and are easily cut off by the noise gate; if you do not need it, turn the noise gate all the way left (off) on the corresponding page. It is not turned off for you automatically.
+- In AI mode the floating window has a **Post** button: each tap cycles through **Post** (None) → **Basic** (Basic Voice) → **Sound card** (Virtual Sound Card); the button text is the current option, and a highlighted color means it is being applied. With **Basic** or **Sound card** selected, an extra row with the matching presets (including your own ★ presets) appears below the voice row; tap one to apply it to the AI output immediately.
+- **Not supported**: Basic mode (no Shizuku, "record a sentence, play a sentence") and the **Voice for the other party** side of call relay (the end that changes the other party's voice) do not use post effects. Shizuku, ROOT, and system permission modes (including in-process audio supply) all support it.
+- The setting is included in **Backup and restore**.
 
-### 高级参数
+### Advanced parameters
 
-点「高级 展开 ▾」。修改过的项目会显示「已自定义」，「恢复默认」一键还原（含收起的实验功能；先弹确认框，音高和增益不变；「音色独立配置」打开时音色相关几项只恢复当前音色，见[音色独立配置](#音色独立配置)）。
+Tap **Advanced Expand ▾**. Items you have changed show **Customized**, and **Restore defaults** resets them all at once (including collapsed experimental features; a confirmation dialog appears first, and pitch and gain are unchanged; with **Per-voice configuration** on, the voice-related items are only restored for the current voice — see [Per-voice configuration](#per-voice-configuration)).
 
-展开后按功能分成四组，常用的在前、组内也按常用程度排：
+When expanded, the items are grouped into four sections by function, with the commonly used ones first, and within each section also ordered by how often they are used:
 
-| 分组 | 包含（从上到下） |
+| Group | Contains (top to bottom) |
 | --- | --- |
-| 性能与延迟 | 档位、特征线程 / 合成线程 |
-| 音质与音色 | 静音门限、检索比例（index）、无声段保护、输入降噪、输出降噪、检索条数上限（导入时） |
-| 推理后端 | 声码器（天玑 / 骁龙多一个「NPU」）、音高算法、「HuBERT / 音高用 NPU」（骁龙、天玑都有）和 NPU 组件（只在骁龙平台显示） |
-| 实验功能（默认收起） | 调度诊断（调度方式、输入积压处理、推理绑大核、性能提示收紧目标（ADPF）、NPU 校验不够时退 NEON）、响度跟随、共振峰、相位锁定、首句缓冲保护（实验，只在骁龙显示）、NEON 合并计算（实验）、实验：CPU／NEON 联合测速（只在非天玑机型走 PR #3 调度时显示）。收起时如果其中有改动，标题旁会显示「已自定义」 |
+| Performance and latency | Tier, feature threads / synthesis threads |
+| Sound quality and voice | Silence threshold, retrieval ratio (index), unvoiced segment protection, input noise reduction, output noise reduction, retrieval entry limit (on import) |
+| Inference backend | Vocoder (Dimensity / Snapdragon have an extra **NPU**), pitch algorithm, **HuBERT / pitch on NPU** (available on both Snapdragon and Dimensity), and NPU components (shown only on Snapdragon) |
+| Experimental features (collapsed by default) | Scheduling diagnostics (scheduling mode, input backlog handling, bind inference to big cores, tighten performance hint target (ADPF), fall back to NEON when NPU validation is insufficient), loudness following, formant, phase lock, first-sentence buffer protection (experimental, Snapdragon only), NEON merged computation (experimental), experimental: joint CPU/NEON speed test (shown only on non-Dimensity devices using PR #3 scheduling). If any of these is changed while collapsed, **Customized** appears next to the title |
 
-下面按项说明。
+Each item is described below.
 
-**档位**
+**Tier**
 
-| 档位 | 说明 |
+| Tier | Description |
 | --- | --- |
-| 自动（默认） | 按测速选能跑稳的最低延迟档，频繁断音时自动降到省电档 |
-| 高级 0.25s | 比标准再快约 0.1 秒：用标准档模型每 0.25 秒推一次，算力多约 20%，只建议高端旗舰；跟不上会自动退回标准 0.3s |
-| 标准 0.3s | 延迟最低；手机跟不上会断音，且**不会自动降档** |
-| 省电 0.5s | 延迟多约 0.2 秒，更省算力，发热少 |
+| Auto (default) | Picks the lowest-latency tier that runs stably based on the speed test, and drops to the power-saving tier automatically when audio keeps breaking up |
+| Advanced 0.25s | About 0.1 seconds faster than standard: runs the standard-tier model once every 0.25 seconds, using about 20% more compute; recommended only for high-end flagships; falls back to standard 0.3s automatically if it cannot keep up |
+| Standard 0.3s | Lowest latency; if the phone cannot keep up the audio breaks up, and it **does not drop tiers automatically** |
+| Power saving 0.5s | About 0.2 seconds more latency, less compute, and less heat |
 
-> 自动降档：在「自动」档下，如果推理持续跟不上（例如手机发热降频、App 被切到后台导致 CPU 降频），会自动切到省电 0.5s 档以避免断音。
+> Automatic tier drop: in **Auto** tier, if inference continuously cannot keep up (for example the phone throttles from heat, or the app being in the background causes CPU throttling), it switches automatically to the power-saving 0.5s tier to avoid breakups.
 >
-> 降档后会先「试用」一会儿，比较 0.5s 档是否真的更跟得上：更慢或断流更多就切回原档。试用期间如果你正好没怎么说话（凑不够连续的说话段，比不出来），以前一律切回原档；现在会先看原档在试用前是不是已经持续跟不上（最近的推理块里有一半以上超过块长，或者近一分钟断流 / 丢块 3 次以上且四分之一以上的块超过块长），是的话就保留 0.5s 档，不再切回去。
+> After dropping, the 0.5s tier is trialed for a while to compare whether it really keeps up better: if it is slower or has more dropouts, the original tier is restored. If you happen not to talk much during the trial (not enough continuous speech to compare), it used to always restore the original tier; now it first checks whether the original tier was already consistently failing before the trial (more than half of the recent inference blocks exceeded the block length, or in the last minute there were 3 or more dropouts / lost blocks and more than a quarter of the blocks exceeded the block length). If so, the 0.5s tier is kept and it does not switch back.
 >
-> 同一次变声里已经降档成功的，之后在「高级」里改参数（比如线程、NEON 合并计算）需要重新加载模型时，会直接沿用 0.5s 档，不再从 0.3s 重新开始、再卡一阵才降下来；点「停止」结束这次变声（或换音色）后恢复按测速结果选档。日志里分别记作「RVC_TIER_TRIAL action=KEEP reason=insufficient-speech-standard-overloaded」和「RVC_TIER_RESUME」。
+> If a tier drop has already happened in the current session, later parameter changes in **Advanced** (such as threads or NEON merged computation) that require reloading the model reuse the 0.5s tier directly, instead of starting again from 0.3s and stuttering for a while before dropping. After you tap **Stop** to end the session (or switch voices), tier selection returns to the speed-test result. These are logged as "RVC_TIER_TRIAL action=KEEP reason=insufficient-speech-standard-overloaded" and "RVC_TIER_RESUME" respectively.
 
-**静音门限**：低于它的声音不送进模型（省电、去底噪）。默认 -60。开头的字被吞就调低，环境吵、有杂音就调高。
+**Silence threshold**: sound below it is not sent to the model (saves power, removes the noise floor). Default -60. Lower it if the beginning of words gets swallowed; raise it if the environment is noisy or has background noise.
 
-**检索比例（index）**：0 为关闭，默认 0.3。越高越像原音色、口音和原声漏出越少，但咬字可能变糊。只有导入时带了 `.index` 检索索引的音色才能调；没有索引会提示「当前音色没有检索索引」。
+**Retrieval ratio (index)**: 0 turns it off; default 0.3. Higher values sound more like the original voice and let less accent or original voice leak through, but articulation may become blurrier. It can only be adjusted for voices imported with an `.index` retrieval index; without an index, "This voice has no retrieval index" is shown.
 
-**无声段保护**：0–0.5，默认 0.33，0.5 为关闭。检索开着时，没有音高的字头、辅音和呼吸声少用检索特征、多保留原来的特征，减少咬字发糊、气声被「唱」出音调；越小保护越强。检索比例为 0 时不起作用。拖动松手即生效，不用重新加载。文件变声的「无声段保护」是另一个独立设置，两边互不影响。
+**Unvoiced segment protection**: 0–0.5, default 0.33, with 0.5 turning it off. When retrieval is on, unvoiced word onsets, consonants, and breath sounds use fewer retrieval features and keep more of their original features, reducing blurry articulation and breathy sounds being "sung" with a pitch; smaller values mean stronger protection. It has no effect when the retrieval ratio is 0. It takes effect when you release the drag; no reload is needed. **Unvoiced segment protection** in file voice conversion is a separate setting, and the two do not affect each other.
 
-**输入降噪 / 输出降噪**（实验功能，默认都关）：输入降噪在送进模型前先压掉持续的底噪（风扇、电流声），免得被模型「唱」出来，改用无障碍录音后系统降噪不生效时尤其有用；输出降噪对变声后的声音再降一次噪，去掉合成出来的嘶声，可能让声音略发闷。两项都可以在变声中直接开关。这两项与「设置 → 变声设置」里的「降噪模式」（系统回声消除 + 降噪）是两回事。
+**Input noise reduction / Output noise reduction** (experimental, both off by default): input noise reduction suppresses continuous background noise (fans, electrical hum) before it reaches the model, so the model does not "sing" it; it is especially useful after switching to accessibility recording, where system noise reduction no longer applies. Output noise reduction removes hiss from the converted sound a second time, which may make the voice slightly muffled. Both can be toggled during voice changing. They are separate from **Noise reduction mode** (system echo cancellation + noise reduction) in **Settings → Voice changer settings**.
 
-**检索条数上限（导入时）**：导入 `.index` 时最多保留多少条检索向量，可选 1 万（默认）/ 3 万 / 全部。越多越像原音色，占内存也越多（v2 约每 1 万条 30 MB）；「全部」会按本机内存自动限制。只影响之后的导入，改了要重新导入 `.index` 才生效，导入完成的提示里会显示实际保留了多少条。
+**Retrieval entry limit (on import)**: the maximum number of retrieval vectors kept when importing an `.index`: 10,000 (default) / 30,000 / All. More entries sound more like the original voice and use more memory (v2 uses about 30 MB per 10,000 entries); **All** is limited automatically according to the device's memory. It only affects later imports, so after changing it you have to re-import the `.index` for it to apply; the import completion message shows how many entries were actually kept.
 
-**特征线程 / 合成线程**分别控制提取人声特征和合成声音用几个线程，下方会显示「本机系统报告 N 个可用核心」。保持默认 3 / 4 时，App 会按本机核心自动调小（两段合计不超过「大核数 + 1」），一般不用改。要手动改的话：两段同时在跑，**加起来别超过大核数**，否则会挤到小核上反而更慢；拿不准就点「性能测试」让它比较。手动设的值照用、不再自动调整。变声中调整档位或线程会重新加载模型，停顿几秒。
+**Feature threads / Synthesis threads** control how many threads are used to extract voice features and to synthesize sound respectively; **The system reports N available cores** is shown below. With the defaults of 3 / 4, the app lowers them automatically according to the device's cores (the two stages together do not exceed "number of big cores + 1"), so you normally do not need to change them. To set them manually: both stages run at the same time, so **their sum should not exceed the number of big cores**, otherwise work spills onto the little cores and actually becomes slower; if unsure, tap **Performance test** and let it compare. Manually set values are used as-is and no longer adjusted automatically. Changing the tier or threads during voice changing reloads the model, causing a pause of a few seconds.
 
-天玑机型可在「AI → 性能测试」以同一段内置人声比较 CPU 与 NEON。按当前音色、模型版本和可用核心保存结果。请在停止变声时测速。其他平台默认不需要它，原有性能测试照常使用；想试的话展开「高级 → 实验功能」，在「实验：CPU／NEON 联合测速（默认不需要）」里点「CPU／NEON 实验测速」，同一处可清除结果（天玑机型的「清除当前测速配置」在「性能测试」下方）。首次单测只用于筛选，最后按连续出声、待混音积压和吞吐选档。
+On Dimensity devices, **AI → Performance test** compares CPU and NEON using the same built-in voice. Results are saved per current voice, model version, and available cores. Run the test while voice changing is stopped. Other platforms do not need it by default and keep using the original performance test; if you want to try it, expand **Advanced → Experimental features** and tap **CPU/NEON experimental speed test** under **Experimental: joint CPU/NEON speed test (not needed by default)**, where the results can also be cleared (on Dimensity devices **Clear current speed-test configuration** is below **Performance test**). The single test run first is only used for screening; the final tier is chosen by continuous output, pending-mix backlog, and throughput.
 
-测出的配置只跟档位、特征 / 合成线程、「允许测速比较核心分配」、声码器（含 HuBERT NPU、NEON 合并计算）、检索开或关、模型版本有关：改这些会作废配置、重新加载。静音门限、检索比例、响度跟随、共振峰、相位锁定、降噪、声纹门限 / 声纹聚焦、回声消除、录音源和音高算法都可以在变声中直接调，不会作废配置。有测速配置时变声中换音色也是无缝热切换：新音色没测过就沿用当前配置，测过且结果不同才停一下按新配置重载。升级 App 不会让测速结果失效，系统更新或 ONNX Runtime 版本变化后才需要重测（例外：本版调整了测速规则，升级后之前的测速配置会失效一次，App 会提示，需要时重新测速）。
+The measured configuration depends only on the tier, feature / synthesis threads, **Allow speed test to compare core allocation**, the vocoder (including HuBERT NPU and NEON merged computation), whether retrieval is on, and the model version: changing these invalidates the configuration and reloads. Silence threshold, retrieval ratio, loudness following, formant, phase lock, noise reduction, voiceprint threshold / voiceprint focus, echo cancellation, recording source, and pitch algorithm can all be adjusted during voice changing without invalidating the configuration. With a speed-test configuration, switching voices during voice changing is also a seamless hot swap: a voice that has not been tested reuses the current configuration, and only when it has been tested with a different result does it pause and reload with the new configuration. Upgrading the app does not invalidate speed-test results; only a system update or a change in ONNX Runtime version requires retesting (exception: this version changed the speed-test rules, so previous speed-test configurations are invalidated once after upgrading; the app notifies you and you can retest if needed).
 
-「AI → 高级 → 实验功能」里的「NEON 合并计算（实验）」（配合「推理后端 → 声码器」使用）默认关闭，一般不需要打开。它把合成声音的几步计算合成一步，可能少卡一点、延迟低一点。选「自动」或「NEON」、设备支持 FP16 且声音校验通过时生效。设备不支持或校验失败时会回退。界面中的块长、推理耗时和待混音时间各自独立，开口到目标端收音的延迟需要两端录音才能测到。
+**NEON merged computation (experimental)** in **AI → Advanced → Experimental features** (used with **Inference backend → Vocoder**) is off by default and generally does not need to be turned on. It merges several steps of sound synthesis into one, which may reduce stuttering a little and lower latency slightly. It applies when **Auto** or **NEON** is selected, the device supports FP16, and audio validation passes. It falls back if the device does not support it or validation fails. The block length, inference time, and pending-mix time in the interface are independent of one another; the latency from speaking to the other end receiving audio can only be measured by recording on both ends.
 
-「AI → 高级 → 实验功能」里的「首句缓冲保护（实验）」只在骁龙手机上显示，默认关闭，是所有音色共用的设置（不按音色记住）。静音一段时间后开口、第一句被吞时可以试试：静音期间输出缓冲多留一点（约「特征 + 合成」耗时再加 70 ms，最多一个块长），第一句推理晚到时不至于断流。代价是静音后开口的延迟略增加，最多约一个块长。即时生效；「恢复默认」会把它关掉。日志「音色参数」行末尾带「首句缓冲保护=开 / 关」。
+**First-sentence buffer protection (experimental)** in **AI → Advanced → Experimental features** is shown only on Snapdragon phones, is off by default, and is shared by all voices (not remembered per voice). Try it if the first sentence gets swallowed after you start speaking following a period of silence: during silence the output buffer keeps a little more (about the "feature + synthesis" time plus 70 ms, up to one block length), so a late first inference does not cause a dropout. The cost is a slightly higher latency when speaking after silence, at most about one block length. It takes effect immediately; **Restore defaults** turns it off. The "voice parameters" log line ends with "first-sentence buffer protection = on / off".
 
-**调度诊断**（2.1.1-alpha.31 起，在「高级 → 实验功能」里）：排查卡顿、延迟变大、咬字变差用，一般不需要动。**骁龙和天玑的默认不同**：
+**Scheduling diagnostics** (since 2.1.1-alpha.31, in **Advanced → Experimental features**): for troubleshooting stuttering, increased latency, and poor articulation; it normally does not need to be touched. **Defaults differ between Snapdragon and Dimensity**:
 
-| 项 | 骁龙等（非天玑）默认 | 天玑默认 |
+| Item | Snapdragon and others (non-Dimensity) default | Dimensity default |
 | --- | --- | --- |
-| 调度方式 | 自动 → 27 版调度 | 自动 → PR #3 调度 |
-| 输入积压处理 | 关 | 3 块 |
-| 推理绑大核 | 开（27 版调度下生效） | 开（PR #3 调度平时不用，交给系统） |
-| 性能提示收紧目标（ADPF） | 关（目标为整块） | 开（块长 60%） |
-| NPU 校验不够时退 NEON | 关 | 开（天玑只在声码器选 NPU 时起作用） |
+| Scheduling mode | Auto → 27 scheduling | Auto → PR #3 scheduling |
+| Input backlog handling | Off | 3 blocks |
+| Bind inference to big cores | On (takes effect under 27 scheduling) | On (not used under PR #3 scheduling normally; left to the system) |
+| Tighten performance hint target (ADPF) | Off (target is the whole block) | On (60% of block length) |
+| Fall back to NEON when NPU validation is insufficient | Off | On (on Dimensity it only applies when the vocoder is set to NPU) |
 
-- **调度方式**：自动 / 27 版调度 / PR #3 调度。「27 版调度」和 2.1.1-alpha.27 一样：绑大核、按 alpha.27 的规则分配线程；处理跟不上时丢掉这一块、补一段静音（延迟不会越积越多）；不使用测速配置；注入侧不做 PR #3 的录音静音裁剪和起播缓冲。「PR #3 调度」是天玑优化：交给系统调度、使用联合测速配置、录音积压与起播缓冲处理、过载保护。alpha.28–30 里骁龙也走了 PR #3 的部分改动，有用户反馈骁龙延迟变大、咬字变差，所以从 alpha.31 起骁龙默认回到 27 版调度。改调度方式会重新加载模型；改成 27 版调度后天玑的「性能测试」也回到旧的测速，测速配置不再使用（不会删除，换回 PR #3 调度后照常使用）。
-- **输入积压处理**：推理跟不上、录音越积越多时怎么办。关 = 不处理（27 版行为；PR #3 调度下延迟可能越来越大）。1.5 块 / 3 块 = 积压超过 1.5 块 / 3 块时，先压缩积压里的句间停顿（只删低于静音门限、长于 0.2 秒的停顿，每段两头各留 60 ms），还超过上限才丢最旧的说话段（接缝处有很短的淡出淡入）。静音门限保持 -60 dB 而环境有底噪时，停顿往往高于门限、压不掉，这时只能丢说话段；把静音门限调到 -45～-40 dB 能让压缩停顿起作用。
-- **推理绑大核**、**ADPF**、**NPU 校验不够时退 NEON**：见下面各项。默认值跟着「实际生效的调度方式」走：例如在骁龙上强制选「PR #3 调度」，没单独改过的这几项就按天玑那一列的默认。「恢复默认」会把这几项一起还原为自动和本机默认。
+- **Scheduling mode**: Auto / 27 scheduling / PR #3 scheduling. **27 scheduling** is the same as 2.1.1-alpha.27: binds to big cores and allocates threads by alpha.27's rules; when processing cannot keep up it drops that block and fills in a stretch of silence (latency does not accumulate); it does not use the speed-test configuration; and on the injection side it does none of PR #3's recording silence trimming or start buffer handling. **PR #3 scheduling** is a Dimensity optimization: it leaves scheduling to the system, uses the joint speed-test configuration, handles recording backlog and start buffering, and provides overload protection. In alpha.28–30, Snapdragon also went through part of the PR #3 changes, and users reported higher latency and worse articulation on Snapdragon, so from alpha.31 Snapdragon defaults back to 27 scheduling. Changing the scheduling mode reloads the model; after switching to 27 scheduling, Dimensity's **Performance test** also returns to the old speed test and the speed-test configuration is no longer used (it is not deleted, and is used again after switching back to PR #3 scheduling).
+- **Input backlog handling**: what to do when inference cannot keep up and recordings pile up. Off = do nothing (27 behavior; under PR #3 scheduling latency may keep growing). 1.5 blocks / 3 blocks = when the backlog exceeds 1.5 / 3 blocks, first compress the pauses between sentences in the backlog (only pauses below the silence threshold and longer than 0.2 seconds are removed, keeping 60 ms at each end of a segment), and only drop the oldest speech segments if it still exceeds the limit (with a very short fade-out and fade-in at the seam). If the silence threshold stays at -60 dB in an environment with a noise floor, pauses are often above the threshold and cannot be compressed, so only speech segments can be dropped; setting the silence threshold to -45 to -40 dB lets pause compression work.
+- **Bind inference to big cores**, **ADPF**, and **Fall back to NEON when NPU validation is insufficient**: see the individual items below. Their defaults follow the **scheduling mode actually in effect**: for example, if you force **PR #3 scheduling** on a Snapdragon device, these items that you have not changed separately use the defaults in the Dimensity column. **Restore defaults** resets these items together to auto and the device defaults.
 
-**推理绑大核（允许测速比较核心分配）**（原「推理绑大核」，同一个设置项，升级后开关状态沿用，默认开）管两件事。平时（没有测速配置时）：开着就把推理固定在大核上，和 alpha.27 及以前一样，减少被调度到小核导致的卡顿，下次开始变声生效；走 PR #3 调度时（天玑默认）平时仍交给系统安排（另有自动调整）。alpha.28、alpha.29 里这一步没有生效，现已恢复。测速时：开着才会在性能测试（天玑）和「CPU／NEON 实验测速」里顺带比较「固定在较快的核心上」「特征、合成分开用不同核心」和系统调度，非天玑机型还会把「平时的绑大核」本身作为一个候选（测出的配置至少不比平时差），哪种更稳就存进测速配置；有测速配置时按配置里的核心分配来。关掉就全部交给系统调度，原有测速配置不再适用。分不出大小核（例如全是性能核的芯片）时也使用系统调度。
+**Bind inference to big cores (allow speed test to compare core allocation)** (formerly **Bind inference to big cores**; the same setting, whose switch state carries over after upgrading, on by default) controls two things. Normally (when there is no speed-test configuration): when on, inference is pinned to big cores, as in alpha.27 and earlier, reducing stutter caused by being scheduled onto little cores; it takes effect the next time voice changing starts. Under PR #3 scheduling (the Dimensity default) it is still normally left to the system (with automatic adjustment on top). This step did not take effect in alpha.28 and alpha.29 and is now fixed. During the speed test: only when on do the performance test (Dimensity) and **CPU/NEON experimental speed test** also compare "pinned to the faster cores", "different cores for features and synthesis", and system scheduling, and on non-Dimensity devices "the usual big-core binding" itself is also a candidate (so the measured configuration is at least no worse than usual); whichever is more stable is stored in the speed-test configuration, and with a configuration the core allocation from it is used. When off, everything is left to system scheduling and an existing speed-test configuration no longer applies. When big and little cores cannot be distinguished (for example a chip with only performance cores), system scheduling is used too.
 
-**声码器**：合成器最后一段的运行方式。
+**Vocoder**: how the final stage of the synthesizer runs.
 
-| 选项 | 说明 |
+| Option | Description |
 | --- | --- |
-| 自动（默认） | 实测几种方式，取最快的 |
-| ORT | 整图用 ONNX Runtime 在 CPU 上跑，兼容性最好 |
-| NEON | 原生 fp16 内核，需要 CPU 支持 ARMv8.2 半精度指令 |
-| NPU | 交给骁龙 NPU；每个音色首次使用要先编译，出错自动改用 CPU。只在骁龙平台显示。天玑（Android 12 及以上）上是天玑 NPU（测试中，不用下载组件，见下） |
+| Auto (default) | Tests several methods and picks the fastest |
+| ORT | Runs the whole graph with ONNX Runtime on the CPU; best compatibility |
+| NEON | Native fp16 kernel; requires a CPU with ARMv8.2 half-precision instructions |
+| NPU | Runs on the Snapdragon NPU; each voice must be compiled the first time it is used, and it falls back to the CPU on error. Shown only on Snapdragon. On Dimensity (Android 12 and above) this is the Dimensity NPU (in testing; no component download needed, see below) |
 
-NPU 每个音色首次使用时会和原模型对比一次声音（校验）。差得太多（低于 15 dB）就不用 NPU，按原来的方式改用 CPU；差一点（15–20 dB）时，如果开着「NPU 校验不够时退 NEON」（调度诊断里，PR #3 调度默认开、27 版调度默认关），先试 NEON，加载时测得跟得上（合成耗时不超过块长的 75%）就用 NEON，音质和原模型几乎一样，只是 CPU 负载更高；跟不上才用 ORT 整图。这两种情况状态行下方都会多一行提示，用 ORT 整图时会写明「音质可能下降」。
+The first time each voice uses the NPU, its audio is compared once with the original model (validation). If it differs too much (below 15 dB) the NPU is not used and the CPU is used as before; if it differs somewhat (15–20 dB), and **Fall back to NEON when NPU validation is insufficient** is on (in scheduling diagnostics; on by default under PR #3 scheduling, off by default under 27 scheduling), NEON is tried first, and if it measures as keeping up while loading (synthesis time no more than 75% of the block length) NEON is used — audio quality is almost the same as the original model, only with higher CPU load; if it cannot keep up, the ORT whole graph is used. In both cases an extra hint line appears below the status line, and when the ORT whole graph is used it says "audio quality may drop".
 
-**性能提示收紧目标（ADPF）**（调度诊断里；27 版调度默认关、PR #3 调度默认开）：变声时会告诉系统「每块推理希望多久做完」，系统据此调节 CPU 频率。开着时目标是块长的 60%（标准档 180 ms），系统更少因为「还有余量」而主动降频，手机发热时还留着余量；关掉恢复旧版的整块（300 ms），可能更省电，但更容易跟不上。即时生效，不影响测速配置。系统版本低于 Android 12 时这一项不起作用。
+**Tighten performance hint target (ADPF)** (in scheduling diagnostics; off by default under 27 scheduling, on by default under PR #3 scheduling): during voice changing the app tells the system "how long each block's inference should take", and the system adjusts CPU frequency accordingly. When on, the target is 60% of the block length (180 ms in the standard tier), so the system is less likely to downclock on its own because "there is still headroom", and headroom remains when the phone heats up; turning it off restores the old whole block (300 ms), which may save more power but is more likely to fall behind. It takes effect immediately and does not affect the speed-test configuration. This item has no effect on system versions below Android 12.
 
-**音高算法**：RMVPE（默认）或 FCPE。
+**Pitch algorithm**: RMVPE (default) or FCPE.
 
-| 选项 | 说明 |
+| Option | Description |
 | --- | --- |
-| RMVPE（默认） | 最稳，和大多数 RVC 音色训练时用的一致 |
-| FCPE | 提取音高更快（主机实测约为 RMVPE 的 1/4，手机上预计每块省 25–40 ms）、模型只有约 15 MB，冷启动更快；判音高的方式和 RMVPE 不完全一样，个别音色可能听起来略有不同（音调起伏、气声），不满意就切回 RMVPE |
+| RMVPE (default) | Most stable, and the same as what most RVC voices are trained with |
+| FCPE | Extracts pitch faster (about 1/4 of RMVPE in host tests, estimated to save 25–40 ms per block on phones), the model is only about 15 MB, and cold start is faster; its way of judging pitch is not exactly the same as RMVPE, so some voices may sound slightly different (pitch contour, breathiness) — switch back to RMVPE if you are not satisfied |
 
-第一次选 FCPE 会提示下载模型（约 15 MB，MIT 许可，来自 [CNChTu/FCPE](https://github.com/CNChTu/FCPE)，由 MicMask 转成 ONNX 并量化）。和 HuBERT / RMVPE 基础模型一样，FCPE 只从你在 **设置 → 模型仓库** 添加的仓库下载（官方仓库已提供；多个仓库时靠上的优先，下不了再试下一个），下载后校验完整性，只存在本机；还没添加仓库、或已添加的仓库里没有 FCPE 时会提示先去添加官方模型仓库，仍用 RMVPE。不想要了可以点「删除 FCPE 模型」（会切回 RMVPE）。变声中切换即时生效，不停顿、不重新加载音色；如果变声中刚下载完，App 会先把模型补交给注入进程再切换。FCPE 模型缺失或加载失败时自动用 RMVPE，日志里会写明。只影响实时变声（含录播 / 传音代为变声），文件变声仍用 RMVPE。
+The first time you select FCPE you are prompted to download the model (about 15 MB, MIT licensed, from [CNChTu/FCPE](https://github.com/CNChTu/FCPE), converted to ONNX and quantized by MicMask). Like the HuBERT / RMVPE base models, FCPE is downloaded only from repositories you added in **Settings → Model repository** (the official repository already provides it; when several are added the higher one takes priority, and the next is tried if that fails). After download its integrity is verified and it is stored only on the device. If no repository has been added yet, or the added repositories do not have FCPE, you are prompted to add the official model repository first, and RMVPE is still used. If you no longer want it, tap **Delete FCPE model** (which switches back to RMVPE). Switching during voice changing takes effect immediately, with no pause and no voice reload; if the download finishes during voice changing, the app hands the model to the injection process before switching. If the FCPE model is missing or fails to load, RMVPE is used automatically and the log says so. It only affects real-time voice changing (including recording playback / call relay voice conversion); file voice conversion still uses RMVPE.
 
-**天玑 NPU 声码器**（2.1.4-alpha.7 起，测试中）：天玑机型选「NPU」时，合成器最后一段交给天玑 NPU，用的是 Google LiteRT 和随 App 带的联发科运行时，不用另外下载。每个音色（和每种块长）第一次用时，App 会先在手机上生成模型并编译（约 5 秒），再和原模型对比一次声音，规则与骁龙相同；之后从缓存加载，不到 1 秒。生成失败、编译失败或对比不通过，都会自动改用 NEON / ORT，状态行照常显示用的是哪种声码器。测试阶段「自动」不会选天玑 NPU，只有手动选「NPU」才用；遇到问题请导出日志反馈。
+**Dimensity NPU vocoder** (since 2.1.4-alpha.7, in testing): when **NPU** is selected on a Dimensity device, the final stage of the synthesizer runs on the Dimensity NPU using Google LiteRT and the MediaTek runtime bundled with the app, with nothing else to download. The first time each voice (and each block length) is used, the app generates and compiles the model on the phone (about 5 seconds) and then compares its audio with the original model, with the same rules as Snapdragon; afterwards it loads from cache in under 1 second. If generation fails, compilation fails, or the comparison does not pass, it falls back automatically to NEON / ORT, and the status line shows which vocoder is in use as usual. During the testing phase **Auto** does not choose the Dimensity NPU; only selecting **NPU** manually uses it. If you run into problems, export logs and report them.
 
-**HuBERT / 音高用 NPU（天玑，测试中）**：天玑机型「推理后端」里有「HuBERT / 音高用 NPU」开关。打开后，内容特征提取（HuBERT）和音高（RMVPE 的卷积部分，GRU 仍在 CPU；音高算法选 FCPE 时不涉及）交给天玑 NPU：第一次开始变声时会在手机上生成并编译模型，约 10–40 秒（天玑 9400+ 实测约 13 秒、天玑 9500 约 36 秒），这段时间不出声，状态行显示「准备 NPU 特征模型」；另占约 1.2 GB 存储。生成后和 CPU 版对比一次，不达标或出错就自动用 CPU；之后从缓存加载，不到 1 秒。主要用来减轻 0.25 / 0.3 秒档开口时的断音。准备期间停止变声、退出或划掉 App 都没关系，下次会接着重新编译，不会被当成「本机不支持」；只有编译让变声进程真的崩溃、连续两次后，App 才会记住本机不支持，之后不再尝试。
+**HuBERT / pitch on NPU (Dimensity, in testing)**: Dimensity devices have a **HuBERT / pitch on NPU** switch under **Inference backend**. When on, content feature extraction (HuBERT) and pitch (the convolutional part of RMVPE; the GRU stays on the CPU, and this does not apply when the pitch algorithm is FCPE) run on the Dimensity NPU: the first time voice changing starts, the model is generated and compiled on the phone, taking about 10–40 seconds (about 13 seconds measured on Dimensity 9400+, about 36 seconds on Dimensity 9500), during which there is no sound and the status line shows "Preparing NPU feature model"; it also uses about 1.2 GB of storage. After generation it is compared once with the CPU version, and if it does not meet the bar or an error occurs, the CPU is used automatically; afterwards it loads from cache in under 1 second. It is mainly used to reduce dropouts at the start of speech in the 0.25 / 0.3 second tiers. It is fine to stop voice changing, exit, or swipe the app away during preparation; compilation continues next time and is not treated as "not supported on this device". Only if compilation actually crashes the voice-changing process, twice in a row, does the app remember that the device does not support it and stop trying.
 
-**HuBERT / 音高用 NPU（骁龙）**（默认关，测试中）：内容特征提取交给骁龙 NPU；音高算法是 RMVPE 时，它的卷积部分也交给骁龙 NPU（GRU 仍在 CPU）。首次使用要在手机上生成并编译模型，约 10–40 秒（8 Gen3 实测音高约 15 秒），另占约 400 MB 存储；明显比 CPU 慢或校验不通过会自动留在 CPU。
+**HuBERT / pitch on NPU (Snapdragon)** (off by default, in testing): content feature extraction runs on the Snapdragon NPU; when the pitch algorithm is RMVPE, its convolutional part also runs on the Snapdragon NPU (the GRU stays on the CPU). First use requires generating and compiling the model on the phone, about 10–40 seconds (about 15 seconds for pitch measured on 8 Gen3), and it uses about 400 MB of storage; if it is clearly slower than the CPU or fails validation it stays on the CPU automatically.
 
-**NPU 组件**：NPU 加速需要高通 QNN 运行库。它按高通自己的许可发布，不属于 MicMask 的开源部分，也不随安装包分发；首次开启时会弹出高通许可，同意后 App 从 Maven Central 或其国内镜像下载官方包并逐个校验，支持断点续传。组件存在 `Android/data/com.taocrypt.micmask/files/qnn-<版本>-<架构>`；如果这个目录被清理软件删掉、又建不出来，下载会直接提示「无法创建 NPU 组件目录」并附系统原因，重启手机后再下载即可（系统权限模式下会自动改存到 App 内部目录）。组件被删掉后回到 App，这里会显示回「未下载」。
+**NPU components**: NPU acceleration requires the Qualcomm QNN runtime. It is released under Qualcomm's own license, is not part of MicMask's open source, and is not distributed with the installer; the first time you enable it a Qualcomm license appears, and after you agree the app downloads the official packages from Maven Central or its domestic mirror and verifies each one, with resume support. The components live in `Android/data/com.taocrypt.micmask/files/qnn-<version>-<arch>`; if this directory is deleted by a cleanup app and cannot be created again, the download reports "Cannot create NPU component directory" together with the system reason, and you can download again after restarting the phone (in system permission mode it is stored in the app's internal directory instead). After the components are deleted, returning to the app shows **Not downloaded** again.
 
-**响度跟随**（实验，默认关）：让变声后的音量起伏跟着原声走，轻声说话也轻。0 为关，越高越贴原声；拉高后整体音量可能变小，可配合音量增益。
+**Loudness following** (experimental, off by default): makes the converted volume follow the dynamics of the original, so speaking softly also comes out soft. 0 is off; higher values follow the original more closely. Raising it may reduce overall volume, which can be offset with volume gain.
 
-**共振峰**（实验，默认 0）：音高不变，只改声音厚薄。往右更细更亮，往左更厚更沉，范围 ±6。拖动即时生效，不用重新加载。
+**Formant** (experimental, default 0): leaves pitch unchanged and only alters how thick the voice sounds. To the right is thinner and brighter, to the left is thicker and deeper, range ±6. It takes effect while dragging, with no reload.
 
-**共振峰算法**（滑块下面，默认 PSOLA）：
+**Formant algorithm** (below the slider, default PSOLA):
 
-- **PSOLA**（默认）：只处理有声的部分，几乎不耗 CPU、不加延迟；清辅音（s、sh、f 等）不变。
-- **包络（实验）**：估出整条频谱包络（声道形状）再整体搬动，只挪共振峰不动音高，清辅音也跟着变，声音更统一。代价是更耗 CPU（每 0.3 秒一块要多算几十次变换，真机耗时待测），并多约 30 ms 延迟（已计入状态行「延迟约」）。共振峰为 0 时不工作、不加延迟。卡顿或断音时先改回 PSOLA 对比。切换即时生效，不用重新加载。
+- **PSOLA** (default): processes only voiced parts; uses almost no CPU and adds no latency; voiceless consonants (s, sh, f, and so on) are unchanged.
+- **Envelope (experimental)**: estimates the whole spectral envelope (vocal tract shape) and shifts it as a whole, moving only the formants without changing pitch; voiceless consonants change too, giving a more consistent voice. The cost is higher CPU use (several dozen extra transforms per 0.3 second block; on-device timing still to be measured) and about 30 ms more latency (already counted in the status line's "latency about"). It does nothing and adds no latency when the formant is 0. If you get stuttering or dropouts, switch back to PSOLA to compare first. Switching takes effect immediately, with no reload.
 
-**相位锁定**（实验，默认关）：让每段合成的声音首尾相位接上，减轻块与块之间的轻微「嗒嗒」声。切换会重新加载模型；每个音色首次开启会在本机改写一次模型。
+**Phase lock** (experimental, off by default): makes the start and end phases of each synthesized segment line up, reducing the slight "tick tick" sound between blocks. Switching reloads the model; the first time it is enabled for a voice, the model is rewritten once on the device.
 
-### 生效范围
+### Scope
 
-位置：**设置 → 变声设置 → 生效范围**（变声中不可修改）。
+Location: **Settings → Voice changer settings → Scope** (cannot be changed during voice changing).
 
-- **自动识别**（新装默认）：任何应用开始录音（语音通话、语音消息、游戏语音、语音识别等）都会变声，不用选应用。MicMask 自己的录音会被排除。
-- **手动选择**：只对选中的「目标应用」变声。点「目标应用」进入列表勾选，可搜索、按名称/安装时间排序、显示系统应用。未选择任何应用时只做本机试听。
+- **Automatic detection** (default for new installs): any app that starts recording (voice calls, voice messages, in-game voice chat, speech recognition, and so on) gets voice changing, with no need to pick apps. MicMask's own recordings are excluded.
+- **Manual selection**: only the selected **Target apps** get voice changing. Tap **Target apps** to open a list and tick apps; you can search, sort by name / install time, and show system apps. When no app is selected, the converted sound is only played back locally.
 
-### 变声设置里的其他开关
+### Other switches in Voice changer settings
 
-位置：**设置 → 变声设置**。
+Location: **Settings → Voice changer settings**.
 
-- **输入通道**：自动（连了有线 / USB 耳机就用耳机麦）/ 机身麦 / 耳机麦 / 蓝牙耳机。
-  - 选「蓝牙耳机」时，系统会让耳机进入**通话模式**：期间手机播放的视频、音乐会变成**单声道**（左右声道合并），音质也明显下降（蓝牙通话只有约 16 kHz）。这是蓝牙通话协议的限制。第一次选会弹一次说明。**建议输入用机身麦，耳机只用来听。**
-  - **按需占用**（选了蓝牙耳机才显示，默认关）：打开后只在目标应用录音时占用蓝牙通话链路；目标停止录音 3 秒后释放，视频 / 音乐恢复立体声。目标开麦时先用机身麦顶上，约 0.5–1.5 秒后蓝牙链路建好再切到蓝牙麦，所以**按住说话开头那一下是机身麦的声音**，部分耳机切换时还会有提示音或媒体声断一下。经常边变声边看视频再打开；主要用按住说话发语音、想要开头也是耳机麦的，保持关闭。
-  - 选了蓝牙耳机但没连上 / 找不到蓝牙麦时，本次自动回退，并撤掉为蓝牙打开的通话链路（不会让耳机一直停在通话模式）。
-- **降噪模式**：开 = 回声消除 + 降噪（通话录音）；关 = 原始麦克风，音质优先。变声中切换会重启变声。
-- **实时耳返**：把变声后的声音送到耳机。**外放会啸叫，请戴耳机**；没戴耳机时打开会先确认。
-- **兼容录音**：部分机型 MicMask 的录音会失败，此时会自动启用兼容录音；打开这个开关则始终使用兼容方式。遇到「开始变声后没有麦克风数据」可以试试。
-- **悬浮窗开关**：见[悬浮窗](#悬浮窗)。
+- **Input channel**: Auto (uses the headset mic when a wired / USB headset is connected) / Phone mic / Headset mic / Bluetooth headset.
+  - With **Bluetooth headset** selected, the system puts the headset into **call mode**: video and music playing on the phone become **mono** (left and right channels merged) and sound quality drops noticeably (Bluetooth calls are only about 16 kHz). This is a limitation of the Bluetooth call protocol. An explanation appears the first time you select it. **Using the phone mic for input and the headset only for listening is recommended.**
+  - **On demand** (shown only when Bluetooth headset is selected, off by default): when on, the Bluetooth call link is occupied only while a target app is recording; it is released 3 seconds after the target stops recording, and video / music return to stereo. When the target opens its mic the phone mic covers it first, and switches to the Bluetooth mic about 0.5–1.5 seconds later once the link is established, so **the very beginning of a press-to-talk message is the phone mic's sound**, and some headsets also play a notification sound or cut media audio briefly during the switch. Turn it on if you often watch video while voice changing; keep it off if you mainly send press-to-talk voice messages and want the headset mic from the start.
+  - If Bluetooth headset is selected but it is not connected / no Bluetooth mic is found, it falls back automatically for this session and tears down the call link opened for Bluetooth (so the headset does not stay in call mode).
+- **Noise reduction mode**: on = echo cancellation + noise reduction (call recording); off = raw microphone, prioritizing audio quality. Switching during voice changing restarts voice changing.
+- **Real-time monitoring**: sends the converted sound to the headphones. **The speaker causes feedback howling, so wear headphones**; if none are worn, a confirmation appears when turning it on.
+- **Compatible recording**: on some devices MicMask's recording fails, and compatible recording is then enabled automatically; turning this switch on always uses the compatible method. Try it if you see "no microphone data after starting voice changing".
+- **Floating window switch**: see [Floating window](#floating-window).
 
-### 声纹识别
+### Voiceprint recognition
 
-位置：**设置 → 声纹识别**，只作用于 AI 实时变声。模式三选一：关（默认）/ 声纹门限 / 声纹聚焦（Alkove）。
+Location: **Settings → Voiceprint recognition**; it only affects real-time AI voice changing. Choose one of three modes: Off (default) / Voiceprint threshold / Voiceprint focus (Alkove).
 
-- **声纹门限**：先录入声纹（约 10 秒，开着变声录入更准，用的是和实际变声同一路声音）。之后每段说话都会和你的声纹比相似度：高于**放行阈值**判为本人、正常变声；低于压低阈值（放行 − 0.07）判为旁人，变声后的声音压低 20 dB；两者之间保持上一判定，本人说完再放行 0.7 秒。
-- **建议阈值**：不同手机、不同环境下本人的相似度差别很大（有的机型本人只有 0.4–0.6）。录入声纹后开着声纹门限正常说话，攒够 20 次本人语音的相似度后，放行阈值下面会显示「建议放行阈值」：取这些相似度里偏低的那一档（第 10 百分位）再减 0.05，按 0.05 向下取整，范围 0.25–0.70。点「采用」才会改成建议值，**不会自动改你设的阈值**；已经是建议值时显示「已采用」。建议值只按录入后的前 120 次相似度算，这段时间如果旁人说话很多，建议值会偏低；到了下限 0.25 说明本人的相似度本来就偏低，建议在平时用的环境里开着变声重新录入。重新录入声纹后建议值重新计算。
-- 本人的字经常被压低：先看有没有建议阈值，采用它；或者手动调低放行阈值。旁人声音漏进来：调高。
+- **Voiceprint threshold**: first enroll a voiceprint (about 10 seconds; enrolling with voice changing on is more accurate because it uses the same audio path as actual voice changing). Every speech segment afterwards is compared with your voiceprint for similarity: above the **pass threshold** it is judged to be you and converted normally; below the suppress threshold (pass − 0.07) it is judged to be someone else and the converted sound is attenuated by 20 dB; in between, the previous decision is kept, and it passes for another 0.7 seconds after you finish speaking.
+- **Suggested threshold**: your own similarity varies a lot between phones and environments (on some devices it is only 0.4–0.6). After enrolling a voiceprint, turn on the voiceprint threshold and speak normally; once 20 similarities of your own speech have accumulated, **Suggested pass threshold** appears below the pass threshold: it takes the lower end of these similarities (the 10th percentile), subtracts 0.05, rounds down to a multiple of 0.05, and falls within 0.25–0.70. The threshold only changes when you tap **Adopt**; **your threshold is never changed automatically**, and when it already equals the suggestion it shows **Adopted**. The suggestion is calculated only from the first 120 similarities after enrollment, so if others speak a lot during that period the suggestion will be too low; reaching the lower bound of 0.25 means your own similarity is low to begin with, and re-enrolling with voice changing on in the environment you normally use is recommended. The suggestion is recalculated after you re-enroll your voiceprint.
+- If your own words are often suppressed: first check whether there is a suggested threshold and adopt it, or lower the pass threshold manually. If other people's voices leak through: raise it.
 
 ---
 
-## 导入音色
+## Importing voices
 
-MicMask **不附带任何音色模型**。获取方式有三种：
+MicMask **does not include any voice models**. There are three ways to get them:
 
-### 1. 从模型仓库下载（推荐）
+### 1. Download from the model repository (recommended)
 
-见上一节。仓库里的音色已经转换成适合手机实时推理的流式格式，下载即用，速度最快。
+See the previous section. Voices in repositories have already been converted to a streaming format suited to real-time inference on phones, so they work right after download and are the fastest option.
 
-### 2. 手机直接导入 RVC .pth（可带 .index）
+### 2. Import RVC .pth directly on the phone (optionally with .index)
 
-适合你手里只有 RVC 训练产出的 `.pth`（和 `.index`）文件的情况。
+This suits the case where all you have is the `.pth` (and `.index`) files produced by RVC training.
 
-1. 把 `.pth` 和对应的 `.index` 文件放到手机里。
-2. 在 **变声 → AI 变声** 点「导入模型」，在文件选择器里**同时选中 `.pth` 和 `.index`**（长按多选）。
-3. App 会在本机生成「标准档」和「省电档」两个实时音色，并把 `.index` 转成精简检索索引（默认保留 1 万条，可在 AI 页「高级」的「检索条数上限」改成 3 万或全部）。一般需要几十秒到一两分钟，期间不要退出。
+1. Put the `.pth` file and the matching `.index` file on the phone.
+2. In **Voice Changer → AI Voice** tap **Import model**, and in the file picker **select both the `.pth` and `.index`** (long-press to multi-select).
+3. The app generates two real-time voices, **Standard tier** and **Power saving tier**, on the device and converts the `.index` into a compact retrieval index (10,000 entries kept by default; you can change this to 30,000 or all under **Retrieval entry limit** in **Advanced** on the AI page). This usually takes from tens of seconds to one or two minutes; do not exit during that time.
 
-也可以在 QQ / 微信 / 文件管理器里对 `.pth` 文件用「分享」或「打开方式」选择「导入到 MicMask」（见[分享与打开方式](#分享与打开方式)）。
+You can also use **Share** or **Open with** on the `.pth` file in QQ / WeChat / a file manager and choose **Import to MicMask** (see [Sharing and Open with](#sharing-and-open-with)).
 
-支持范围与限制：
+Supported scope and limits:
 
-- 支持 RVC v1 / v2，32k / 40k / 48k 采样率，**必须是带音高（f0）的模型**。
-- 无音高模型、非常规结构（如自定义上采样率）会提示不支持。
-- 旧版（非 zip 格式）的 `.pth` 需要先在电脑上用新版 PyTorch 重新保存。
-- 没带 `.index` 也能用，只是「检索比例」不可调。单独导入 `.index` 时，文件名要包含音色名，App 才知道它属于哪个音色。
+- RVC v1 / v2 is supported at 32k / 40k / 48k sample rates, and **the model must include pitch (f0)**.
+- Models without pitch, or with non-standard structures (such as a custom upsampling rate), are reported as unsupported.
+- Old-format (non-zip) `.pth` files must first be re-saved on a computer with a newer PyTorch.
+- It works without an `.index`, but **Retrieval ratio** cannot be adjusted. When importing an `.index` on its own, the file name must contain the voice name so the app knows which voice it belongs to.
 
-### 3. 导入模型 zip 或 ONNX
+### 3. Import a model zip or ONNX
 
-- **模型 zip / 流式 .onnx**：用项目自带的 `tools/convert_rvc.py` 在电脑上转换出的流式模型（文件名形如 `<音色>_stream_qdq.onnx`、`<音色>_stream_b50_qdq.onnx`），打包成 zip 或直接选中导入。这是最快、最推荐的格式。
-- **兼容 ONNX**：w-okada voice-changer 导出的 RVC ONNX 也能直接导入，音色会带「兼容模式」标记。它是整段推理的原版模型，**比流式版慢很多**：录播变声可用，实时只建议高性能手机。建议用 `convert_rvc.py` 转成流式版。
+- **Model zip / streaming .onnx**: a streaming model converted on a computer with the project's `tools/convert_rvc.py` (file names like `<voice>_stream_qdq.onnx` and `<voice>_stream_b50_qdq.onnx`), packaged as a zip or selected directly for import. This is the fastest and most recommended format.
+- **Compatible ONNX**: RVC ONNX exported by w-okada voice-changer can also be imported directly, and the voice is marked **Compatibility mode**. It is the original whole-segment inference model and **much slower than the streaming version**: usable for recording playback conversion, but for real time it is only recommended on high-performance phones. Converting it to the streaming version with `convert_rvc.py` is recommended.
 
-| 方式 | 速度 | 检索（index） | 推荐程度 |
+| Method | Speed | Retrieval (index) | Recommendation |
 | --- | --- | --- | --- |
-| 仓库下载 | 最快 | 视仓库提供 | ★★★ |
-| 手机导入 .pth (+ .index) | 快（本机量化） | 支持 | ★★★ |
-| 电脑转换的流式 zip / .onnx | 最快 | 视转换时是否附带 | ★★ |
-| 兼容 ONNX（w-okada） | 慢 | 不支持 | ★ |
+| Repository download | Fastest | Depends on the repository | ★★★ |
+| Import .pth on phone (+ .index) | Fast (quantized on device) | Supported | ★★★ |
+| Streaming zip / .onnx converted on a computer | Fastest | Depends on whether it is bundled during conversion | ★★ |
+| Compatible ONNX (w-okada) | Slow | Not supported | ★ |
 
-> 请只导入你本人的声音或已获得授权的模型，详见[免责声明与模型授权](#免责声明与模型授权)。
-
----
-
-## 普通变声与声卡
-
-### 普通变声
-
-位置：底栏 **变声** → 顶部切换到 **普通变声**。低延迟的升降调加音色效果，不需要 AI 模型，对手机性能要求低。
-
-- **声线预设**：原声、男变女、萝莉、御姐、女变男、大叔、怪兽、机器人、电话音。可切换「▦ 网格 / ☰ 列表」显示。
-- **音调与音量**：音调（半音）与音量增益。
-- **音色**：厚度（低频）、清晰度（中频）、明亮度（高频）、去闷（低切）、沙哑（激励）、空间感（混响）、底噪抑制（噪声门）。
-- **保存为预设**：把当前参数存成自己的预设（★）。长按 ★ 预设可分享、重命名、删除；分享码以 `MICMASK-PRESET:` 开头，可以直接贴进聊天发给朋友，对方点「导入」即可。同名预设会自动加 (2)(3)。
-
-这些参数只作用于普通变声模式，和声卡互不影响。AI 变声页「后期效果」选了「普通变声」时，AI 输出也会套用这里的音色（不含音调）。
-
-### 虚拟声卡
-
-位置：底栏 **变声** → 顶部切换到 **虚拟声卡**。**需要 Shizuku 模式**。提供场景预设、空间、动态、均衡 / 总线等旋钮推子，适合唱歌、直播等场景。双击旋钮或推子复位。耳返开关在设置里，外放会啸叫，请戴耳机。AI 变声页「后期效果」选了「虚拟声卡」时，AI 输出也会套用这里的参数。
+> Only import your own voice or models you are authorized to use; see [Disclaimer and model licensing](#disclaimer-and-model-licensing) for details.
 
 ---
 
-## 悬浮窗
+## Basic Voice Change and Sound Card
 
-打开：**设置 → 变声设置 → 悬浮窗开关**（首次需要授予「悬浮窗 / 显示在其他应用上层」权限）。
+### Basic Voice
 
-- **单击**悬浮球展开控制窗：切换模式（AI / 普通 / 声卡）、选预设、看性能；**双击**打开 App；**长按**关闭悬浮窗。
-- 点模式按钮启动，再点一次停止；拖动悬浮球可贴边。
-- 控制窗里可以快速开关「耳返」「降噪」（AI 模式下还有「后期」按钮，见 [后期效果](#后期效果)），播放音效包和本地音频（点素材即送麦），并显示电池温度、内存、断流次数等。在「语音」页把音效包全部关闭后，控制窗里整个「音效包」栏会隐藏（不留空白）；打开任意一个包就恢复显示。
-- 控制窗右下角「⤡」长按后拖动，可自由调宽和高；双击「⤡」恢复默认大小。
-- 外观设置（悬浮窗开关打开后显示）：悬浮球大小、悬浮球不透明度、控制窗内容缩放、控制窗不透明度、「收起后自动贴边半隐藏」（3 秒不操作，悬浮球缩进屏幕边缘一半），「恢复默认」一键还原。
-- 普通模式下，悬浮窗里也能按住录一句，松手转换后外放。
+Location: bottom bar **Voice** → switch the top tab to **Basic Voice**. Low-latency pitch shifting plus timbre effects; no AI model needed, so it is easy on phone performance.
 
-### 快捷设置磁贴
+- **Voice presets**: Original, Male to Female, Loli, Mature Female, Female to Male, Uncle, Monster, Robot, Telephone. You can switch between "▦ Grid / ☰ List" display.
+- **Pitch and volume**: pitch (semitones) and volume gain.
+- **Timbre**: Thickness (low frequency), Clarity (mid frequency), Brightness (high frequency), De-muffle (low cut), Rasp (excitation), Space (reverb), Noise floor suppression (noise gate).
+- **Save as preset**: store the current parameters as your own preset (★). Long-press a ★ preset to share, rename or delete it; the share code starts with `MICMASK-PRESET:`, so you can paste it straight into a chat and send it to a friend, who only needs to tap "Import". Presets with the same name automatically get (2)(3) appended.
 
-下拉通知栏 → 编辑快捷设置，把「MicMask」磁贴（图标是 MicMask 的面具话筒）拖进面板。点一下开始 / 停止实时变声，磁贴亮着表示正在变声，下方小字显示「变声中」或「已关闭」。
+These parameters only affect Basic Voice mode and do not interfere with the sound card. When "Post effects" on the AI Voice page is set to "Basic Voice", AI output also applies the timbre settings here (without the pitch).
 
-- 停止：直接停止，不打开 App。
-- 开始：系统要求麦克风前台服务在前台启动，所以会先打开 MicMask 再开始；启动成功且没有需要你处理的提示时，约 1.5 秒后自动回到原来的应用。缺模型、未授权 Shizuku 等情况会停在 App 里显示原来的提示。
-- 用的是当前选中的变声模式和音色，与变声页「开始」按钮相同。
+### Virtual Sound Card
+
+Location: bottom bar **Voice** → switch the top tab to **Virtual Sound Card**. **Requires Shizuku mode**. Provides scene presets, space, dynamics, EQ / bus and other knobs and faders, suitable for singing, live streaming and similar scenarios. Double-tap a knob or fader to reset it. The monitoring switch is in Settings; speaker output will cause howling, so please wear headphones. When "Post effects" on the AI Voice page is set to "Virtual Sound Card", AI output also applies the parameters here.
 
 ---
 
-## 文件变声、文字转语音与音效包
+## Floating Window
 
-### 文件变声
+Open: **Settings → Voice settings → Floating window switch** (the first time, you need to grant the "Floating window / Display over other apps" permission).
 
-位置：**变声 → AI 变声** 页底部「更多 → 文件变声」。把一段音频整段转换，基于 RVC 合成，音质比实时变声更好。
+- **Single tap** the floating ball to expand the control window: switch mode (AI / Basic / Sound card), pick a preset, view performance; **double tap** to open the app; **long press** to close the floating window.
+- Tap a mode button to start, tap it again to stop; drag the floating ball to snap it to the edge.
+- In the control window you can quickly toggle "Monitoring" and "Noise reduction" (in AI mode there is also a "Post" button, see [Post effects](#post-effects)), play sound packs and local audio (tap a clip to send it to the mic), and see battery temperature, memory, dropout count and more. After you turn off all sound packs on the "Voice" page, the whole "Sound packs" section is hidden in the control window (no blank space left); turning any pack back on restores it.
+- Long-press "⤡" in the bottom-right corner of the control window and then drag to freely adjust width and height; double-tap "⤡" to restore the default size.
+- Appearance settings (shown once the floating window switch is on): floating ball size, floating ball opacity, control window content scale, control window opacity, "Auto snap to edge and half-hide when collapsed" (after 3 seconds of no interaction, the floating ball slides halfway off the screen edge), and "Restore defaults" to reset everything in one tap.
+- In Basic mode, you can also hold to record a sentence in the floating window, then release to convert it and play it through the speaker.
 
-1. **句级模型**：首次使用需要「在线下载句级模型」（约 75 MB，合成器 + 检索索引）或「从手机导入模型」（zip 或 .onnx / .bin），然后点「加载模型」。加载一次会一直留在内存，再点可释放内存。
-2. **输入**：「选择音频」（支持 wav / mp3 / m4a / flac / ogg）或直接「录音」；也可以从 QQ / 微信 / 文件管理器把音频分享到「导入到 MicMask」，再选「文件变声」。录过和导入过的音频会保存在「历史录音」中。QQ / 微信的 SILK 语音会被识别并提示先转码。
-3. **参数**：变调（男声转女声一般 +8 ～ +12）、音色检索（更像目标音色，慢一点）、检索混合比例、无声段保护（默认 0.33）。「高级参数」里有说话人 ID、拼接重叠、推理线程，不熟悉保持默认。
-4. 点「开始变声」。长音频会自动在最安静处分段处理，通知栏显示进度，可随时「取消转换」。
-5. **结果**：试听、导出（存进「音乐/MicMask」，可选 WAV 或 M4A）、加入音效包、设为待发送、送麦。最近的结果保存在「历史结果」中。
+### Quick Settings Tile
 
-不需要文件变声时，可以「删除句级模型」释放空间，实时变声共用的特征 / 音高模型会保留。
+Pull down the notification shade → edit quick settings, and drag the "MicMask" tile (the icon is MicMask's mask microphone) into the panel. Tap it to start / stop real-time voice change; the tile is lit while voice changing is active, and the small text below shows "Changing voice" or "Off".
 
-### 文字转语音
-
-位置：「更多 → 文字转语音」。输入文字合成语音，基于 GPT-SoVITS，全部在手机上计算，一句要几十秒。
-
-- 首次使用需要从仓库下载合成模型（只下缺的文件）或从手机导入。
-- **仅支持中文**，英文和数字会被忽略。
-- 可选「语气」（每种语气配了一段参考原声，模仿它的起伏和节奏）和「语速」；高级参数有采样温度、Top-K、Top-P、重复惩罚，默认值最稳。
-- 合成结果可试听、送麦；用过的会进入「常用语音」，少用的自动清理。
-
-### 音效包与本地音频
-
-位置：底栏 **语音**。
-
-- **音效包**：内置 9 个预设音效（CC0 授权）。「添加音效」支持 mp3、m4a、wav、ogg、flac 等常见音频，可自选分组；「导入音效包」导入别人分享的 `.mim3`（也可以直接把 `.mim3` 分享到「导入到 MicMask」）；「制作音效包」把手机里的音频打包成 `.mim3`（保存到 `Download/MicMask/<分组名>.mim3`）；每个分组标题右侧「导出」可打包分享。
-- **本地音频**：导入手机里的音乐或录音；也可以在微信 / QQ / 文件管理器里把音频「分享」到「导入到 MicMask」，选「导入本地音频」（会先拷到 App 私有目录，名字取原文件名）。
-- **仓库素材**：模型仓库清单里提供的音效，可直接下载。
-- 点卡片试听（扬声器），点「送麦」播给对方。送麦会叠加在变声之后；没在变声时会自动用声卡模式打开麦克风通道。可调音量、「送麦时循环」，「全部停止」一键停止。
-- 长按素材进入多选，可删除、重命名。
-- 「送麦时外放」（音效包、本地音频各一个开关）：送给对方的同时在本机用媒体音量再放一份（扬声器或当前耳机）。**实时耳返里只有你的人声、没有音效**，想在本机听到送出去的音效就打开它；耳返开着也会照常外放。外放可能被麦克风收进去，建议戴耳机。
-
-> 普通模式下没有麦克风注入，音效会从扬声器外放。
+- Stop: stops directly without opening the app.
+- Start: the system requires the microphone foreground service to start in the foreground, so MicMask opens first and then starts; if it starts successfully and there is no prompt requiring your attention, it returns to the previous app automatically after about 1.5 seconds. Situations such as a missing model or unauthorized Shizuku stay in the app and show the original prompt.
+- It uses the currently selected voice change mode and timbre, the same as the "Start" button on the Voice page.
 
 ---
 
-## 分享与打开方式
+## File Voice Change, Text to Speech and Sound Packs
 
-在 QQ / 微信 / 文件管理器里对文件点「分享」或「打开方式」，MicMask 只有一个入口：**导入到 MicMask**。App 按文件类型自动分流：
+### File Voice Change
 
-| 文件 | 去向 |
+Location: **Voice → AI Voice** page, at the bottom "More → File voice change". Converts a whole audio clip in one pass, based on RVC synthesis, with better sound quality than real-time voice change.
+
+1. **Sentence-level model**: on first use you need to "Download sentence-level model online" (about 75 MB, synthesizer + retrieval index) or "Import model from phone" (zip or .onnx / .bin), then tap "Load model". Once loaded it stays in memory; tap again to free the memory.
+2. **Input**: "Choose audio" (supports wav / mp3 / m4a / flac / ogg) or record directly with "Record"; you can also share audio from QQ / WeChat / a file manager to "Import to MicMask" and then choose "File voice change". Audio you have recorded or imported is kept in "Recording history". QQ / WeChat SILK voice messages are detected and you are prompted to transcode them first.
+3. **Parameters**: pitch shift (male to female is usually +8 to +12), timbre retrieval (closer to the target timbre, a bit slower), retrieval blend ratio, silence protection (default 0.33). "Advanced parameters" contains speaker ID, splice overlap and inference threads; keep the defaults if you are not familiar with them.
+4. Tap "Start voice change". Long audio is automatically split at the quietest points for processing, progress is shown in the notification shade, and you can "Cancel conversion" at any time.
+5. **Result**: preview, export (saved to "Music/MicMask", WAV or M4A), add to a sound pack, set as pending send, send to mic. Recent results are kept in "Result history".
+
+When you no longer need file voice change, you can "Delete sentence-level model" to free up space; the feature / pitch models shared with real-time voice change are kept.
+
+### Text to Speech
+
+Location: "More → Text to speech". Synthesizes speech from entered text, based on GPT-SoVITS, computed entirely on the phone; one sentence takes tens of seconds.
+
+- On first use you need to download the synthesis model from the repository (only the missing files are downloaded) or import it from the phone.
+- **Chinese only**; English and digits are ignored.
+- You can choose an optional "Tone" (each tone comes with a reference recording whose intonation and rhythm are imitated) and "Speed"; advanced parameters include sampling temperature, Top-K, Top-P and repetition penalty, and the defaults are the most stable.
+- Synthesis results can be previewed and sent to the mic; used ones go into "Frequently used voices", and rarely used ones are cleaned up automatically.
+
+### Sound Packs and Local Audio
+
+Location: bottom bar **Voice**.
+
+- **Sound packs**: 9 built-in preset sounds (CC0 licensed). "Add sound" supports common audio such as mp3, m4a, wav, ogg and flac, and you can choose the group yourself; "Import sound pack" imports a `.mim3` shared by someone else (you can also share a `.mim3` directly to "Import to MicMask"); "Create sound pack" packages audio from the phone into a `.mim3` (saved to `Download/MicMask/<group name>.mim3`); the "Export" button to the right of each group title packages it for sharing.
+- **Local audio**: import music or recordings from the phone; you can also "Share" audio from WeChat / QQ / a file manager to "Import to MicMask" and choose "Import local audio" (it is first copied to the app's private directory, keeping the original file name).
+- **Repository clips**: sounds offered in the model repository list, downloadable directly.
+- Tap a card to preview (speaker), tap "Send to mic" to play it to the other party. Sending to mic is layered on top of voice change; when not voice changing, it automatically opens the microphone channel in sound card mode. You can adjust the volume, turn on "Loop while sending to mic", and use "Stop all" to stop everything at once.
+- Long-press a clip to enter multi-select, where you can delete or rename.
+- "Speaker output while sending to mic" (one switch each for sound packs and local audio): plays a copy on this device at media volume (speaker or current headphones) while sending to the other party. **The real-time monitoring feed contains only your voice, not the effects**; turn this on if you want to hear the effects you send on this device; it still plays through the speaker while monitoring is on. Speaker output may be picked up by the microphone, so headphones are recommended.
+
+> In Basic mode there is no microphone injection, so effects play through the speaker.
+
+---
+
+## Sharing and Open With
+
+When you tap "Share" or "Open with" on a file in QQ / WeChat / a file manager, MicMask has a single entry point: **Import to MicMask**. The app routes files by type automatically:
+
+| File | Destination |
 | --- | --- |
-| `.mim3` 音效包 | 导入音效包，打开「语音」页 |
-| 模型文件（`.zip` / `.pth` / `.onnx` / `.index` / `.bin`） | 导入音色（同「导入模型」） |
-| 普通音频（mp3 / wav / m4a / ogg / flac 等） | 弹窗选择：**文件变声**（一次一段，多个时打开第一个）、**导入本地音频**（可多选，导入到「语音 → 本地音频」）或 **加入音效包**（加进「我的音效」分组） |
-| 其他 | 提示无法识别 |
+| `.mim3` sound pack | Import sound pack, opens the "Voice" page |
+| Model file (`.zip` / `.pth` / `.onnx` / `.index` / `.bin`) | Import timbre (same as "Import model") |
+| Ordinary audio (mp3 / wav / m4a / ogg / flac, etc.) | Dialog with a choice: **File voice change** (one clip at a time; with several, opens the first), **Import local audio** (multi-select, imported into "Voice → Local audio") or **Add to sound pack** (added to the "My sounds" group) |
+| Other | Shows that the file is not recognized |
 
-> QQ / 微信的 SILK 语音系统解不开，选「文件变声」或「导入本地音频」后会提示先转成 mp3 / wav。
+> QQ / WeChat SILK voice messages cannot be decoded by the system; after choosing "File voice change" or "Import local audio" you are prompted to convert them to mp3 / wav first.
 
 ---
 
-## 传音
+## Transmit
 
-位置：底栏 **传音**。把声音在手机和电脑（MicMask 电脑版或 MicYou 电脑端）、或两台手机之间互传。页面从上到下是：**发送**、**接收**、高级（含「为对方变声」）、远程连接。
+Location: bottom bar **Transmit**. Send sound between a phone and a computer (MicMask Desktop or the MicYou desktop client), or between two phones. From top to bottom the page has: **Send**, **Receive**, Advanced (including "Voice change for the other side"), and Remote connection.
 
-> 2.1.1-alpha.25 起，传音页回到「发送」「接收」两张卡片，**两张可以同时开**（alpha.19–24 的「四选一模式」已去掉）。升级时旧设置自动换算：发送变声 → 发送；接收注入 → 接收；请对方代为变声 → 发送 + 接收；为对方变声 → 只开高级里的「为对方变声」。
+> Since 2.1.1-alpha.25, the Transmit page is back to the two cards "Send" and "Receive", and **both can be on at the same time** (the alpha.19–24 "pick one of four modes" has been removed). Old settings are converted automatically on upgrade: Send voice change → Send; Receive injection → Receive; Ask the other side to change voice for you → Send + Receive; Voice change for the other side → only "Voice change for the other side" under Advanced is turned on.
 
-### 发送、接收、为对方变声
+### Send, Receive, Voice Change for the Other Side
 
-- **发送**：在发送卡片里点一台设备（或扫码 / 手填地址）就开始发。**发什么是自动选的**：
-  1. 接收正在注入时 → 发**真麦克风**（经注入服务取，绝不会把收到的声音再发回去，不会形成回环）；
-  2. 否则本机正在变声 → 发**变声后的声音**（对方听到的就是变声结果）；
-  3. 都没有 → App 自己录**原始麦克风**。
-- **接收**：打开开关后本机开始监听，卡片上显示配对码、二维码和本机地址。收到的声音**替代麦克风送进本机的目标应用**（需要 Shizuku / ROOT / 系统权限模式；普通模式只能外放）。本机正在变声时，收到的声音改为外放，停掉本机变声后自动改回注入。
-- **为对方变声**（在「高级」里）：本机当推理节点，连过来的设备（另一台手机或电脑）请求时，用本机当前音色替它变声并在同一条连接上传回。**只帮对方变声，不会把对方的声音注入本机**；本机要注入收到的声音，请另外打开「接收」。和本机变声同时开会抢算力，页面会提示，但不禁止。
-- **自动请对方变声**（在「高级」里，默认开）：本机「接收」开着时，连上一台开着「为对方变声」的设备就自动请它代为变声——本机发原声，对方变声后传回，本机注入目标应用。对方关掉「为对方变声」、正忙或推理失败时自动改为普通发送，并在发送卡片上说明。不想要可以关掉。
+- **Send**: tap a device in the Send card (or scan a code / enter the address manually) to start sending. **What is sent is chosen automatically**:
+  1. If Receive is injecting → send the **real microphone** (obtained through the injection service, so received sound is never sent back and no loop is formed);
+  2. Otherwise, if this device is currently changing voice → send the **voice-changed sound** (the other side hears the voice change result);
+  3. If neither → the app records the **raw microphone** itself.
+- **Receive**: after turning the switch on, this device starts listening, and the card shows the pairing code, QR code and local address. Received sound **replaces the microphone and is fed into the target app on this device** (requires Shizuku / ROOT / system privilege mode; Basic mode can only use the speaker). While this device is changing voice, received sound is played through the speaker instead, and switches back to injection automatically once local voice change stops.
+- **Voice change for the other side** (under "Advanced"): this device acts as an inference node; when a connected device (another phone or a computer) asks, it changes voice for it using the current timbre and sends the result back over the same connection. **It only changes voice for the other side and does not inject the other side's sound into this device**; to inject received sound here, turn on "Receive" separately. Running it together with local voice change competes for compute; the page warns about this but does not forbid it.
+- **Automatically ask the other side to change voice** (under "Advanced", on by default): while "Receive" is on here, connecting to a device with "Voice change for the other side" on automatically asks it to change voice for you — this device sends the raw sound, the other side changes voice and sends it back, and this device injects it into the target app. If the other side turns off "Voice change for the other side", is busy, or inference fails, it falls back to ordinary sending and explains this on the Send card. Turn it off if you do not want this.
 
-**连接方法（通用）**：两台设备连同一个 Wi-Fi（建议 5 GHz）或一台开热点。被连的一方打开「接收」（或「为对方变声」），页面上会出现二维码和配对码；连的一方在发送卡片的设备列表里点它（缺配对码时输入），或点「扫码」。连过一次的设备会被记住，下次打开 App 自动连上（「接收」也会自动恢复）。不在同一网络时用下面的[远程连接](#远程连接默认收起)。
+**Connection method (general)**: connect both devices to the same Wi-Fi (5 GHz recommended) or turn on a hotspot on one of them. The device being connected opens "Receive" (or "Voice change for the other side") and a QR code and pairing code appear on the page; the connecting device taps it in the device list on the Send card (entering the pairing code if it is missing) or taps "Scan code". Devices connected once are remembered and reconnect automatically the next time the app opens ("Receive" is also restored automatically). When not on the same network, use [Remote connection](#remote-connection-collapsed-by-default) below.
 
-**搜不到 / 电脑连本机热点时**（2.1.4-alpha.7 起）：本机「接收」开着时会在局域网广播自己（mDNS）。系统广播服务偶尔卡住没反应，App 会自动重试 2 次；仍不行时「接收」卡片上提示「局域网广播没生效，电脑可扫二维码或手动输入本机 IP」。本机开着热点、电脑连的是本机热点时，广播常常不稳，卡片上也会直接给同样的建议。这时在电脑版扫本机二维码、粘贴链接或手动填卡片上的本机地址即可，连过一次后电脑版扫描时也会直接探测上次的地址。
+**When the device is not found / when a computer connects to this phone's hotspot** (since 2.1.4-alpha.7): while "Receive" is on, this device announces itself on the LAN (mDNS). The system broadcast service occasionally hangs without responding, and the app retries automatically twice; if that still fails, the Receive card shows "LAN broadcast did not take effect; on the computer you can scan the QR code or enter this device's IP manually". When this phone has a hotspot on and the computer is connected to it, broadcast is often unstable, and the card gives the same advice. In that case just scan this phone's QR code in the desktop app, paste the link, or enter the local address shown on the card manually; once connected, the desktop app also probes the last address directly on later scans.
 
-**USB 连电脑**：电脑上装了 adb、手机打开 USB 调试后，在 MicMask 电脑版点「USB 一键连接」（或开着「USB 自动连接」；也可以自己执行 `adb reverse tcp:47310 tcp:47310`）。然后在手机「发送」里手填 **127.0.0.1**（配对码填电脑上显示的）。USB 下只有这一条连接，**两个方向都走它**：
+**USB to a computer**: after adb is installed on the computer and USB debugging is enabled on the phone, tap "One-tap USB connection" in MicMask Desktop (or keep "USB auto-connect" on; you can also run `adb reverse tcp:47310 tcp:47310` yourself). Then enter **127.0.0.1** manually in "Send" on the phone (use the pairing code shown on the computer). Over USB there is only this one connection, and **both directions use it**:
 
-- 手机 → 电脑：手机「发送」连上 127.0.0.1 即可。
-- 电脑 → 手机：USB 映射会占住手机的接收端口 47310，所以手机「接收」不再自己监听，卡片上显示「USB 映射占用了端口 47310：请在「发送」里连 127.0.0.1…」。保持手机「接收」开着、「发送」连着 127.0.0.1，再在电脑版对这台手机点发送，电脑的声音就在同一条连接上传回手机并注入（与「同时收发」一样，手机发送此时取真麦，不会回环）。
-- 拔掉 USB 线后，手机「接收」几秒内自动改回普通监听，Wi‑Fi 连接照常可用。
+- Phone → computer: just connect "Send" on the phone to 127.0.0.1.
+- Computer → phone: the USB mapping occupies the phone's receive port 47310, so "Receive" on the phone no longer listens on its own, and the card shows "USB mapping occupies port 47310: please connect to 127.0.0.1 in Send…". Keep "Receive" on and "Send" connected to 127.0.0.1 on the phone, then tap send to this phone in the desktop app; the computer's sound comes back to the phone over the same connection and is injected (as with simultaneous send/receive, the phone sends the real mic at this point, so there is no loop).
+- After unplugging the USB cable, "Receive" on the phone switches back to ordinary listening within a few seconds, and the Wi‑Fi connection keeps working as usual.
 
-> 以前的版本里 USB 连着时手机「接收」会一直提示「端口 47310 被占用」并每 5 秒重试，就是这个原因。端口确实被别的程序占用时，自动重试会逐渐放慢（5、10、30、60 秒），10 次后停止，关掉再打开「接收」可重试。
+> In older versions, "Receive" on the phone kept showing "Port 47310 is occupied" and retried every 5 seconds while USB was connected; that was the reason. When the port really is occupied by another program, automatic retries slow down gradually (5, 10, 30, 60 seconds) and stop after 10 attempts; turn "Receive" off and on again to retry.
 
-### 耳返听到的是哪一路
+### Which Stream the Monitoring Feed Carries
 
-传音耳返（高级 → 传音耳返）放的是**最终送进目标应用的那一路**，请戴耳机：
+The Transmit monitoring feed (Advanced → Transmit monitoring) plays **the stream that is finally fed into the target app**; please wear headphones:
 
-- **接收注入时**：放收到并注入的声音。例如电脑上的变声软件处理后传回手机，耳返听到的就是电脑变声后的声音，而不是手机自己的。
-- **只发送、本机在变声时**：放本机变声结果（注入服务的耳返）。
-- **只发送、本机没变声时**：请对方回传它收到的声音（低码率）；对方是旧版或没回传时，可放本地原声（会标明「原声」）。
-- **请对方代为变声时**：放对方传回的变声声音。
+- **While receiving and injecting**: it plays the received, injected sound. For example, if a voice change program on the computer processes the sound and sends it back to the phone, the monitoring feed plays the computer's voice-changed sound, not the phone's own.
+- **Sending only, while this device is changing voice**: it plays this device's voice change result (the injection service's monitoring feed).
+- **Sending only, while this device is not changing voice**: the other side is asked to send back the sound it received (low bitrate); if the other side is an older version or does not send it back, the local original sound can be played (labeled "Original").
+- **When asking the other side to change voice**: it plays the voice-changed sound sent back by the other side.
 
-耳返偏小时，在「传音耳返」下面的 **耳返音量** 调到 +6 / +12 / +18 dB（放大后自动软限幅）。它只改你自己听到的耳返，不改送进目标应用和发给对方的声音。如果对方那边很响、你这里却很小，导出日志看「传音：接收 ←」行里的「电平」：有声段在 −30 dBFS 以下说明对方发来的声音本身就小，要检查对方软件输出或采集设备的音量。
+If the monitoring feed is too quiet, raise **Monitoring volume** under "Transmit monitoring" to +6 / +12 / +18 dB (soft limiting is applied automatically after boosting). It only changes what you hear in the monitoring feed; it does not affect the sound fed into the target app or sent to the other side. If the other side is loud but it is quiet here, export the logs and look at the "Level" in the "Transmit: receive ←" line: if voiced segments are below −30 dBFS, the sound coming from the other side is already quiet, and you should check the other side's software output or capture device volume.
 
-### 8 种用法（两台设备 × 麦克风在哪台）
+### 8 Setups (Two Devices × Which One Has the Microphone)
 
-先确定**谁说话（麦克风在哪台）**、**谁变声**、**声音最后要进哪台的哪个应用**，再按下表设置。「注入」都需要那台手机有 Shizuku / ROOT / 系统权限模式（或 MicMask 模块）。
+First decide **who is speaking (which device has the microphone)**, **who changes voice**, and **which app on which device the sound finally goes into**, then set up according to the table below. "Injection" always requires Shizuku / ROOT / system privilege mode (or the MicMask module) on that phone.
 
-| # | 两台设备 | 麦克风在 | 谁变声 | A 设置 | B 设置 | 声音最后进 |
+| # | Two devices | Microphone on | Who changes voice | A settings | B settings | Sound finally goes into |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 手机 A → 手机 B | A | A（MicMask） | 变声页开始变声；传音「发送」点 B | 「接收」 | B 的目标应用 |
-| 2 | 手机 A ↔ 手机 B | B | A（MicMask） | 高级「为对方变声」 | 「接收」+「发送」点 A（自动请对方变声） | B 的目标应用 |
-| 3 | 手机 A → 电脑 B | 手机 | 手机（MicMask） | 开始变声；「发送」点电脑 | 电脑版「接收」，「播放到」CABLE Input | 电脑上选「CABLE Output」当麦克风的软件 |
-| 4 | 手机 A ↔ 电脑 B | 电脑 | 手机（MicMask） | 高级「为对方变声」 | 电脑版「请手机代为变声」+ 连手机；「接收」播到 CABLE Input | 电脑上选「CABLE Output」的软件 |
-| 5 | 电脑 A → 手机 B | 电脑 | 电脑上的变声软件（RVC 等） | 电脑版「发送」，「输入通道」= 变声软件的输出 | 「接收」 | 手机 B 的目标应用 |
-| 6 | 电脑 A ↔ 手机 B | 手机 | 电脑上的变声软件 | 电脑版「接收」（播放到 = 软件输入）+「发送」（输入通道 = 软件输出） | 「发送」点电脑 +「接收」 | 手机 B 的目标应用 |
-| 7 | 电脑 A → 电脑 B | A | A 上的软件（可选） | 电脑版「发送」，输入通道 = 麦克风或软件输出 | 电脑版「接收」，播放到 CABLE Input | B 上选「CABLE Output」的软件 |
-| 8 | 电脑 A ↔ 电脑 B | B | A 上的软件 | 电脑版「接收」（播放到 = 软件输入）+「发送」（输入通道 = 软件输出）连 B | 电脑版「发送」连 A +「接收」播放到 CABLE Input | B 上选「CABLE Output」的软件 |
+| 1 | Phone A → Phone B | A | A (MicMask) | Start voice change on the Voice page; tap B in Transmit "Send" | "Receive" | Target app on B |
+| 2 | Phone A ↔ Phone B | B | A (MicMask) | Advanced "Voice change for the other side" | "Receive" + "Send" to A (ask the other side automatically) | Target app on B |
+| 3 | Phone A → Computer B | Phone | Phone (MicMask) | Start voice change; "Send" to the computer | Desktop "Receive", "Play to" CABLE Input | Software on the computer that uses "CABLE Output" as its microphone |
+| 4 | Phone A ↔ Computer B | Computer | Phone (MicMask) | Advanced "Voice change for the other side" | Desktop "Ask the phone to change voice for me" + connect to the phone; "Receive" plays to CABLE Input | Software on the computer using "CABLE Output" |
+| 5 | Computer A → Phone B | Computer | Voice change software on the computer (RVC etc.) | Desktop "Send", "Input channel" = output of the voice change software | "Receive" | Target app on Phone B |
+| 6 | Computer A ↔ Phone B | Phone | Voice change software on the computer | Desktop "Receive" (play to = software input) + "Send" (input channel = software output) | "Send" to the computer + "Receive" | Target app on Phone B |
+| 7 | Computer A → Computer B | A | Software on A (optional) | Desktop "Send", input channel = microphone or software output | Desktop "Receive", play to CABLE Input | Software on B using "CABLE Output" |
+| 8 | Computer A ↔ Computer B | B | Software on A | Desktop "Receive" (play to = software input) + "Send" (input channel = software output) to B | Desktop "Send" to A + "Receive" playing to CABLE Input | Software on B using "CABLE Output" |
 
-逐条说明：
+Item by item:
 
-1. **手机 A → 手机 B，A 说话、A 变声、B 注入**：A 在变声页开始变声，传音「发送」里点 B；B 打开「接收」。A 发出去的是变声后的声音，B 把它送进自己的微信 / QQ / 游戏 / 录音机。耳返：A 听本机变声；B 不用耳返（声音不是 B 的）。
-2. **手机 A ↔ 手机 B，B 说话、A 帮 B 变声、B 注入**（B 太卡时）：A 在「高级」打开「为对方变声」（A 选好音色、能跑 AI 变声）；B 打开「接收」，再在「发送」里点 A。B 的「自动请对方变声」开着时会自动请 A 变声：B 发原声 → A 变声 → 传回 B → B 注入目标应用。B 的耳返听到的是 A 传回的变声声音。A 只帮变声，不会把 B 的声音注入 A 自己。
-3. **手机 A → 电脑 B，手机说话、手机变声**（手机当电脑的变声麦克风）：手机开始变声，「发送」里点电脑；电脑版打开「接收」，「播放到」选 **CABLE Input**（VB-CABLE，电脑版里可一键安装）。电脑上的聊天 / 游戏 / 录音软件把麦克风选成 **CABLE Output**。
-4. **手机 A ↔ 电脑 B，电脑说话、手机帮电脑变声**：手机在「高级」打开「为对方变声」；电脑版打开「**请手机代为变声**」，「输入通道」选电脑麦克风，连上手机（手机要开着「为对方变声」，列表里会标「可为对方变声」）。电脑发原声 → 手机变声 → 传回电脑，播放到「播放到」的设备（选 CABLE Input），电脑上的软件麦克风选 CABLE Output。电脑的耳返听到的是手机传回的变声声音。
-5. **电脑 A → 手机 B，电脑说话、电脑上的变声软件变声、手机注入**：MicMask 电脑版**自己不变声**，变声交给你装的 RVC、w-okada 等软件。软件的输入选电脑麦克风、输出选一条虚拟线（或任意扬声器）；电脑版「发送」的「输入通道」选这条虚拟线（或「应用：软件名」按进程抓声音）。手机打开「接收」，声音注入手机的目标应用（需要 Shizuku / ROOT / 系统权限 / 模块）。适合 vivo / iQOO 系统录音机等手机开麦会被系统静音的情况——此时手机**不要**开「发送」（开了会用手机麦克风）。
-6. **电脑 A ↔ 手机 B，手机说话、电脑上的变声软件变声、手机注入**（alpha.17 的双向用法）：手机打开「接收」，再在「发送」里点电脑（手机发的是真麦克风原声）。电脑版同时开「接收」和「发送」，接线（跳线）这样接：**电脑版「播放到」= 变声软件的输入**（例如播放到 CABLE Input，软件输入选 CABLE Output），**变声软件的输出 = 电脑版「输入通道」**（另一条虚拟线，或「应用：软件名」）。手机原声 → 电脑软件变声 → 传回手机 → 手机注入目标应用。手机耳返听到的是电脑变声后的声音。手机自己**不要**开始变声（否则收到的声音会改为外放）。电脑版的「声音设备参考图」可以帮你对照这两根线该怎么接。
-7. **电脑 A → 电脑 B，A 说话**：两台都装 MicMask 电脑版。A「发送」连 B，「输入通道」选麦克风（或 A 上变声软件的输出）；B「接收」，「播放到」CABLE Input，B 上的软件麦克风选 CABLE Output。电脑版之间只做桥接，处理交给你自己的软件。
-8. **电脑 A ↔ 电脑 B，B 说话、A 上的软件处理**：B「发送」连 A（输入通道 = B 的麦克风），同时 B「接收」播放到 CABLE Input；A「接收」播放到变声软件的输入，A「发送」连 B，输入通道 = 变声软件的输出。B 上的软件麦克风选 CABLE Output。
+1. **Phone A → Phone B, A speaks, A changes voice, B injects**: A starts voice change on the Voice page and taps B in Transmit "Send"; B turns on "Receive". A sends the voice-changed sound, and B feeds it into its own WeChat / QQ / game / recorder. Monitoring: A hears local voice change; B does not need monitoring (the sound is not B's).
+2. **Phone A ↔ Phone B, B speaks, A changes voice for B, B injects** (when B is too slow): A turns on "Voice change for the other side" under "Advanced" (A picks the timbre and can run AI voice change); B turns on "Receive" and then taps A in "Send". With B's "Automatically ask the other side to change voice" on, B automatically asks A: B sends the raw sound → A changes voice → sends back to B → B injects it into the target app. B's monitoring feed plays the voice-changed sound sent back by A. A only changes voice and does not inject B's sound into A itself.
+3. **Phone A → Computer B, phone speaks, phone changes voice** (the phone acts as the computer's voice-changing microphone): start voice change on the phone and tap the computer in "Send"; in the desktop app turn on "Receive" and set "Play to" to **CABLE Input** (VB-CABLE, installable with one tap in the desktop app). Chat / game / recording software on the computer selects **CABLE Output** as its microphone.
+4. **Phone A ↔ Computer B, computer speaks, phone changes voice for the computer**: turn on "Voice change for the other side" under "Advanced" on the phone; in the desktop app turn on "**Ask the phone to change voice for me**", set "Input channel" to the computer microphone, and connect to the phone (the phone must have "Voice change for the other side" on; the list marks it as "Can change voice for the other side"). The computer sends raw sound → the phone changes voice → sends it back, played to the device in "Play to" (choose CABLE Input), and software on the computer selects CABLE Output as its microphone. The computer's monitoring feed plays the voice-changed sound sent back by the phone.
+5. **Computer A → Phone B, computer speaks, voice change software on the computer changes voice, phone injects**: MicMask Desktop **does not change voice itself**; voice change is left to software you install such as RVC or w-okada. Set the software's input to the computer microphone and its output to a virtual cable (or any speaker); set "Input channel" in the desktop "Send" to that virtual cable (or "App: software name" to capture sound per process). Turn on "Receive" on the phone, and the sound is injected into the target app on the phone (requires Shizuku / ROOT / system privilege / module). This suits cases such as the system recorder on vivo / iQOO where opening the phone microphone gets muted by the system — in that case do **not** turn on "Send" on the phone (turning it on uses the phone microphone).
+6. **Computer A ↔ Phone B, phone speaks, voice change software on the computer changes voice, phone injects** (the alpha.17 two-way setup): turn on "Receive" on the phone, then tap the computer in "Send" (the phone sends the raw microphone). In the desktop app turn on both "Receive" and "Send" and wire (patch) them like this: **desktop "Play to" = input of the voice change software** (for example play to CABLE Input while the software input is CABLE Output), and **output of the voice change software = desktop "Input channel"** (another virtual cable, or "App: software name"). Phone raw sound → computer software changes voice → sent back to the phone → the phone injects it into the target app. The phone's monitoring feed plays the computer's voice-changed sound. Do **not** start voice change on the phone itself (otherwise received sound switches to the speaker). The desktop "Sound device reference diagram" helps you see how these two cables should be connected.
+7. **Computer A → Computer B, A speaks**: install MicMask Desktop on both. A "Send" connects to B, with "Input channel" set to the microphone (or the output of voice change software on A); B "Receive" with "Play to" CABLE Input, and software on B selects CABLE Output as its microphone. Between desktop apps MicMask only bridges; processing is left to your own software.
+8. **Computer A ↔ Computer B, B speaks, software on A processes**: B "Send" connects to A (input channel = B's microphone), and B "Receive" plays to CABLE Input at the same time; A "Receive" plays to the input of the voice change software, A "Send" connects to B with input channel = output of the voice change software. Software on B selects CABLE Output as its microphone.
 
-> 小提示：发送和接收同时开、对方又是外放时，对方可能听到回声，请戴耳机；手机同时收发时会开本机麦克风，部分应用可能被系统静音（见下面 vivo / iQOO 一节）。
+> Tip: when Send and Receive are both on and the other side is using its speaker, the other side may hear an echo, so wear headphones; a phone that sends and receives at the same time opens its own microphone, and some apps may be muted by the system (see the vivo / iQOO section below).
 
-### 高级（默认收起）
+### Advanced (Collapsed by Default)
 
-点「高级 展开 ▾」，条目依次是：
+Tap "Advanced Expand ▾"; the items are, in order:
 
-1. **自动连接**（默认开）：打开 App 时恢复接收、连上配对过的设备，断线后自动重连。手动点过「停止发送」后不再自动发送，直到你再手动连一次。
-2. **本机名称**：局域网搜索和连接时对方看到的名字。
-3. **传输协议**：MicMask 自有（加密，推荐）或兼容 MicYou（明文、只发 PCM）。收发进行中不能切换。
-4. **编码偏好**：Opus（省流量、抗丢包）或 PCM（USB / 热点直连）。接收方的偏好优先：本机接收时，对方按这里的编码发给本机；本机发送时按接收方的设置发，不看这里。手机发给电脑版时用的是电脑版「接收编码（手机 → 电脑）」（默认 Opus），想用 PCM 请在电脑版改（目前发布的电脑版要先关闭接收再改）。实际用的编码看发送状态行和日志「传音：发送编码 → … 按对方接收偏好用 X」。2.1.4-alpha.6 起收发进行中也能改：改了立即通知已连接的设备，对方（2.1.1-alpha.13 及以后的手机 / 电脑版）当场改用新编码发给本机，不用断开重连；更旧的对方仍按它自己的设置。
-5. **传音耳返**：见上面「耳返听到的是哪一路」，请戴耳机。
-6. **立体声发送**（仅 MicMask 自有协议，默认关）：只在发 App 自己录的原始麦克风（没开变声、没请对方代为变声）、并且对方支持接收立体声（新版电脑版，尚未发布）时用双声道发送，适合录音乐或环境声。对方是旧版电脑版或手机时自动按单声道发，不会报错。很多手机的麦克风本身是单声道，打开也不一定听得出立体声；PCM 编码下立体声数据较大，会改走 TCP。
-7. **性能悬浮窗**：屏幕顶部一个小胶囊，显示端到端延迟、抖动 / 缓冲、丢包、码率、对方推理耗时、CPU；单击切换完整 / 精简，长按后拖动。首次打开需要允许「显示在其他应用上层」。
-8. **隧道内不加密**：只对经 Tailscale / WireGuard / ZeroTier / EasyTier 等 VPN 隧道的连接生效，双方都打开才生效；局域网和公网直连始终加密。
-9. **允许已配对设备切换本机音色**（仅 MicMask 自有协议，默认关）：打开后，已用配对码连上的电脑可以查看本机音色列表并切换当前音色（需要支持这个功能的电脑版，尚未发布）。只在加密连接里生效（「隧道内不加密」也只放开音频，这类控制消息照样加密）；每次被切换手机都会弹提示「「电脑名」把音色切换为 X」；连续切换太快（1.5 秒内）会被拒绝。本机正在 AI 变声时是热切换，不断流；本机正「为对方变声」时换音色会重新加载模型，几秒没有声音。关着时电脑看不到本机的音色名，请求一律被拒绝。打开、关闭都立即通知已连接的设备。
-10. **为对方变声**（仅 MicMask 自有协议）：见上。打开后下面多出三项推理前处理：对方原声降噪、对方静音时不推理、用对方的声纹过滤旁人。
-11. **自动请对方变声**（仅 MicMask 自有协议，默认开）：见上。
+1. **Auto-connect** (on by default): restores Receive and reconnects to paired devices when the app opens, and reconnects automatically after a disconnect. After you manually tap "Stop sending", sending is not resumed automatically until you connect manually again.
+2. **Device name**: the name the other side sees when searching and connecting on the LAN.
+3. **Transfer protocol**: MicMask native (encrypted, recommended) or MicYou compatible (plaintext, PCM only). Cannot be switched while sending or receiving is in progress.
+4. **Encoding preference**: Opus (saves data, tolerates packet loss) or PCM (USB / direct hotspot). The receiver's preference wins: while this device is receiving, the other side encodes according to the setting here; while this device is sending, it sends according to the receiver's setting and ignores this one. When a phone sends to the desktop app, the desktop's "Receive encoding (phone → computer)" is used (Opus by default); if you want PCM, change it in the desktop app (in currently released desktop versions, turn Receive off before changing it). To see the encoding actually used, check the send status line and the log line "Transmit: send encoding → … using X according to the other side's receive preference". Since 2.1.4-alpha.6 it can also be changed while sending or receiving: the change is announced to connected devices immediately, and the other side (phones / desktop versions 2.1.1-alpha.13 and later) switches to the new encoding for this device right away without disconnecting; older peers still follow their own settings.
+5. **Transmit monitoring**: see "Which stream the monitoring feed carries" above; please wear headphones.
+6. **Stereo sending** (MicMask native protocol only, off by default): sends in two channels only when the app is sending the raw microphone it recorded itself (no voice change on, no asking the other side to change voice) and the other side supports receiving stereo (newer desktop versions, not yet released), which suits recording music or ambient sound. If the other side is an older desktop version or a phone, it is sent as mono automatically without error. Many phone microphones are mono themselves, so turning it on may not audibly produce stereo; with PCM encoding stereo data is larger and switches to TCP.
+7. **Performance floating window**: a small capsule at the top of the screen showing end-to-end latency, jitter / buffer, packet loss, bitrate, the other side's inference time and CPU; single tap to switch between full and compact, long-press and drag to move. The first time you open it you must allow "Display over other apps".
+8. **No encryption inside tunnels**: applies only to connections through VPN tunnels such as Tailscale / WireGuard / ZeroTier / EasyTier, and takes effect only when both sides turn it on; LAN and direct public-network connections are always encrypted.
+9. **Allow paired devices to switch this device's timbre** (MicMask native protocol only, off by default): when on, a computer connected with the pairing code can view this device's timbre list and switch the current timbre (requires a desktop version that supports this feature, not yet released). It only takes effect on encrypted connections ("No encryption inside tunnels" only relaxes audio; control messages like these are still encrypted); every time the timbre is switched, the phone shows a prompt "'Computer name' switched the timbre to X"; switching too fast in a row (within 1.5 seconds) is rejected. While this device is doing AI voice change it is a hot switch with no stream interruption; while this device is doing "Voice change for the other side", changing the timbre reloads the model and there is no sound for a few seconds. While it is off, the computer cannot see this device's timbre names and all requests are rejected. Turning it on or off notifies connected devices immediately.
+10. **Voice change for the other side** (MicMask native protocol only): see above. When on, three pre-inference options appear below: denoise the other side's raw sound, skip inference when the other side is silent, and use the other side's voiceprint to filter out other people.
+11. **Automatically ask the other side to change voice** (MicMask native protocol only, on by default): see above.
 
-发送时提示「**电脑已连满，没有接收这台手机**」（2.1.4-alpha.6 起）：电脑版开了「多台手机同时接收」并且已经连满，这台手机不会自动重连，请在电脑上调大上限或先断开别的手机。旧版手机遇到同样情况显示「对方已停止接收」。
+When sending, you may see "**The computer is fully connected and is not receiving this phone**" (since 2.1.4-alpha.6): the desktop app has "Receive from multiple phones at once" on and is already at its limit, so this phone will not reconnect automatically; raise the limit on the computer or disconnect another phone first. Older phones show "The other side has stopped receiving" in the same situation.
 
-最后是「使用说明」，包括电脑端、USB、跨网络的连接方法。
+Finally there is "Usage instructions", covering connection methods for the desktop app, USB and across networks.
 
-### 远程连接（默认收起）
+### Remote Connection (Collapsed by Default)
 
-在传音页最下方。两台设备不在同一网络时使用：打开后按提示下载插件、登录同一个 Tailscale 账号，再从列表里选对方。节点在 App 进程里运行，App 被系统冻结或关掉时远程连接会断开。用 EasyTier、ZeroTier、WireGuard 组网时，手填对方标着 VPN 的地址即可；电脑版 0.1.0-alpha.6 起也能按网卡显示名认出这些虚拟网卡（「隧道内不加密」随之生效）。
+At the very bottom of the Transmit page. Used when the two devices are not on the same network: turn it on, follow the prompts to download the plugin and sign in to the same Tailscale account, then pick the other side from the list. The node runs inside the app process, so remote connections drop when the app is frozen or closed by the system. When networking with EasyTier, ZeroTier or WireGuard, enter the other side's address labeled VPN manually; since desktop version 0.1.0-alpha.6 these virtual adapters are also recognized by their display names ("No encryption inside tunnels" then applies accordingly).
 
-### vivo / iQOO 的系统录音机
+### The vivo / iQOO System Recorder
 
-部分 vivo / iQOO 机型上，只要 MicMask 在用手机的麦克风，系统录音机就会被系统静音，怎么换录音方式都解除不了，状态行会提示改用传音。这种情况请按[用法 5](#8-种用法两台设备--麦克风在哪台)：在电脑上用变声软件变声，MicMask 电脑版发到手机，手机只开「接收」、不开「发送」（手机不开自己的麦克风时，系统录音机能正常录到）。
-
----
-
-## 在 QQ / 微信 / 游戏中使用
-
-以 Shizuku 模式为例：
-
-1. 确认 Shizuku 正在运行，MicMask 的运行模式为「Shizuku 模式」且显示「已授权」（或使用 ROOT 模式 / 系统权限模式）。
-2. 生效范围保持「自动识别」；或选「手动选择」并在「目标应用」里勾选 QQ / 微信 / 游戏。
-3. 在 MicMask 里选好音色，点「开始」。建议同时打开悬浮窗，方便在其他应用里切换和停止。
-4. 切到 QQ / 微信 / 游戏，正常发起语音通话、发语音消息或打开游戏内语音。对方听到的就是变声后的声音。
-5. 想听自己变声后的效果，戴上耳机并打开「实时耳返」。
-6. 用完后在悬浮窗或 App 里点「停止」。如果停止后某个应用没有声音，见[常见问题](#常见问题与排查)。
-
-小贴士：
-
-- 游戏或通话里感觉延迟大，可以在 AI 高级参数里尝试「标准 0.3s」档（前提是手机跑得动）。
-- 对方说声音小或破音，用「音量增益」调整。
-- 觉得音质发闷，可以在 设置 → 变声设置 里关闭「降噪模式」试试（改用原始麦克风）。
-
-普通模式下：按住「按住 录一句」录音，松手转换后从扬声器外放，需要把手机靠近另一台设备或在通话中外放，对方会同时听到原声，效果有限。
+On some vivo / iQOO models, whenever MicMask is using the phone microphone, the system recorder is muted by the system, and no change of recording method lifts it; the status line suggests using Transmit instead. In that case follow [setup 5](#8-setups-two-devices--which-one-has-the-microphone): change voice with voice change software on the computer, have MicMask Desktop send to the phone, and turn on only "Receive" on the phone, not "Send" (when the phone does not open its own microphone, the system recorder can record normally).
 
 ---
 
-## 性能状态行怎么看
+## Using in QQ / WeChat / Games
 
-AI 实时变声运行时，顶部卡片会显示一行性能摘要，例如：
+Using Shizuku mode as an example:
+
+1. Make sure Shizuku is running, that MicMask's running mode is "Shizuku mode" and shows "Authorized" (or use ROOT mode / system privilege mode).
+2. Keep the scope on "Auto detect"; or choose "Manual selection" and check QQ / WeChat / games under "Target apps".
+3. Pick a timbre in MicMask and tap "Start". It is recommended to also turn on the floating window so you can switch and stop from other apps.
+4. Switch to QQ / WeChat / the game and start a voice call, send a voice message or open in-game voice as usual. The other party hears the voice-changed sound.
+5. To hear your own voice change, wear headphones and turn on "Real-time monitoring".
+6. When done, tap "Stop" in the floating window or the app. If an app has no sound after stopping, see [FAQ](#faq-and-troubleshooting).
+
+Tips:
+
+- If latency feels high in a game or call, try the "Standard 0.3s" tier in the AI advanced parameters (provided the phone can keep up).
+- If the other party says the sound is too quiet or distorted, adjust it with "Volume gain".
+- If the sound feels muffled, try turning off "Noise reduction mode" in Settings → Voice settings (this switches to the raw microphone).
+
+In Basic mode: hold "Hold to record a sentence", then release to convert and play through the speaker; you need to hold the phone close to another device or use the speaker during a call, and the other party hears the original sound at the same time, so the effect is limited.
+
+---
+
+## How to Read the Performance Status Line
+
+While AI real-time voice change is running, the top card shows a one-line performance summary, for example:
 
 ```text
-延迟约 516 ms · 实时率 0.55
+Latency about 516 ms · real-time rate 0.55
 ```
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| 延迟约 | 从说话到声音交给系统混音器的大致时间 = **块长 + 块就绪至推送 + 输出缓冲**（三项都在展开明细里）。2.1.2-alpha.6 及以前开麦后用「至混音器待播」代替输出缓冲，块长和处理时间被算了两遍，显示偏高几百毫秒，热切换音色后才变回正常值；实际声音延迟不受影响。不含对方应用（QQ/微信等）自己的处理和网络时间 |
-| 实时率 | **阶段负载 ÷ 块长**，就是明细里的「×块长」。**接近 1 会断音**；超过 0.9 时行尾会出现 ⚠ |
+| Latency about | Approximate time from speaking until the sound is handed to the system mixer = **block length + block ready to push + output buffer** (all three are in the expanded details). In 2.1.2-alpha.6 and earlier, after the mic opened, "pending playback to mixer" was used instead of the output buffer, so block length and processing time were counted twice and the value showed several hundred milliseconds too high, returning to normal only after a hot timbre switch; actual audio latency is unaffected. Does not include the other app's own processing (QQ / WeChat etc.) or network time |
+| Real-time rate | **Stage load ÷ block length**, i.e. "× block length" in the details. **Approaching 1 means audio dropouts**; when it exceeds 0.9 a ⚠ appears at the end of the line |
 
-上例：块长 300 ms + 块就绪至推送 96 ms + 输出缓冲 120 ms ≈ 516 ms；阶段负载 166 ms ÷ 300 ms ≈ 0.55。
+For the example above: block length 300 ms + block ready to push 96 ms + output buffer 120 ms ≈ 516 ms; stage load 166 ms ÷ 300 ms ≈ 0.55.
 
-点一下状态行可以展开明细：
+Tap the status line to expand the details:
 
-- **至混音器待播 X ms · 阶段负载 Y ms（R×块长）**：待播 = 已经推理完、还在输出缓冲里等系统混音器取走的声音长度（按本次采集与混音器的采样进度算）；阶段负载 = 特征提取和音色合成中较慢那一段的耗时（串行时为两段之和）；R = 阶段负载 ÷ 块长。旧版服务不报待播时这一行显示「阶段负载 X ms · 块长 Y ms」。
-- **特征 X / Y ms（中位/p95）**：HuBERT 特征提取 + 音高提取（含检索）的耗时。音高算法选 FCPE 时这一项通常会明显变小。
-- **合成 X / Y ms（中位/p95）**：音色合成器的耗时。
-- **块就绪至推送 X / Y ms（中位/p95）· 块长 Z ms**：一块录音凑齐后，到推理完成、送进输出队列的时间（以前叫「端到端」）。
-- **超预算 / 丢块 / 静音块**：推理超过块长的块数、被丢弃的块数、低于静音门限被跳过的块数。27 版调度下处理跟不上时直接丢块补静音（alpha.27 行为）；PR #3 调度下按「输入积压处理」：积压超过上限先压缩句间停顿，还超才丢最旧的说话段（接缝处有很短的淡出淡入），说话段丢弃算进丢块：听起来是偶尔少半个字，而不是越来越慢半拍、最后随机吞掉一段。频繁丢块说明这台手机当时带不动，换省电档或让手机降温。
-- **输出缓冲 / 断流 / 麦电平 / 目标在录**：输出队列长度、断流次数、麦克风电平、正在录音的目标应用数。
-- **输入排队 / 本次采集覆盖**：录音还没被推理取走的长度，以及推理跟不上时被新录音覆盖掉的总长度（只在支持的服务版本上显示）。
+- **Pending playback to mixer X ms · stage load Y ms (R × block length)**: pending playback = the length of audio that has finished inference and is still in the output buffer waiting for the system mixer to take it (computed from the sampling progress of this capture and the mixer); stage load = the time of the slower of feature extraction and timbre synthesis (when serial, the sum of both); R = stage load ÷ block length. When an older service does not report pending playback, this line shows "Stage load X ms · block length Y ms".
+- **Features X / Y ms (median / p95)**: time for HuBERT feature extraction + pitch extraction (including retrieval). When the pitch algorithm is set to FCPE this item is usually noticeably smaller.
+- **Synthesis X / Y ms (median / p95)**: time of the timbre synthesizer.
+- **Block ready to push X / Y ms (median / p95) · block length Z ms**: time from a block of recording being complete until inference finishes and it is put into the output queue (previously called "end-to-end").
+- **Over budget / dropped blocks / silent blocks**: number of blocks whose inference exceeded the block length, number of blocks discarded, and number of blocks skipped for being below the silence threshold. Under the 27-version scheduling, when processing cannot keep up, blocks are dropped and silence is inserted (alpha.27 behavior); under the PR #3 scheduling, "input backlog processing" is used: when the backlog exceeds the limit, pauses between sentences are compressed first, and only if it still exceeds the limit are the oldest speech segments dropped (with a very short fade-out and fade-in at the seam); dropped speech segments count toward dropped blocks: the result is that half a word occasionally goes missing, rather than gradually lagging by half a beat and finally swallowing a segment at random. Frequent dropped blocks mean this phone could not keep up at the time; switch to a power-saving tier or let the phone cool down.
+- **Output buffer / dropouts / mic level / targets recording**: output queue length, dropout count, microphone level, and number of target apps that are recording.
+- **Input queue / coverage by this capture**: the length of recording not yet taken by inference, and the total length overwritten by new recording when inference cannot keep up (shown only on service versions that support it).
 
-待播时长只到系统混音器为止，目标应用（QQ/微信等）实际收到声音的时间需要两端录音另测。
+Pending playback only goes as far as the system mixer; when the target app (QQ / WeChat etc.) actually receives the sound must be measured separately with recording on both ends.
 
-没有说话时显示「等待说话… · 块长 X ms」。
+When there is no speech it shows "Waiting for speech… · block length X ms".
 
-判断方法：
+How to judge:
 
-- 「实时率」（即「×块长」）长期 > 0.9、断流持续增加 → 改用省电 0.5s 档，或减少后台应用、给手机降温；天玑机型可停止变声后跑一次「性能测试」。
-- 「超预算」告警只在特征或合成单段超过块长、或块就绪至推送超过 2 倍块长时出现，5 秒内最多一条。
+- If the "real-time rate" (i.e. "× block length") stays above 0.9 for a long time and dropouts keep increasing → switch to the power-saving 0.5s tier, or reduce background apps and let the phone cool down; on Dimensity models you can stop voice change and run "Performance test" once.
+- The "over budget" warning appears only when a single feature or synthesis stage exceeds the block length, or when block ready to push exceeds twice the block length, at most once per 5 seconds.
 
-### 延迟太高？（一键自检）
+### Latency Too High? (One-Tap Self-Check)
 
-AI 变声完全在手机本地运行（不上传云端），很吃性能，建议用旗舰机。打大型游戏等高消耗场景，建议用[传音](#传音)把变声交给电脑或另一台手机，本机只收发声音。
+AI voice change runs entirely on the phone (nothing is uploaded to the cloud) and is demanding on performance, so a flagship phone is recommended. For heavy scenarios such as large games, it is better to use [Transmit](#transmit) to hand voice change to a computer or another phone and only send/receive audio here.
 
-点状态行右边的「延迟太高？」，会列出常见因素并检测本机：芯片、温度、电量与省电、内存、CPU、运行状态（档位 / 块长 / 后端 / 实时率）、输出设备，以及「在 MicMask 内 / 切到其他应用后」的延迟对比。每项标「正常 / 注意 / 影响大」，下面是去重后的建议，能一键处理的带按钮（换档、电池优化、省电设置、打开传音）。
+Tap "Latency too high?" to the right of the status line to list common factors and check this device: chip, temperature, battery and power saving, memory, CPU, running state (tier / block length / backend / real-time rate), output device, and the latency comparison "inside MicMask / after switching to another app". Each item is marked "Normal / Notice / Big impact", followed by deduplicated suggestions with buttons for anything that can be handled in one tap (switch tier, battery optimization, power saving settings, open Transmit).
 
-- **实时率低（< 0.7）但延迟高**：算力够，延迟来自块长和缓冲，换更快的档位。
-- **实时率接近或超过 1、或最近有丢块**：手机到极限了，调快档位没用；降温、关省电、充电、清后台、换轻量音色，或用传音。
-- **某个应用录音时被限频**：每次目标应用停止录音，MicMask 会统计这一段的丢块和大核频率。某个应用（例如快手私信按住说话）录音时丢块 ≥ 20%、且大核频率只有峰值一半以下，状态行会提示「X 录音时被限频」，自检建议第一条也会写出来：这是系统给这个应用限了 CPU 频率（常见于 HyperOS 等按应用的功耗策略），变声跟不上就会隔字吞。建议把 AI → 高级 → 实验功能 → 调度诊断 里的调度方式改「自动」、输入积压处理选「3 块」（自检里可一键改），在系统设置里打开性能模式，说完多按 1–2 秒再松手。之后该应用正常录完一段，提示自动消失。
-- **手机发热降频**：系统温控到「中等」以上、温控余量接近上限，或变声时 CPU 温度很高（约 95 °C 以上），建议第一条会提示「手机发热降频」：先降温（摘手机壳、别边充边玩）、关掉后台不用的应用，再看延迟。
-- **芯片**：实测骁龙 8 Gen 3 及以上、天玑 9400 及以上（开 NPU）可做到状态行延迟 1000 ms 以内（约 610–690 ms）；更低档的骁龙、天玑和其他处理器可能更高，天玑机型先在「高级 → 推理后端」打开 NPU 再看，最有效的办法是换性能更强的手机。
-- **切到游戏等其他应用后变慢**：系统会降低 MicMask 的优先级，游戏还会抢 CPU / GPU。可在最近任务里锁定 MicMask、关闭电池优化、开着悬浮窗、降低游戏画质和帧率。
+- **Low real-time rate (< 0.7) but high latency**: there is enough compute, and the latency comes from block length and buffering, so switch to a faster tier.
+- **Real-time rate near or above 1, or dropped blocks recently**: the phone is at its limit, and switching to a faster tier will not help; cool it down, turn off power saving, charge it, clear background apps, switch to a lighter timbre, or use Transmit.
+- **An app is frequency-limited while recording**: each time a target app stops recording, MicMask tallies the dropped blocks and big-core frequency for that stretch. If an app (for example Kuaishou direct messages with hold-to-talk) has dropped blocks ≥ 20% while recording and the big-core frequency is at half its peak or less, the status line shows "Frequency limited while X is recording", and the first self-check suggestion says the same: the system has limited CPU frequency for this app (common in HyperOS and similar per-app power policies), so voice change cannot keep up and swallows syllables. It is recommended to set the scheduling method in AI → Advanced → Experimental features → Scheduling diagnostics to "Auto" and input backlog processing to "3 blocks" (both can be changed with one tap in the self-check), turn on performance mode in system settings, and hold for another 1–2 seconds after speaking before releasing. After that app finishes recording a segment normally, the prompt disappears automatically.
+- **Phone throttled from heat**: when the system thermal state reaches "moderate" or above, the thermal margin approaches its limit, or the CPU temperature is very high during voice change (about 95 °C or above), the first suggestion says "Phone throttled from heat": cool the phone down first (take off the case, do not play while charging), close unused background apps, and then check latency again.
+- **Chip**: measured Snapdragon 8 Gen 3 and above, and Dimensity 9400 and above (with NPU on) can keep the status line latency within 1000 ms (about 610–690 ms); lower-tier Snapdragon, Dimensity and other processors may be higher — on Dimensity models turn on NPU first under "Advanced → Inference backend" and see, and the most effective option is a more powerful phone.
+- **Slower after switching to a game or another app**: the system lowers MicMask's priority, and games also compete for CPU / GPU. Lock MicMask in recents, turn off battery optimization, keep the floating window on, and lower the game's graphics quality and frame rate.
 
-弹窗底部「还是觉得高」：延迟只影响说话衔接，不影响对方听到的音质，开黑、语音聊天大多不必在意。确认后状态行改显示「流畅 / 偏慢」（实时率 < 0.85 且最近 30 秒没有丢块为流畅），长按临时看数字；在 AI「高级 → 性能与延迟 → 显示延迟数值」可恢复。日志照常记录数字，导出日志时会附上最近一次自检结果。
-
----
-
-## 常见问题与排查
-
-### 停止变声后某个应用没有声音
-
-点 **设置 → 其他 → 音频还原**（「应用没声音时点这里还原」）。它会停掉注入、还原真实麦克风，并把被设为禁止的 `PLAY_AUDIO` 权限改回允许。
-
-> 日志中出现「`PLAY_AUDIO` 被设为禁止」时，说明某个应用的播放权限被系统或其他工具禁用了（**不是 MicMask 写的**），用「音频还原」即可一键恢复。
-
-### 开始变声后对方听不到 / 听到原声
-
-- 确认运行模式是 Shizuku 模式且已授权，Shizuku 仍在运行（重启手机后需要重新启动 Shizuku）。
-- 开了「进程内供音（模块）」时，在「进程内供音目标应用」里点「一键重启」，或在系统设置里强行停止目标应用后重新打开。
-- vivo / iQOO 的系统录音机录不到变声：见[传音](#vivo--iqoo-的系统录音机)。
-- 生效范围选「手动选择」时，确认目标应用已勾选。
-- 先开始变声，再在目标应用里发起通话；已经在通话中的，挂断重拨一次。
-- 状态行出现麦克风提示（没有收到麦克风数据、纯静音、被系统静音）时，试试打开「兼容录音」。
-- 输入麦克风选了「蓝牙耳机」时，部分手机和耳机的组合录不到声音（系统没建立蓝牙通话链路）。MicMask 会先自动重试一次，仍没有声音就本次改用手机麦，并在状态行提示「蓝牙耳机麦没有声音…已改用手机麦」；这种情况请把输入麦克风改回「自动」。
-- 退出 App 后仍在变声、或变声停不下来时，点 **设置 → 其他 → 停止注入**。
-- 某个应用一直提示「被系统静音」「请用传音」，或通话开麦总用不了通话录音方式，而你已经换了耳机、升级了系统：点 **设置 → 其他 → 重置换源**，下次变声重新判定。
-- 部分机型的系统不支持注入，可以导出日志反馈。点开始就弹「这台手机不能用 Shizuku 注入」时见[下一节](#点开始提示系统不允许-shizuku--adb-注入麦克风)。
-- 每次点开始都报「传模型失败：调用失败」或「注入服务断开」，或弹「当前 Shizuku 不是官方版」：见[这一节](#提示当前-shizuku-不是官方版)。
-
-### 点开始提示「系统不允许 Shizuku / adb 注入麦克风」
-
-日志里是「实时变声启动失败：当前 ROM 的 shell 没有 MODIFY_AUDIO_ROUTING 权限」。这台手机的系统没有给 shell（Shizuku 或 adb 启动的服务就是 shell 身份）音频路由权限，MicMask 没法把变声送进其他应用的麦克风。这是系统（ROM）的限制，**反复点开始、重启 Shizuku 都不会好**（已见于部分华为 Android 12、部分小米 Android 11）。
-
-- **手机已 ROOT**：刷入 [MicMask 模块](#micmask-模块root-机型可选)并重启，在「设置 → 运行模式」开启「系统权限模式」。单开「ROOT 模式」通常也不行：ROOT 模式拉起注入服务时同样降为 shell 身份。
-- **没有 ROOT**：只能用[普通模式](#普通模式无需授权)（外放录播，对方可能听到原声），或用[传音](#传音)让电脑 / 另一台手机变声后送过来（接收方同样需要能注入）。
-
-MicMask 第一次遇到这个错误时会弹出说明，并按「这台手机 + 当前运行模式 + 当前 App 版本」记住结果：之后在同一模式下点开始会直接显示说明，不再启动注入。切换运行模式、开关「进程内供音（模块）」、升级 App 或系统升级后会自动重新检测；也可以点 **设置 → 其他 → 重置换源** 手动清除这条记录。
-
-### 提示「当前 Shizuku 不是官方版」
-
-日志里注入服务刚连上（「注入服务已连接：uid=2000」）几十毫秒就断开，「注入进程 stdout/stderr 尾部」里是 `ClassNotFoundException: moe.shizuku.api.BinderContainer`，或者出现 `shizukucompat` 字样；界面上是「传模型失败：调用失败」，反复点开始都一样。
-
-原因：这台手机装的是**第三方 Shizuku 兼容版**，不是 RikkaApps 的官方 Shizuku。兼容版负责启动注入进程的那段代码有缺陷：把注入服务交出去之后自己读数据出错，随即让整个进程退出，注入进程也跟着没了。这不是 MicMask 或手机系统的问题，重启 Shizuku、重装 MicMask 都不会好。
-
-MicMask 第一次识别到这种情况时，会提示「检测到第三方 Shizuku 兼容版：已改用自启方式启动注入进程，请再点一次开始」，下次改用自己启动注入进程（不经过兼容版的启动代码）。如果这样能用，之后在 Shizuku 模式下就一直这样启动；如果自启也不行，会弹出「当前 Shizuku 不是官方版」，并按「这台手机 + 运行模式 + App 版本 + Shizuku」记住结果：之后点开始直接显示说明，不再启动注入。
-
-解决办法：
-
-1. 卸载第三方 Shizuku 兼容版。
-2. 安装官方 Shizuku：RikkaApps 出品，从 [GitHub](https://github.com/RikkaApps/Shizuku/releases) 或 Google Play 下载（也可以从 [Shizuku 官网](https://shizuku.rikka.app/) 进入），按[Shizuku 模式](#shizuku-模式推荐)的步骤启动。
-3. 回到 MicMask 重新授权 Shizuku。换装官方版后重新授权、切换运行模式、升级 App 会自动清除上面的记录；也可以点 **设置 → 其他 → 重置换源** 手动清除。
-
-### 提示「App 外部数据目录无法写入」/ 导入音色失败
-
-打开 App 时提示「App 外部数据目录（Android/data/com.taocrypt.micmask）无法写入」，或导入 .pth 音色、QQ 待发录音、TTS 等报「拒绝访问」：这个目录还在，但已经不归 MicMask 所有（常见于清除数据、重装，或被 root / adb 写过），App 写不进去。
-
-- 用文件管理器（或 root）删掉 `Android/data/com.taocrypt.micmask` 整个目录，然后重启 MicMask，系统会重新建好。里面的录音、输出、放在外部的模型会一起删掉，需要的话先拷出来。
-- 2.1.4-alpha.4 起导入 .pth 音色不会再因为这个失败：模型装在 App 内部目录，删不掉的外部旧文件会被忽略。这个提示只弹一次。
-
-### 啸叫、回声
-
-- 外放时扬声器的声音会被麦克风再录进去，产生啸叫。**请佩戴耳机**，或关闭「实时耳返」。没戴耳机时打开「实时耳返」会先弹确认（悬浮窗里是 4 秒内再点一次）。
-- 打开「降噪模式」（回声消除）可以减轻回声。
-- **对方的声音被你变声后又传了回去，而且越来越尖**（两人都外放、同时开麦，例如 QQ 语音房自由麦）：外放时对方声音会被麦克风收进去再变声送回，形成回音；每绕一圈就再变一次调，所以越来越尖。MicMask 检测到「外放 + 目标应用一直在录音 + 有其他应用在播放」时会提示一次（可选「不再提示」）。解决办法：
-  - **戴耳机**（有线或蓝牙都行）。只要有一方戴，越绕越尖的循环就会断开；两人都戴最好。
-  - 外放时关掉「实时耳返」。
-  - 调高静音门限（例如 -45 dB，回声还明显就往 -40 dB 调，吞字了再往回调）；调低目标应用的音量、手机别放在桌上对着麦克风。
-  - 录好**声纹门限**的声纹并打开，不像你的声音会被压低。用声纹聚焦但手机带不动（日志里「就近人声」）时，外放下会自动改用已录好的声纹门限。
-  - 「回声消除」开关只能消掉耳返 / 录制预览的回声，**消不掉 QQ 等应用外放出来的对方声音**。
-- 外放时自动增益最多 +6 dB（耳机仍是 +30 dB），避免把回声一起放大；如果外放时自己的声音变得太小、被当成静音，把静音门限往下调一点。
-
-### 普通模式下对方听到原声（录播泄漏）
-
-普通模式只能从扬声器外放变声结果，目标应用的麦克风仍然录到你的原声。这是普通模式的固有限制，要完全替换原声请使用 Shizuku 模式。
-
-### 断音、卡顿、延迟变大
-
-- 看状态行的「实时率」，接近 1 就用省电 0.5s 档，或保持「自动」档让它自动降档。
-- 先使用默认线程。天玑机型可停止变声后，在「性能测试」里用当前音色比较调度方式，查看连续出声和积压结果。
-- 手机发热严重时 CPU 会降频，可以摘掉手机壳、降低屏幕亮度。
-- 把 MicMask 切到后台时，部分系统会给它降频，合成耗时明显增加，可能触发自动降档。
-- 点状态行的「延迟太高？」自检，见[延迟太高？（一键自检）](#延迟太高一键自检)。
-
-### 后台运行一段时间后变声停止
-
-- 2.1.1-alpha.19～alpha.21 在 vivo、小米等手机上切到其他应用约 20 秒后会自己停止，这是已修复的问题，请升级到 alpha.22 或更新版本。alpha.23 起，看不到 MicMask 进程信息的手机（如部分 OPPO）上也不会因 App 长时间没响应而撤掉变声。
-- 部分系统（ROM）会回收后台应用。请在系统设置里为 **MicMask 和 Shizuku** 都允许自启动 / 关联启动，电池优化设为「不限制」，在最近任务里锁定 MicMask；vivo 还要打开「后台高耗电」。
-- **设置 → 其他 → 电池白名单** 可以一键加入（只影响 App 进程，即界面、悬浮窗和传音；不影响注入进程里的变声推理）。
-
-### 开头的字被吞
-
-- 把高级参数里的「静音门限」调低（默认 -60，可以再往下调到 -65 ～ -70）。
-- 第三方应用（微信、QQ 等）一开麦，MicMask 的录音就可能被系统静音（并发录音限制）。2.1.4-alpha.2 起发现这种情况会立即重新接管，不再等 2 秒；开麦时还会把按下之前积压的静音裁得更多，第一句更早进去。仍然吞开头的，导出日志反馈（日志里搜「目标开麦」）。
-- 骁龙手机静音一段时间后开口第一句被吞，可以试「高级 → 实验功能 → 首句缓冲保护（实验）」，开口延迟会略增加（最多约一个块长），见[高级参数](#高级参数)。
-- 输入通道选了蓝牙耳机且开了「按需占用」时，开头约 0.5–1.5 秒是机身麦的声音，见[变声设置里的其他开关](#变声设置里的其他开关)。
-
-### 导入 .pth 失败
-
-- 确认是带音高（f0）的 RVC v1 / v2 模型，采样率 32k / 40k / 48k。
-- 旧版 `.pth` 需要在电脑上用新版 PyTorch 重新保存。
-- 错误信息会显示在导入结果提示中，也会写进日志。
-
-### 下载慢或中断
-
-通常是网络问题，与 App 无关。下载持续很慢（连续 15 秒平均不到 100 KB/s）或网络中断时，App 会弹一次说明（同一次下载只弹一次），可以：
-
-1. 换用备用仓库：在「设置 → 模型仓库」添加或切换，地址可在 QQ 群或腾讯频道获取。
-2. 换个网络，比如改用移动数据（很多用户反馈会变快）。
-3. 去官网[资源下载页](https://micmask.taocrypt.com/resources/)用夸克 / 迅雷网盘下载，回 App 导入。下载提示里的「打开资源下载页」会按下载入口直接定位到对应资源（页面自动滚到并高亮那张卡片）：
-   - AI 变声 / 文件变声（两者共用）：基础模型（hubert_dyn8.onnx、rmvpe_q8.onnx，以及 FCPE 音高模型 fcpe_q8.onnx）在「[RVC 基础模型](https://micmask.taocrypt.com/resources/#rvc-base)」，音色在「[RVC 音色模型](https://micmask.taocrypt.com/resources/#rvc-voice)」，下好后在 **变声 → AI 变声** 点「导入模型」；
-   - MeanVC2：实时套装和说话人编码器在「[MeanVC2 基础模型](https://micmask.taocrypt.com/resources/#meanvc2-base)」，提取好的声纹音色在「[MeanVC2 音色模型](https://micmask.taocrypt.com/resources/#meanvc2-voice)」；
-   - 文字转语音（GPT-SoVITS）：「[GPT-SoVITS 基础模型](https://micmask.taocrypt.com/resources/#gptsovits-base)」和「[GPT-SoVITS 音色模型](https://micmask.taocrypt.com/resources/#gptsovits-voice)」，下好后在文字转语音页点「从手机导入」；
-   - 「[音效包](https://micmask.taocrypt.com/resources/#soundpack)」下好后在 **语音** 页点「导入音效包」。
-
-### 开机卡住 / 无限重启，模块自动停用了
-
-装了 MicMask 模块（构建 4 起，2.1.4-alpha.5 的模块 zip）后：
-
-- **一般不用你做什么**：上一次没开完机，下一次开机模块会自动关闭「系统权限」和「进程内供音」；仍开不了机再下一次会整体停用模块。系统进程反复重启卡在开机画面时，模块会主动重启一次手机；完全卡住不动时，请长按电源键（或电源 + 音量上）强制重启一次。
-- 开机后打开 MicMask，会看到「上次开机异常，模块已自动降级」。请先点「**导出日志反馈**」（导出包里带 `module-diag/`：最近 4 次开机的阶段记录、事故快照，有 ROOT 时还有完整诊断与 KernelSU / APatch 自带的开机日志），再一项一项恢复。也可以「保持关闭」，之后在「设置 → 运行模式 → 模块自救」里恢复。
-- 自动退让后仍开不了机，说明原因多半不在 MicMask（例如 Zygisk 实现冲突、其他模块）。请进管理器安全模式：开机看到厂商 logo 时一直按住「音量下」直到进入系统（Magisk、KernelSU、APatch 都会停用全部模块；Magisk 还会关闭 Zygisk），再在管理器里删除或停用 MicMask 模块。
-- 重启后进入 recovery 并提示「无法加载 Android 系统 / 恢复出厂设置」时，**请选「重试 / 重启」，不要选恢复出厂**。
-- 反馈时请写明机型、系统版本、Android 版本、管理器及版本、用的哪种 Zygisk（Magisk 内置 / Zygisk Next / ReZygisk / NeoZygisk）、还装了哪些模块，以及进程内供音勾了哪些应用。
-
-### 已知限制
-
-- 仅支持 arm64 手机；AI 实时变声对 CPU 要求高，中低端机可能只能跑省电档。
-- 量化模型相对电脑端有一定音质损失。
-- 部分机型或系统版本的音频策略不支持注入，实时变声不可用（可用普通模式；有 ROOT 可试 MicMask 模块的系统权限模式）。
-- 部分 vivo / iQOO 机型的系统录音机在 MicMask 开麦时会被系统静音，只能用传音（电脑上的变声软件变声、电脑版发送，手机只开接收）。
-- 外放场景容易啸叫，请戴耳机。
-- 无线调试启动的 Shizuku 在重启手机后需要重新启动。
-- 早期测试版（2.0-alpha7 之前）使用的是旧包名，与现在的 `com.taocrypt.micmask` 不是同一个应用，无法覆盖升级，需要卸载旧版重新安装，旧版的数据不会保留。
+At the bottom of the dialog, "Still feels high": latency only affects how speech connects, not the sound quality the other party hears, so for gaming and voice chat it mostly does not matter. After confirming, the status line switches to showing "Smooth / Slow" (Smooth when the real-time rate is < 0.85 and there were no dropped blocks in the last 30 seconds); long-press to see the numbers temporarily; you can restore the numbers under AI "Advanced → Performance and latency → Show latency values". Logs still record the numbers as usual, and exporting logs attaches the most recent self-check result.
 
 ---
 
-## 导出日志与反馈
+## FAQ and troubleshooting
 
-遇到问题时，日志能帮助快速定位。
+### An app has no sound after stopping voice changing
 
-1. 复现问题后，打开 **设置 → 其他 → 日志**。
-2. 可以按级别（错误 / 警告 / 信息 / 调试 / 指标）筛选、搜索、暂停。
-3. 点「导出」，填写**标题**（用作文件名；选了问题类型时文件名前会加上「【类型】」）和**遇到的具体问题**（请尽量详细描述情况或复现步骤：做了什么、出现了什么、什么时候开始；至少 20 字，标点和空格不算，用重复的字或句子凑字数不算数）。建议再填上选填的 **QQ 号**（5–12 位数字）方便联系，否则反馈可能被忽略；填了会写进导出包里的 report.txt。然后保存到 `下载/MicMask` 并可直接分享；或点「分享」直接发送当前显示的日志文本。有 Shizuku / ROOT 时，导出包里的 logcat.txt 会附带过滤后的系统日志（崩溃、模块、音频、蓝牙相关），不含录音。
-   导出弹窗顶部可选**问题类型**（延迟高 / 下载慢或中断 / 断音卡顿 / 对方听不到 / 其他），会写进日志和 report.txt。选「延迟高」可先做一次[延迟自检](#延迟太高一键自检)，结果自动附进日志；选「下载慢或中断」会先显示[网络说明](#下载慢或中断)，看完仍可继续导出。
-4. 没有 Shizuku 或怀疑系统兼容问题时，可以点「自检」，复制 adb 自检命令在电脑上执行，把输出连同日志一起发给开发者。
-5. 卡顿问题可以把日志连同 [卡顿分析提示词](https://github.com/Taocrypt/MicMask/blob/main/docs/lag-prompt.md) 一起发给豆包等 AI 先自查。
+Tap **Settings → Other → Audio restore** ("tap here to restore when an app has no sound"). It stops injection, restores the real microphone, and changes the `PLAY_AUDIO` permission that was set to denied back to allowed.
 
-反馈渠道（**设置 → 其他 → 关于 MicMask → 交流反馈**）：
+> When the log shows "`PLAY_AUDIO` was set to denied", it means an app's playback permission was disabled by the system or another tool (**not written by MicMask**); use "Audio restore" to bring it back with one tap.
 
-- **反馈问题**：在 App 内描述问题，可附带日志和截图。
-- **QQ 交流群**：780988679（MicMask用户交流群）。
-- **腾讯频道**：MicMask001（MicMask唯一，[频道分享页](https://pd.qq.com/qqweb/qunpro/share?_wv=3&_wwv=128&appChannel=share&attaContentID=52e2f61d5f1b4354a3fc33b79c39a447&biz=ka&businessType=9&from=246610&inviteCode=2ShAXwM1bvp&mainSourceId=share&subSourceId=others)），QQ 群满了可以加频道。点「加入频道」会先直接打开 QQ，没装 QQ 或打不开时改用浏览器打开频道网页。
-- **GitHub Issues**：<https://github.com/Taocrypt/MicMask/issues>，标题请写上机型和芯片。
+### The other side cannot hear me after voice changing starts, or hears the original voice
 
-反馈时请尽量说明：手机型号、Android 版本、MicMask 版本、运行模式、使用的音色和档位，以及问题发生的步骤。
+- Confirm that the runtime mode is Shizuku mode and that it is authorized, and that Shizuku is still running (after rebooting the phone you need to start Shizuku again).
+- If "In-process audio feed (module)" is on, tap "Restart all" in "In-process audio feed target apps", or force stop the target app in the system settings and open it again.
+- The system recorder on vivo / iQOO cannot record the changed voice: see [audio relay](#the-vivo--iqoo-system-recorder).
+- When the scope is set to "Manual selection", confirm that the target app is ticked.
+- Start voice changing first, then start the call in the target app; if you are already in a call, hang up and dial again.
+- When the status line shows a microphone hint (no microphone data received, pure silence, muted by the system), try turning on "Compatible recording".
+- If the input microphone is set to "Bluetooth headset", some phone and headset combinations record no sound (the system does not establish a Bluetooth call link). MicMask retries once automatically first, and if there is still no sound it uses the phone microphone for this session and shows "The Bluetooth headset microphone has no sound… switched to the phone microphone" in the status line; in this case, change the input microphone back to "Auto".
+- If voice changing continues after you leave the app, or will not stop, tap **Settings → Other → Stop injection**.
+- If an app keeps saying "muted by the system" or "please use audio relay", or the call microphone never works with the call recording method, although you have already changed headsets and upgraded the system: tap **Settings → Other → Reset source switching**, and the decision is made again the next time voice changing starts.
+- Some phone models have systems that do not support injection; you can export logs and report. When "This phone cannot use Shizuku injection" appears as soon as you tap start, see [the next section](#tapping-start-says-the-system-does-not-allow-shizuku--adb-microphone-injection).
+- If every time you tap start it reports "Failed to deliver model: call failed" or "Injection service disconnected", or shows "The current Shizuku is not the official version": see [this section](#it-says-the-current-shizuku-is-not-the-official-version).
+
+### Tapping start says "The system does not allow Shizuku / adb microphone injection"
+
+The log says "Real-time voice changing failed to start: the shell of the current ROM does not have the MODIFY_AUDIO_ROUTING permission". The system on this phone does not give the shell (services started by Shizuku or adb run with the shell identity) audio routing permission, so MicMask cannot feed the changed voice into other apps' microphones. This is a limitation of the system (ROM), and **tapping start repeatedly or restarting Shizuku will not help** (seen on some Huawei Android 12 and some Xiaomi Android 11 phones).
+
+- **Phone already rooted**: flash the [MicMask module](#micmask-module-optional-on-rooted-devices) and reboot, then turn on "System permission mode" in **Settings → Runtime mode**. Turning on "ROOT mode" alone usually does not work either: ROOT mode also drops to the shell identity when it launches the injection service.
+- **No ROOT**: you can only use [Normal mode](#normal-mode-no-authorization-needed) (playback through the speaker, the other side may hear your original voice), or [audio relay](#transmit) to have a computer / another phone change the voice and send it over (the receiving side also needs to be able to inject).
+
+The first time MicMask hits this error it shows an explanation and remembers the result per "this phone + current runtime mode + current app version": afterwards, tapping start in the same mode shows the explanation directly and no longer launches injection. Switching the runtime mode, toggling "In-process audio feed (module)", upgrading the app, or a system upgrade triggers a new check automatically; you can also tap **Settings → Other → Reset source switching** to clear this record manually.
+
+### It says "The current Shizuku is not the official version"
+
+In the log the injection service connects ("Injection service connected: uid=2000") and disconnects a few tens of milliseconds later; the "tail of the injection process stdout/stderr" contains `ClassNotFoundException: moe.shizuku.api.BinderContainer`, or the word `shizukucompat` appears; the UI shows "Failed to deliver model: call failed", and tapping start over and over gives the same result.
+
+Cause: this phone has a **third-party Shizuku-compatible build** installed, not the official Shizuku from RikkaApps. The compatible build has a defect in the code that starts the injection process: after handing over the injection service it fails while reading data itself, then makes the whole process exit, and the injection process disappears with it. This is not a problem with MicMask or the phone system, and restarting Shizuku or reinstalling MicMask will not help.
+
+The first time MicMask detects this, it says "A third-party Shizuku-compatible build was detected: the injection process will now be started by MicMask itself, please tap start again", and from then on it starts the injection process itself (bypassing the compatible build's startup code). If that works, it keeps starting this way in Shizuku mode. If self-starting does not work either, it shows "The current Shizuku is not the official version" and remembers the result per "this phone + runtime mode + app version + Shizuku": afterwards, tapping start shows the explanation directly and no longer launches injection.
+
+How to fix:
+
+1. Uninstall the third-party Shizuku-compatible build.
+2. Install the official Shizuku: made by RikkaApps, download it from [GitHub](https://github.com/RikkaApps/Shizuku/releases) or Google Play (you can also get there from the [Shizuku website](https://shizuku.rikka.app/)), and start it by following the steps in [Shizuku mode](#shizuku-mode-recommended).
+3. Go back to MicMask and authorize Shizuku again. After switching to the official build, re-authorizing, switching the runtime mode, or upgrading the app clears the record above automatically; you can also tap **Settings → Other → Reset source switching** to clear it manually.
+
+### It says "The app external data directory is not writable" / importing a voice fails
+
+When you open the app it says "The app external data directory (Android/data/com.taocrypt.micmask) is not writable", or importing a .pth voice, a QQ recording to send, TTS, etc. reports "Access denied": the directory still exists, but it no longer belongs to MicMask (common after clearing data, reinstalling, or writing to it with root / adb), so the app cannot write to it.
+
+- Delete the whole `Android/data/com.taocrypt.micmask` directory with a file manager (or root), then restart MicMask and the system recreates it. Recordings, outputs, and models stored outside will be deleted with it, so copy them out first if you need them.
+- From 2.1.4-alpha.4, importing a .pth voice no longer fails because of this: models are installed in the app's internal directory, and old external files that cannot be deleted are ignored. This message appears only once.
+
+### Howling and echo
+
+- When playing through the speaker, the speaker sound is picked up by the microphone again, which causes howling. **Please wear headphones**, or turn off "Real-time monitoring". Without headphones, turning on "Real-time monitoring" asks for confirmation first (in the floating window, tap again within 4 seconds).
+- Turning on "Noise reduction mode" (echo cancellation) reduces echo.
+- **The other side's voice gets voice-changed and sent back, and gets sharper and sharper** (both people on speaker with the microphone open at the same time, for example free mic in a QQ voice room): on speaker, the other side's voice is picked up by the microphone, voice-changed, and sent back, forming an echo; each round shifts the pitch again, so it gets sharper and sharper. When MicMask detects "speaker output + the target app is recording continuously + another app is playing", it shows a hint once (with an optional "Do not show again"). How to fix:
+  - **Wear headphones** (wired or Bluetooth both work). As long as one side wears them, the sharper-and-sharper loop is broken; it is best if both people do.
+  - Turn off "Real-time monitoring" when on speaker.
+  - Raise the silence threshold (for example -45 dB; if the echo is still obvious, go toward -40 dB, and if words start getting swallowed, move it back); lower the target app's volume, and do not put the phone on the desk facing the microphone.
+  - Record a voiceprint for the **voiceprint threshold** and turn it on; voices that do not sound like you are turned down. If you use voiceprint focus but the phone cannot handle it (the log says "nearby human voice"), on speaker it automatically switches to the recorded voiceprint threshold.
+  - The "Echo cancellation" switch only cancels the echo of monitoring / recording preview; it **cannot cancel the other side's voice played out by apps such as QQ**.
+- When on speaker, automatic gain is at most +6 dB (headphones are still +30 dB), to avoid amplifying the echo as well; if your own voice becomes too quiet on speaker and is treated as silence, lower the silence threshold a little.
+
+### The other side hears the original voice in Normal mode (playback leak)
+
+Normal mode can only play the changed voice out of the speaker; the target app's microphone still records your original voice. This is an inherent limitation of Normal mode; to replace the original voice completely, use Shizuku mode.
+
+### Audio dropouts, stutter, and rising latency
+
+- Check the "real-time factor" in the status line; if it is close to 1, use the 0.5s power-saving tier, or leave it on "Auto" so it steps down automatically.
+- Use the default thread count first. On Dimensity phones you can stop voice changing and then use "Performance test" to compare scheduling methods with the current voice, and check the continuous-output and backlog results.
+- When the phone gets hot the CPU throttles; you can take off the case and lower the screen brightness.
+- When MicMask goes to the background, some systems throttle it, synthesis takes noticeably longer, and automatic step-down may be triggered.
+- Tap "Latency too high?" in the status line to run a self-check; see [Latency too high? (one-tap self-check)](#latency-too-high-one-tap-self-check).
+
+### Voice changing stops after running in the background for a while
+
+- In 2.1.1-alpha.19–alpha.21 on phones such as vivo and Xiaomi, voice changing stopped by itself about 20 seconds after switching to another app; this is a fixed issue, so upgrade to alpha.22 or later. From alpha.23, phones where the MicMask process is not visible (such as some OPPO phones) also no longer drop voice changing because the app has not responded for a long time.
+- Some systems (ROMs) reclaim background apps. In the system settings, allow auto-start / associated start for **both MicMask and Shizuku**, set battery optimization to "Unrestricted", and lock MicMask in the recent tasks; on vivo, also turn on "High background power usage".
+- **Settings → Other → Battery whitelist** adds it with one tap (it only affects the app process, that is the UI, the floating window, and audio relay; it does not affect the voice changing inference inside the injection process).
+
+### The first word gets cut off
+
+- Lower "Silence threshold" in the advanced parameters (the default is -60; you can go down to -65 to -70).
+- As soon as a third-party app (WeChat, QQ, etc.) opens the microphone, MicMask's recording may be muted by the system (concurrent recording limit). From 2.1.4-alpha.2, when this happens it takes over again immediately and no longer waits 2 seconds; when the microphone opens it also trims more of the muted backlog from before the press, so the first sentence gets in earlier. If the start is still swallowed, export logs and report (search the log for "target mic on").
+- On Snapdragon phones, if the first sentence after a period of silence is swallowed, you can try "Advanced → Experimental features → First-sentence buffer protection (experimental)"; the delay at the start increases slightly (at most about one block length). See [Advanced parameters](#advanced-parameters).
+- If the input channel is a Bluetooth headset and "Acquire on demand" is on, the first 0.5–1.5 seconds or so are the phone microphone's sound; see [Other switches in voice changing settings](#other-switches-in-voice-changer-settings).
+
+### Importing .pth fails
+
+- Make sure it is an RVC v1 / v2 model with pitch (f0), with a sample rate of 32k / 40k / 48k.
+- Old `.pth` files need to be re-saved on a computer with a newer version of PyTorch.
+- The error message appears in the import result prompt and is also written to the log.
+
+### Slow or interrupted downloads
+
+Usually this is a network problem, not the app. When a download stays very slow (average below 100 KB/s over 15 consecutive seconds) or the network drops, the app shows an explanation once (only once per download). You can:
+
+1. Switch to an alternate repository: add or switch it in "Settings → Model repository"; the address is available in the QQ group or the Tencent Channel.
+2. Change networks, for example switch to mobile data (many users report it gets faster).
+3. Go to the official [resources page](https://micmask.taocrypt.com/resources/) and download with Quark / Xunlei cloud drive, then import back in the app. "Open resources page" in the download prompt goes straight to the matching resource for that download entry (the page scrolls to and highlights that card):
+   - AI voice changing / File voice changing (both share the same): the base models (hubert_dyn8.onnx, rmvpe_q8.onnx, and the FCPE pitch model fcpe_q8.onnx) are in "[RVC base models](https://micmask.taocrypt.com/resources/#rvc-base)", and voices are in "[RVC voice models](https://micmask.taocrypt.com/resources/#rvc-voice)"; after downloading, tap "Import model" in **Voice changing → AI voice changing**;
+   - MeanVC2: the real-time set and the speaker encoder are in "[MeanVC2 base models](https://micmask.taocrypt.com/resources/#meanvc2-base)", and extracted voiceprint voices are in "[MeanVC2 voice models](https://micmask.taocrypt.com/resources/#meanvc2-voice)";
+   - Text to speech (GPT-SoVITS): "[GPT-SoVITS base models](https://micmask.taocrypt.com/resources/#gptsovits-base)" and "[GPT-SoVITS voice models](https://micmask.taocrypt.com/resources/#gptsovits-voice)"; after downloading, tap "Import from phone" on the text to speech page;
+   - After downloading the "[sound packs](https://micmask.taocrypt.com/resources/#soundpack)", tap "Import sound pack" on the **Voice** page.
+
+### Stuck at boot / endless reboots, the module disabled itself
+
+After installing the MicMask module (from build 4, the module zip of 2.1.4-alpha.5):
+
+- **Usually you do not need to do anything**: if the last boot did not finish, the next boot turns off "System permission" and "In-process audio feed" automatically; if it still cannot boot, the boot after that disables the module entirely. When system processes keep restarting and the phone is stuck on the boot screen, the module reboots the phone once on its own; if it is completely frozen, hold the power button (or power + volume up) to force a reboot.
+- After booting, open MicMask and you will see "The last boot was abnormal, the module was automatically downgraded". Tap "**Export logs and report**" first (the export package includes `module-diag/`: stage records of the last 4 boots and incident snapshots, plus full diagnostics and the boot logs of KernelSU / APatch themselves when ROOT is available), then restore one item at a time. You can also choose "Keep off" and restore later in "Settings → Runtime mode → Module self-rescue".
+- If it still cannot boot after the automatic back-off, the cause is most likely not MicMask (for example a Zygisk implementation conflict, or another module). Enter the manager's safe mode: while the manufacturer logo is shown at boot, keep holding "Volume down" until the system starts (Magisk, KernelSU, and APatch all disable every module; Magisk also turns off Zygisk), then delete or disable the MicMask module in the manager.
+- If after rebooting you land in recovery and it says "Cannot load the Android system / Factory reset", **choose "Retry / Reboot", not factory reset**.
+- When reporting, state the phone model, system version, Android version, manager and its version, which Zygisk you use (Magisk built-in / Zygisk Next / ReZygisk / NeoZygisk), which other modules are installed, and which apps are ticked for in-process audio feed.
+
+### Known limitations
+
+- Only arm64 phones are supported; real-time AI voice changing is CPU-intensive, so mid-range and low-end phones may only manage the power-saving tier.
+- Quantized models lose some audio quality compared with the desktop version.
+- The audio policy of some phone models or system versions does not support injection, so real-time voice changing is unavailable (you can use Normal mode; with ROOT you can try the MicMask module's System permission mode).
+- On some vivo / iQOO phone models the system recorder is muted by the system while MicMask has the microphone open, so only audio relay works (voice changing software on a computer changes the voice, the desktop version sends it, and the phone only receives).
+- Speaker output howls easily; please wear headphones.
+- Shizuku started via wireless debugging needs to be started again after rebooting the phone.
+- Early beta versions (before 2.0-alpha7) used an old package name and are not the same app as today's `com.taocrypt.micmask`; they cannot be upgraded over, so uninstall the old version and install again. The old version's data is not kept.
 
 ---
 
-## 赞赏支持
+## Exporting logs and reporting
 
-MicMask 完全免费、开源。如果它对你有帮助，欢迎在 [爱发电](https://afdian.com/a/taocrypt) 支持作者。
+When you run into a problem, logs help locate it quickly.
 
-- 在 **设置 → 其他 → 关于 MicMask → 支持开发 → 赞赏支持** 跳转爱发电，会自动关联本设备，赞助期内关闭 App 内所有推广。
-- 网页付款、换机或重装后，可以用订单号关联（每位赞助者最多 3 台设备）。
-- 赞助者会出现在 App 的赞赏墙上。
+1. After reproducing the problem, open **Settings → Other → Logs**.
+2. You can filter by level (Error / Warning / Info / Debug / Metrics), search, and pause.
+3. Tap "Export", fill in the **title** (used as the file name; when an issue type is selected, "[type]" is prefixed to the file name) and **the specific problem you ran into** (describe the situation or the reproduction steps as fully as you can: what you did, what happened, and when it started; at least 20 characters excluding punctuation and spaces, and padding with repeated characters or sentences does not count). It is recommended to also fill in the optional **QQ number** (5–12 digits) so you can be contacted, otherwise the report may be ignored; it is written to report.txt in the export package. Then save it to `Download/MicMask` and share it directly; or tap "Share" to send the log text currently shown. With Shizuku / ROOT, logcat.txt in the export package includes filtered system logs (crash, module, audio, and Bluetooth related) and contains no recordings.
+   The top of the export dialog lets you choose an **issue type** (High latency / Slow or interrupted download / Audio dropouts and stutter / The other side cannot hear me / Other), which is written to the log and report.txt. If you choose "High latency" you can run a [latency self-check](#latency-too-high-one-tap-self-check) first, and the result is attached to the log automatically; if you choose "Slow or interrupted download", the [network explanation](#slow-or-interrupted-downloads) is shown first, and you can still continue exporting after reading it.
+4. Without Shizuku, or if you suspect a system compatibility problem, tap "Self-check", copy the adb self-check command, run it on a computer, and send the output to the developer together with the log.
+5. For stutter problems you can send the log together with the [lag analysis prompt](https://github.com/Taocrypt/MicMask/blob/main/docs/lag-prompt.md) to an AI such as Doubao for a first check.
+
+Feedback channels (**Settings → Other → About MicMask → Feedback**):
+
+- **Report a problem**: describe the problem in the app, with logs and screenshots attached if you like.
+- **QQ group**: 780988679 (MicMask user group).
+- **Tencent Channel**: MicMask001 (the only MicMask channel, [channel share page](https://pd.qq.com/qqweb/qunpro/share?_wv=3&_wwv=128&appChannel=share&attaContentID=52e2f61d5f1b4354a3fc33b79c39a447&biz=ka&businessType=9&from=246610&inviteCode=2ShAXwM1bvp&mainSourceId=share&subSourceId=others)); if the QQ group is full you can join the channel. Tapping "Join channel" opens QQ directly first, and falls back to opening the channel web page in a browser if QQ is not installed or cannot be opened.
+- **GitHub Issues**: <https://github.com/Taocrypt/MicMask/issues>; please put the phone model and chip in the title.
+
+When reporting, please state as much as possible: phone model, Android version, MicMask version, runtime mode, the voice and tier you use, and the steps that led to the problem.
 
 ---
 
-## 免责声明与模型授权
+## Support and donations
 
-> 以下为使用提醒，**不构成法律意见**。如有疑问请咨询专业人士。
+MicMask is completely free and open source. If it has helped you, you are welcome to support the author on [Afdian](https://afdian.com/a/taocrypt).
 
-- 本项目仅供学习与娱乐。**禁止用于冒充他人、诈骗、骚扰或任何违法用途**，使用者自行承担全部责任。
-- MicMask 不附带任何音色模型。模型仓库和第三方模型由社区维护，与本项目无关。
-- **使用他人的声音模型前，须取得声音权利人的授权**。用真人（包括主播、明星、身边的人）的声音训练或使用模型，可能涉及肖像权、声音权益、人格权等问题；用动漫、游戏角色的声音，可能涉及配音演员和版权方的权利。
-- 不要用变声冒充他人身份进行交流、交易或认证。
-- 依法需要标识的 AI 合成内容（例如公开发布的音视频），请按要求进行标识。
-- 所有推理都在手机本地完成，录音不会上传。匿名统计、公告与反馈的数据说明见 App 内「关于 → 其他 → 隐私说明」。
+- Go to **Settings → Other → About MicMask → Support development → Donations** to open Afdian; it links this device automatically, and all promotions in the app are turned off while the sponsorship lasts.
+- After paying on the web, changing phones, or reinstalling, you can link by order number (each sponsor can link up to 3 devices).
+- Sponsors appear on the app's supporters wall.
 
 ---
 
-## 开源协议
+## Disclaimer and model licensing
 
-MicMask 以 [GPL-3.0](https://github.com/Taocrypt/MicMask/blob/main/LICENSE) 协议开源。上游项目与第三方组件的声明见仓库中的 [NOTICE.md](https://github.com/Taocrypt/MicMask/blob/main/NOTICE.md)。
+> The following is a usage reminder and **does not constitute legal advice**. Consult a professional if you have questions.
 
-源码：<https://github.com/Taocrypt/MicMask>
+- This project is for learning and entertainment only. **Using it to impersonate others, commit fraud, harass, or for any illegal purpose is prohibited**, and users bear full responsibility.
+- MicMask ships with no voice models. The model repository and third-party models are maintained by the community and are unrelated to this project.
+- **Before using someone else's voice model, you must obtain authorization from the rights holder of the voice**. Training or using a model with a real person's voice (including streamers, celebrities, and people around you) may involve portrait rights, voice rights, personality rights, and similar issues; using the voices of anime or game characters may involve the rights of voice actors and copyright holders.
+- Do not use voice changing to impersonate someone's identity in conversations, transactions, or verification.
+- AI-generated content that the law requires to be labeled (for example audio and video published publicly) must be labeled as required.
+- All inference runs locally on the phone and recordings are never uploaded. For the data practices of anonymous statistics, announcements, and feedback, see "About → Other → Privacy notice" in the app.
+
+---
+
+## Open-source license
+
+MicMask is open source under the [GPL-3.0](https://github.com/Taocrypt/MicMask/blob/main/LICENSE) license. Declarations for upstream projects and third-party components are in [NOTICE.md](https://github.com/Taocrypt/MicMask/blob/main/NOTICE.md) in the repository.
+
+Source code: <https://github.com/Taocrypt/MicMask>
