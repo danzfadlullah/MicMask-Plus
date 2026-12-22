@@ -2,7 +2,7 @@
 
 # MicMask Plus
 
-Real-time RVC voice changer for Android, maintained as a personal fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) for MediaTek Dimensity 7300.
+Real-time RVC voice changer for Android, maintained as a personal fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) optimized for MediaTek.
 
 <p>
   <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/version-1.0.0-1f6feb?style=flat-square" alt="Version 1.0.0"></a>
