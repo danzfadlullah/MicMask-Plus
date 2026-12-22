@@ -115,8 +115,6 @@ Pushing a `v<version>` tag makes GitHub Actions build and publish a Release, wit
 
 ## Support and community
 
-- **Sponsor**: MicMask is completely free and open source. If you like it, you can support it on [Afdian](https://afdian.com/a/taocrypt); sponsors appear on the in-app sponsor wall, and the app shows no promotions during the sponsorship period.
-- **QQ group**: 780988679
 - **Feedback**: [GitHub Issues](https://github.com/danzfadlullah/MicMask-Plus/issues), or in the app under "About MicMask → Community & feedback → Report a problem" (logs can be attached)
 
 ## Acknowledgements

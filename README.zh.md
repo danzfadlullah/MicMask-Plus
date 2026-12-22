@@ -112,8 +112,6 @@ MicMask **不附带任何音色模型**。在「设置 → 模型仓库」填写
 
 ## 赞赏与交流
 
-- **赞赏**：MicMask 完全免费、开源。喜欢的话可以在 [爱发电](https://afdian.com/a/taocrypt) 支持一下，赞助者会出现在 App 的赞赏墙上，赞助期内 App 不显示推广。
-- **QQ 交流群**：780988679
 - **问题反馈**：[GitHub Issues](https://github.com/danzfadlullah/MicMask-Plus/issues)，或 App 内「关于 MicMask → 交流反馈 → 反馈问题」（可附带日志）
 
 ## 致谢
