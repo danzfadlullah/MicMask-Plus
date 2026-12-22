@@ -57,6 +57,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.taocrypt.micmask.BuildConfig
 import com.taocrypt.micmask.MainViewModel
 import com.taocrypt.micmask.update.Updater
+import com.taocrypt.micmask.ui2.chrome.GlassDropdownPreference
 import androidx.compose.runtime.collectAsState
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import kotlinx.coroutines.Dispatchers
@@ -73,9 +74,9 @@ import java.net.URL
 
 /** All external links on the About page are concentrated here; change addresses only here. */
 object AboutLinks {
-    const val HOME = "https://github.com/Taocrypt/MicMask"
-    const val RELEASES = "https://github.com/Taocrypt/MicMask/releases"
-    const val ISSUES = "https://github.com/Taocrypt/MicMask/issues"
+    const val HOME = "https://github.com/danzfadlullah/MicMask-Plus"
+    const val RELEASES = "https://github.com/danzfadlullah/MicMask-Plus/releases"
+    const val ISSUES = "https://github.com/danzfadlullah/MicMask-Plus/issues"
     /** Official site (GitHub Pages; round8: shares ResourcePage.SITE with the resource download page) */
     const val SITE = com.taocrypt.micmask.repo.ResourcePage.SITE
     /** Standalone official-module download page (site/module/index.html: the full disclaimer must be read + countdown elapsed before download is allowed) */
@@ -96,13 +97,10 @@ object AboutLinks {
     const val QQ_CHANNEL_NO = "MicMask001"
     /** Sponsorship link: Afdian checkout page for the "MicMask sponsorship" plan; if empty, shows "Coming soon". */
     const val DONATE_PLAN = "5a2e6d94e42011f18ad35254001e7c00"
-    const val DONATE = "https://afdian.com/order/create?plan_id=$DONATE_PLAN&product_type=0"
-    const val DONATE_HOME = "https://afdian.com/a/taocrypt"
-    /** List of names on the sponsorship wall (generated periodically from Afdian by a GitHub Action), tried in order. */
-    val SPONSORS = listOf(
-        "https://raw.githubusercontent.com/Taocrypt/MicMask/main/sponsors/sponsors.json",
-        "https://cdn.jsdelivr.net/gh/Taocrypt/MicMask@main/sponsors/sponsors.json",
-    )
+    const val DONATE = ""
+    const val DONATE_HOME = ""
+    /** Sponsor wall disabled in this personal fork */
+    val SPONSORS: List<String> = emptyList()
 
     /**
      * Reference projects grouped by feature (ordered by the user on 12-15 16:33): live voice conversion → voiceprint voice conversion → text-to-speech → pitch extraction and vocal processing →
@@ -204,6 +202,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
     val scope = rememberCoroutineScope()
     val upd by Updater.state.collectAsState()
     var auto by remember { mutableStateOf(Updater.autoCheck(ctx)) }
+    var devChannel by remember { mutableStateOf(Updater.betaChannel(ctx)) }
     val icon = remember {
         runCatching { ctx.packageManager.getApplicationIcon(ctx.packageName).toBitmap(288, 288).asImageBitmap() }.getOrNull()
     }
@@ -222,7 +221,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             if (icon != null) Image(icon, null, Modifier.size(88.dp).clip(RoundedCornerShape(22.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { boom++ })
             Spacer(Modifier.height(12.dp))
-            Text("MicMask", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("MicMask Plus", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(tr("Real-time voice changer for Android · straight into game and call mics"), fontSize = 13.sp, color = summary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,14 +243,56 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         // ---- Version info (updates + device info, device info collapsed by default) ----
         SmallTitle(tr("Version info"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
+            val updSummary = when (val s = upd) {
+                is Updater.State.Idle -> tr("Current v{0}", BuildConfig.VERSION_NAME)
+                is Updater.State.Checking -> tr("Checking for updates…")
+                is Updater.State.Latest -> tr("Up to date ({0})", s.tag)
+                is Updater.State.Newer -> tr("Update available: {0}", s.r.tag)
+                is Updater.State.Downloading -> tr("Downloading {0}…", s.r.tag)
+                is Updater.State.Downloaded -> tr("Ready to install: {0}", s.r.tag)
+                is Updater.State.Fail -> tr("Check failed: {0}", s.msg)
+            }
+            ArrowPreference(
+                title = tr("Check for updates"),
+                summary = updSummary,
+                onClick = {
+                    when (upd) {
+                        is Updater.State.Newer, is Updater.State.Downloading, is Updater.State.Downloaded -> Updater.dialog.value = true
+                        is Updater.State.Checking -> Unit
+                        else -> Updater.check(ctx, silent = false)
+                    }
+                }
+            )
+            GlassDropdownPreference(
+                items = listOf(tr("Stable (tagged releases)"), tr("Dev (rolling builds)")),
+                selectedIndex = if (devChannel) 1 else 0,
+                title = tr("Update channel"),
+                onSelectedIndexChange = {
+                    val on = it == 1
+                    devChannel = on
+                    Updater.setBetaChannel(ctx, on)
+                }
+            )
+            SwitchPreference(
+                checked = auto,
+                onCheckedChange = { auto = it; Updater.setAutoCheck(ctx, it) },
+                title = tr("Auto-check on launch"),
+                summary = tr("Notify when a new update is published on the selected channel")
+            )
+            ArrowPreference(
+                title = tr("Download mirrors"),
+                summary = tr("Direct GitHub or custom mirrors for updates"),
+                onClick = openMirrors
+            )
             val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "-"
             Collapsible("Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL} · $abi") {
                 InfoRow(tr("System"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                 InfoRow(tr("Device"), "${Build.MANUFACTURER} ${Build.MODEL}")
                 InfoRow(tr("Architecture"), abi)
                 InfoRow(tr("Version"), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                InfoRow(tr("Build"), (if (Regex("alpha|beta|rc", RegexOption.IGNORE_CASE).containsMatchIn(BuildConfig.VERSION_NAME)) tr("Beta") else tr("Release")) +
+                InfoRow(tr("Build"), (if (devChannel) tr("Dev") else tr("Stable")) +
                     if (BuildConfig.DEBUG) " · debug" else "")
+                InfoRow(tr("Build stamp"), BuildConfig.BUILD_STAMP)
                 InfoRow(tr("Package"), ctx.packageName)
             }
         }
@@ -259,31 +300,10 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
         // ---- Feedback ----
         SmallTitle(tr("Community & feedback"))
         Card(Modifier.fillMaxWidth().padding(pad)) {
-            ArrowPreference(title = tr("Join the community"), summary = tr("Join the MicMask user QQ group"), onClick = { openQqGroup(ctx) })
-            ArrowPreference(title = tr("Join the QQ Channel"), summary = tr("Group full? Join channel {0}", AboutLinks.QQ_CHANNEL_NO), onClick = { openQqChannel(ctx) })
-            ArrowPreference(title = tr("Report a problem"), summary = if (com.taocrypt.micmask.BeaconHub.enabled) tr("Describe the problem, optionally with logs and screenshots")
-                else tr("QQ group {0} · QQ Channel {1} · GitHub Issues", AboutLinks.QQ_GROUP_NO, AboutLinks.QQ_CHANNEL_NO), onClick = openFeedback)
+            ArrowPreference(title = tr("Report a problem"), summary = tr("GitHub Issues (danzfadlullah/MicMask-Plus)"), onClick = { openUrl(ctx, AboutLinks.ISSUES) })
         }
         val liveOn = vm.state.collectAsState().value.liveOn
         BeaconSlotCard("about", liveOn, Modifier.fillMaxWidth().padding(pad).padding(top = 12.dp))
-
-        // ---- Sponsorship ----
-        SmallTitle(tr("Support development"))
-        var donateDlg by remember { mutableStateOf(false) }
-        SponsorWall {
-            val ready = AboutLinks.DONATE.isNotBlank()
-            ArrowPreference(title = tr("Sponsor"), summary = when {
-                !ready -> tr("Coming soon, thanks for your interest")
-                com.taocrypt.micmask.BeaconHub.isSponsor -> tr("Thanks for your support! Promotions are hidden")
-                com.taocrypt.micmask.BeaconHub.enabled -> tr("Afdian · ¥5/month, no promotions while sponsoring")
-                else -> tr("Afdian · ¥5/month, buy the author a milk tea")
-            }, enabled = ready, onClick = {
-                if (!ready) Unit
-                else if (com.taocrypt.micmask.BeaconHub.enabled) donateDlg = true
-                else openUrl(ctx, AboutLinks.DONATE)
-            })
-        }
-        SponsorDialog(donateDlg) { donateDlg = false }
 
         // ---- Other: anonymous statistics, privacy notes, disclaimer, reference projects ----
         SmallTitle(tr("Other"))
@@ -295,7 +315,7 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             ArrowPreference(title = tr("Disclaimer"), summary = tr("Copyright, usage guidelines and privacy"), onClick = openDisclaimer)
             ArrowPreference(title = tr("References"), summary = AboutLinks.REFS.joinToString(" · ") { it.first }, onClick = openRefs)
         }
-        Text("© 2026 Taocrypt · Made with AI & ❤️",
+        Text("© 2026 MicMask Plus · Fork of Taocrypt/MicMask (GPL-3.0)",
             fontSize = 11.sp, color = summary, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp))
     }
@@ -327,7 +347,7 @@ internal fun Collapsible(summary: String, content: @Composable () -> Unit) {
 /** GitHub star count (anonymous API, returns null on failure, UI uses the cache) */
 private suspend fun fetchStars(): Int? = withContext(Dispatchers.IO) {
     runCatching {
-        val c = (URL("https://api.github.com/repos/Taocrypt/MicMask").openConnection() as HttpURLConnection).apply {
+        val c = (URL("https://api.github.com/repos/danzfadlullah/MicMask-Plus").openConnection() as HttpURLConnection).apply {
             connectTimeout = 6000; readTimeout = 6000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "MicMask/${BuildConfig.VERSION_NAME}")

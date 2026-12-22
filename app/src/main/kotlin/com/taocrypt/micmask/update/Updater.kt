@@ -47,15 +47,19 @@ import kotlin.coroutines.coroutineContext
  * Forced update: "minimum supported version: x" in the release notes; the update dialog cannot be dismissed below it.
  */
 object Updater {
-    /** fork: updater in-app dinonaktifkan permanen; build pribadi di-update manual lewat repo fork */
-    const val DISABLED_IN_FORK = true
+    /** Fork hybrid updater: Stable tracks v* releases, Dev tracks rolling dev-build */
+    const val DISABLED_IN_FORK = false
 
-    const val REPO = "https://github.com/Taocrypt/MicMask"
+    const val REPO = "https://github.com/danzfadlullah/MicMask-Plus"
     const val RELEASES = "$REPO/releases"
-    private const val API_LIST = "https://api.github.com/repos/Taocrypt/MicMask/releases?per_page=20"
+    private const val API_LIST = "https://api.github.com/repos/danzfadlullah/MicMask-Plus/releases?per_page=20"
+    private const val API_DEV = "https://api.github.com/repos/danzfadlullah/MicMask-Plus/releases/tags/dev-build"
     /** Channel manifests in the rolling update-feed release: stable.json (stable releases only) / beta.json (includes pre-releases) */
     const val FEED_TAG = "update-feed"
+    const val DEV_TAG = "dev-build"
+    private val NON_APP_TAGS = setOf(FEED_TAG, DEV_TAG, "models-v1")
     private fun feedJson(beta: Boolean) = "$RELEASES/download/$FEED_TAG/${if (beta) "beta" else "stable"}.json"
+    private const val DEV_UPDATE_JSON = "$RELEASES/download/$DEV_TAG/update.json"
     private const val UPDATE_JSON = "$RELEASES/latest/download/update.json"
     private const val MIRROR_LIST_API = "https://git.mxg.pub/api/github/list"
     val BUILTIN_MIRRORS = listOf(
@@ -66,8 +70,8 @@ object Updater {
     private const val NID_DONE = 7302
 
     // ---------------------------------------------------------------- Data
-    data class Asset(val name: String, val url: String, val size: Long)
-    data class Release(val tag: String, val notes: String, val pageUrl: String, val assets: List<Asset>, val minVersion: String?) {
+    data class Asset(val name: String, val url: String, val size: Long, val sha256: String? = null)
+    data class Release(val tag: String, val notes: String, val pageUrl: String, val assets: List<Asset>, val minVersion: String?, val buildStamp: String? = null) {
         val version get() = tag.removePrefix("v").removePrefix("V")
         fun forces(current: String = BuildConfig.VERSION_NAME) = minVersion != null && isNewer(minVersion, current)
         fun apk(): Asset? = assets.firstOrNull { it.name.endsWith(".apk") && it.name.contains("arm64") } ?: assets.firstOrNull { it.name.endsWith(".apk") }
@@ -100,8 +104,8 @@ object Updater {
     fun setUserMirrors(ctx: Context, l: List<String>) = Prefs.main(ctx).edit().putString("upd_mirrors", l.joinToString("\n")).apply()
     /** Pre-release = a version carrying alpha/beta/rc */
     fun isPre(v: String) = Regex("(?i)(alpha|beta|rc)").containsMatchIn(v)
-    /** Update channel: true = beta channel (receives all versions), false = stable channel; defaults to following the currently installed version */
-    fun betaChannel(ctx: Context) = Prefs.main(ctx).getBoolean("upd_beta", isPre(BuildConfig.VERSION_NAME))
+    /** Update channel: true = Dev rolling (dev-build), false = Stable (v* releases); defaults to Stable */
+    fun betaChannel(ctx: Context) = Prefs.main(ctx).getBoolean("upd_beta", false)
     fun setBetaChannel(ctx: Context, on: Boolean) {
         Prefs.main(ctx).edit().putBoolean("upd_beta", on).apply()
         if (_state.value !is State.Downloading) _state.value = State.Idle
@@ -109,7 +113,9 @@ object Updater {
     fun autoCheck(ctx: Context) = Prefs.main(ctx).getBoolean("upd_auto", true)
     fun setAutoCheck(ctx: Context, on: Boolean) = Prefs.main(ctx).edit().putBoolean("upd_auto", on).apply()
     private fun skipped(ctx: Context) = Prefs.main(ctx).getString("upd_skip", "")
+    internal fun skipKey(r: Release) = if (r.tag == DEV_TAG && !r.buildStamp.isNullOrBlank()) "${r.tag}:${r.buildStamp}" else r.tag
     fun skip(ctx: Context, tag: String) { Prefs.main(ctx).edit().putString("upd_skip", tag).apply(); dialog.value = false }
+    fun skip(ctx: Context, r: Release) = skip(ctx, skipKey(r))
 
     /** User-entered mirror -> https://host[/path], returns null if invalid */
     fun normalizeMirror(input: String): String? {
@@ -128,18 +134,31 @@ object Updater {
     private fun nameOf(base: String?) = if (base == null) tr("GitHub direct") else (Uri.parse(base).host ?: base)
 
     // ---------------------------------------------------------------- Version comparison
-    /** "v2.0-alpha15" -> [2,0,0,stage,15]; alpha<beta<rc<release */
+    /**
+     * "v2.0-alpha15" -> [2,0,0,0,15,0]; "v2.1.4-id.4" -> [2,1,4,3,0,4]
+     * Ordering: alpha(0) < beta(1) < rc(2) < release(3, forkPatch=0) < release-id.N(3, forkPatch=N)
+     */
     private fun verKey(v: String): List<Int> {
         val s = v.trim().removePrefix("v").removePrefix("V").lowercase().substringBefore('+')
         val main = s.substringBefore('-')
         val pre = s.substringAfter('-', "")
         val nums = main.split('.').map { it.toIntOrNull() ?: 0 }.let { it + List((3 - it.size).coerceAtLeast(0)) { 0 } }
-        val stage = when { pre.startsWith("alpha") -> 0; pre.startsWith("beta") -> 1; pre.startsWith("rc") -> 2; pre.isEmpty() -> 3; else -> 0 }
-        val n = Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0
-        return nums.take(3) + stage + n
+        val idMatch = Regex("^id\\.?(\\d+)$").matchEntire(pre)
+        val stage: Int
+        val preNum: Int
+        val forkPatch: Int
+        when {
+            pre.isEmpty() -> { stage = 3; preNum = 0; forkPatch = 0 }
+            idMatch != null -> { stage = 3; preNum = 0; forkPatch = idMatch.groupValues[1].toIntOrNull() ?: 0 }
+            pre.startsWith("alpha") -> { stage = 0; preNum = Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0; forkPatch = 0 }
+            pre.startsWith("beta") -> { stage = 1; preNum = Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0; forkPatch = 0 }
+            pre.startsWith("rc") -> { stage = 2; preNum = Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0; forkPatch = 0 }
+            else -> { stage = 0; preNum = Regex("\\d+").find(pre)?.value?.toIntOrNull() ?: 0; forkPatch = 0 }
+        }
+        return nums.take(3) + stage + preNum + forkPatch
     }
 
-    /** Version tag (v2.0.0, v2.0-alpha.111); test asset releases like qnntest-3 do not participate in updates */
+    /** Version tag (v1.0.0, v2.0-alpha.111); asset releases like models-v1 / dev-build / ts-plugin-* do not count as stable versions */
     private val verTag = Regex("^[vV]?\\d")
 
     fun isNewer(remote: String, local: String): Boolean {
@@ -147,6 +166,26 @@ object Updater {
         for (i in a.indices) if (a[i] != b[i]) return a[i] > b[i]
         return false
     }
+
+    fun isUpdateAvailable(
+        r: Release,
+        currentVersion: String = BuildConfig.VERSION_NAME,
+        currentStamp: String = BuildConfig.BUILD_STAMP,
+        isDev: Boolean = false
+    ): Boolean {
+        if (!isDev) return isNewer(r.tag, currentVersion)
+        if (!r.buildStamp.isNullOrBlank() && currentStamp.isNotBlank() && !currentStamp.startsWith("local-")) {
+            return r.buildStamp != currentStamp
+        }
+        return isNewer(r.tag, currentVersion)
+    }
+
+    private val stampRe = Regex("""<!--[ \t]*build-stamp:[ \t]*([0-9A-Za-z._\-]+)[ \t]*-->""", RegexOption.IGNORE_CASE)
+    private val shaRe = Regex("^[0-9a-f]{64}$")
+    internal fun normSha(raw: String?): String? =
+        raw?.trim()?.removePrefix("sha256:")?.lowercase()?.takeIf { shaRe.matches(it) }
+    private fun parseStamp(notes: String) = stampRe.find(notes)?.groupValues?.get(1)
+    private fun stripStamp(notes: String) = notes.replace(stampRe, "")
 
     private val minRe = Regex("""^[ \t]*(?:<!--[ \t]*)?(?:[-*][ \t]*)?(?:最低支持版本|min-version|min_supported_version)[ \t]*[:：][ \t]*[vV]?([0-9][0-9A-Za-z.\-]*)[ \t]*(?:-->)?[ \t]*$""",
         setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
@@ -174,11 +213,22 @@ object Updater {
 
     private fun fromApi(j: JSONObject): Release {
         val body = j.optString("body")
+        val stamp = parseStamp(body)
+        val clean = stripStamp(body)
         val arr = j.optJSONArray("assets") ?: JSONArray()
-        return Release(j.optString("tag_name"), stripMin(body), j.optString("html_url", RELEASES),
-            (0 until arr.length()).map { arr.getJSONObject(it) }.map { Asset(it.optString("name"), it.optString("browser_download_url"), it.optLong("size")) },
-            parseMin(body))
+        return Release(
+            j.optString("tag_name"),
+            stripMin(clean),
+            j.optString("html_url", RELEASES),
+            (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+                Asset(it.optString("name"), it.optString("browser_download_url"), it.optLong("size"), normSha(it.optString("digest")))
+            },
+            parseMin(clean),
+            stamp
+        )
     }
+
+    internal fun parseUpdateJson(text: String): Release = fromUpdateJson(JSONObject(text))
 
     private fun fromUpdateJson(j: JSONObject): Release {
         val notes = j.optString("notes")
@@ -186,9 +236,17 @@ object Updater {
         if (tag.isEmpty() && j.optString("version").isNotEmpty()) tag = "v" + j.optString("version")
         val arr = j.optJSONArray("assets") ?: JSONArray()
         val min = j.optString("min_supported_version").takeIf { it.isNotBlank() && it != "null" }?.removePrefix("v")
-        return Release(tag, stripMin(notes), if (tag.isEmpty()) RELEASES else "$RELEASES/tag/$tag",
-            (0 until arr.length()).map { arr.getJSONObject(it) }.map { Asset(it.optString("name"), it.optString("url"), it.optLong("size")) },
-            min ?: parseMin(notes))
+        val stamp = j.optString("build_stamp").ifBlank { j.optString("buildStamp") }.takeIf { it.isNotBlank() && it != "null" }
+        return Release(
+            tag,
+            stripMin(stripStamp(notes)),
+            if (tag.isEmpty()) RELEASES else "$RELEASES/tag/$tag",
+            (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+                Asset(it.optString("name"), it.optString("url"), it.optLong("size"), normSha(it.optString("sha256")))
+            },
+            min ?: parseMin(notes),
+            stamp ?: parseStamp(notes)
+        )
     }
 
     /** Run [blocks] concurrently and return the first non-null result */
@@ -220,30 +278,54 @@ object Updater {
     }
 
     private suspend fun fetchRelease(ctx: Context): Release {
-        val beta = betaChannel(ctx)
-        val noStable = Exception(tr("No stable release yet; switch to beta in Settings"))
+        val dev = betaChannel(ctx)
+        val noStable = Exception(tr("No stable release yet; switch to Dev in About"))
+        val noDev = Exception(tr("No dev-build release found yet"))
         var last: Exception = Exception(tr("Network unreachable"))
+        fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("Empty manifest")) }
+
+        if (dev) {
+            val users = userMirrors(ctx)
+            for (m in users + listOf<String?>(null)) {
+                try { return parse(getText(mirrorUrl(m, DEV_UPDATE_JSON), 8000)) }
+                catch (e: HttpFail) { last = if (e.code == 404) noDev else e }
+                catch (e: Exception) { last = e }
+            }
+            if (mode(ctx) != 1) {
+                val ms = mirrorCandidates(ctx)
+                firstOf(ms.map { m -> suspend { parse(getText(mirrorUrl(m, DEV_UPDATE_JSON), 8000)) } })?.let { return it }
+            }
+            try {
+                return fromApi(JSONObject(getText(API_DEV, 8000, "application/vnd.github+json")))
+            } catch (e: HttpFail) {
+                last = if (e.code == 403 || e.code == 429) Exception(tr("Too many GitHub requests")) else if (e.code == 404) noDev else e
+            } catch (e: Exception) { last = e }
+            throw last
+        }
+
         try {
             val arr = JSONArray(getText(API_LIST, 8000, "application/vnd.github+json"))
             val rs = (0 until arr.length()).map { arr.getJSONObject(it) }
-                .filter { !it.optBoolean("draft") && it.optString("tag_name") != FEED_TAG }
-                .map { fromApi(it) }.filter { verTag.containsMatchIn(it.tag) && (beta || !isPre(it.tag)) }
+                .filter {
+                    val t = it.optString("tag_name")
+                    !it.optBoolean("draft") && !it.optBoolean("prerelease") &&
+                        t !in NON_APP_TAGS && !t.startsWith("ts-plugin-") &&
+                        verTag.containsMatchIn(t) && !isPre(t)
+                }
+                .map { fromApi(it) }
             val best = rs.maxWithOrNull { a, b -> if (isNewer(a.tag, b.tag)) 1 else if (isNewer(b.tag, a.tag)) -1 else 0 }
             if (best != null) return best
-            if (arr.length() > 0) throw if (beta) Exception(tr("No public releases yet")) else noStable
-            throw Exception(tr("No public releases yet"))
+            throw noStable
         } catch (e: HttpFail) {
             last = if (e.code == 403 || e.code == 429) Exception(tr("Too many GitHub requests")) else e
         } catch (e: org.json.JSONException) { last = e
         } catch (e: java.io.IOException) { last = e }
-        L.i("Update: GitHub API unreachable (${last.message}), falling back to channel manifest (${if (beta) "beta" else "stable"})")
-        // Beta channel: read the channel manifest first; if an older release has no manifest, fall back to the latest update.json
-        val urls = listOf(feedJson(beta)) + if (beta) listOf(UPDATE_JSON) else emptyList()
-        fun parse(t: String) = fromUpdateJson(JSONObject(t)).also { if (it.tag.isEmpty()) throw Exception(tr("Empty manifest")) }
+        L.i("Update: GitHub API unreachable (${last.message}), falling back to channel manifest (stable)")
+        val urls = listOf(feedJson(false))
         val users = userMirrors(ctx)
         for (u in urls) for (m in users + listOf<String?>(null)) {
             try { return parse(getText(mirrorUrl(m, u), 6000)) }
-            catch (e: HttpFail) { if (e.code == 404 && !beta) last = noStable else last = e }
+            catch (e: HttpFail) { last = if (e.code == 404) noStable else e }
             catch (e: Exception) { last = e }
         }
         if (mode(ctx) == 1) throw last
@@ -306,13 +388,14 @@ object Updater {
         _state.value = State.Checking
         scope.launch {
             _state.value = try {
+                val isDev = betaChannel(ctx)
                 val r = fetchRelease(ctx.applicationContext)
-                if (isNewer(r.tag, BuildConfig.VERSION_NAME)) {
-                    L.i("Update: found ${r.tag}${if (r.forces()) " (forced)" else ""}")
-                    if (r.forces()) forced.value = r
-                    if (!silent || r.forces() || (autoCheck(ctx) && skipped(ctx) != r.tag)) dialog.value = true
+                if (isUpdateAvailable(r, BuildConfig.VERSION_NAME, BuildConfig.BUILD_STAMP, isDev)) {
+                    L.i("Update: found ${r.tag}${r.buildStamp?.let { " ($it)" } ?: ""}${if (!isDev && r.forces()) " (forced)" else ""}")
+                    if (!isDev && r.forces()) forced.value = r
+                    if (!silent || (!isDev && r.forces()) || (autoCheck(ctx) && skipped(ctx) != skipKey(r))) dialog.value = true
                     State.Newer(r)
-                } else State.Latest(r.tag)
+                } else State.Latest(r.buildStamp?.takeIf { isDev }?.let { "${r.tag} ($it)" } ?: r.tag)
             } catch (e: Exception) {
                 L.w("Update: check failed ${e.message}")
                 State.Fail(e.message ?: tr("Check failed"))
@@ -378,7 +461,9 @@ object Updater {
             val dir = File(app.cacheDir, "updates").apply { mkdirs() }
             dir.listFiles()?.filter { it.name != asset.name && it.name != asset.name + ".part" }?.forEach { it.delete() }
             val file = File(dir, asset.name)
-            if (asset.size > 0 && file.length() == asset.size) { done(app, r, file); return@launch }
+            if (asset.size > 0 && file.length() == asset.size && (asset.sha256 == null || sha256Of(file) == asset.sha256)) {
+                done(app, r, file); return@launch
+            }
             noteText = Triple("", 0L, asset.size); noteBps = 0.0
             _state.value = State.Downloading(r, 0, asset.size, tr("Testing speed…"), 0.0)
             UpdateService.start(app)
@@ -387,7 +472,7 @@ object Updater {
                 ensureActive()
                 val name = nameOf(b)
                 try {
-                    fetchTo(mirrorUrl(b, asset.url), file, asset.size) { got, total, bps ->
+                    fetchTo(mirrorUrl(b, asset.url), file, asset.size, asset.sha256) { got, total, bps ->
                         _state.value = State.Downloading(r, got, total, name, bps)
                         progressNote(app, r.tag, got, total, name)
                     }
@@ -407,7 +492,20 @@ object Updater {
         (_state.value as? State.Downloading)?.let { _state.value = State.Newer(it.r) }
     }
 
-    private suspend fun fetchTo(url: String, file: File, size: Long, onProg: (Long, Long, Double) -> Unit) {
+    private fun sha256Of(file: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { inp ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = inp.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private suspend fun fetchTo(url: String, file: File, size: Long, sha256: String?, onProg: (Long, Long, Double) -> Unit) {
         val part = File(file.path + ".part"); part.delete()
         val c = conn(url, 30000)
         try {
@@ -429,6 +527,10 @@ object Updater {
                 }
             } }
             if (total > 0 && got != total) throw Exception(tr("Incomplete download"))
+            if (sha256 != null) {
+                val gotSha = sha256Of(part)
+                if (gotSha != sha256) throw Exception(tr("SHA-256 checksum mismatch"))
+            }
             file.delete(); if (!part.renameTo(file)) throw Exception(tr("Save failed"))
         } finally { c.disconnect(); part.delete() }
     }
@@ -480,7 +582,7 @@ object Updater {
         val pct = if (total > 0) (got * 100 / total).toInt() else 0
         val text = if (got <= 0) tr("Preparing download…") else "$pct% · ${fmtMb(got)}/${fmtMb(total)} · ${fmtSpeed(noteBps)}" + if (src.isNotEmpty()) " · $src" else ""
         return NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("Downloading MicMask {0}", tag)).setContentText(text)
+            .setContentTitle(tr("Downloading MicMask Plus {0}", tag)).setContentText(text)
             .setOnlyAlertOnce(true).setOngoing(true).setSilent(true).setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -500,12 +602,12 @@ object Updater {
     private fun doneNote(ctx: Context, tag: String) = runCatching {
         nm(ctx).cancel(NID)
         nm(ctx).notify(NID_DONE, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("MicMask {0} downloaded", tag)).setContentText(tr("Tap to install")).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
+            .setContentTitle(tr("MicMask Plus {0} downloaded", tag)).setContentText(tr("Tap to install")).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
     }
 
     private fun failNote(ctx: Context, tag: String, err: String) = runCatching {
         nm(ctx).notify(NID_DONE, NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(tr("MicMask {0} download failed", tag)).setContentText(err).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
+            .setContentTitle(tr("MicMask Plus {0} download failed", tag)).setContentText(err).setAutoCancel(true).setContentIntent(openApp(ctx)).build())
     }
 
     private fun cancelNote(ctx: Context) = runCatching { nm(ctx).cancel(NID) }

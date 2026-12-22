@@ -1,7 +1,19 @@
-name: Fork build (debug)
+name: Fork build
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel to publish'
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - stable
 
 concurrency:
   group: fork-build-${{ github.ref }}
@@ -14,6 +26,33 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+      - name: Resolve version and channel
+        id: meta
+        shell: bash
+        run: |
+          VER=$(sed -n 's/^ *versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | head -n1)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            CH="stable"
+            TAG="$GITHUB_REF_NAME"
+            if [[ "${TAG#v}" != "$VER" ]]; then
+              echo "::error::Tag $TAG does not match versionName $VER in app/build.gradle.kts"
+              exit 1
+            fi
+          elif [[ "${{ inputs.channel }}" == "stable" ]]; then
+            CH="stable"
+            TAG="v$VER"
+          else
+            CH="dev"
+            TAG="dev-build"
+          fi
+          STAMP="${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "channel=$CH" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
+          echo "Publishing channel=$CH tag=$TAG version=$VER stamp=$STAMP"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,7 +94,7 @@ jobs:
             echo "no secret keystore; using ephemeral runner keystore"
           fi
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK + unit tests
+      - name: Build release APK + unit tests
         run: ./gradlew --no-daemon --parallel --build-cache :app:assembleRelease :app:testDebugUnitTest -PsigningProps=signing.properties
       - name: APK identity (best effort)
         run: |
@@ -65,13 +104,82 @@ jobs:
           if [ -n "$AA" ]; then
             "$AA" manifest print "$APK" 2>/dev/null | grep -oE 'package="[^"]+"|android:versionName="[^"]+"' | head -4 || true
           else
-            echo "apkanalyzer tidak tersedia; identitas diverifikasi di device"
+            echo "apkanalyzer unavailable; identity verified on device"
           fi
           SA=$(find "$ANDROID_HOME" -name apksigner -type f 2>/dev/null | head -1)
           if [ -n "$SA" ]; then "$SA" verify --print-certs "$APK" 2>/dev/null | grep -i "SHA-256" | head -1 || true; fi
-      - name: Publish APK as rolling release (kuota artifact account penuh)
+      - name: Prepare release artifacts and update.json
+        id: pack
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/app-release.apk
+          COMMIT_NOTES=$(git log -n 5 --pretty=format:'- %s (%h)')
+          VER="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          STAMP="${{ steps.meta.outputs.stamp }}"
+          REPO="${GITHUB_REPOSITORY}"
+          VER="$VER" TAG="$TAG" STAMP="$STAMP" REPO="$REPO" NOTES="$COMMIT_NOTES" python3 - <<'PY'
+          import hashlib, json, os
+          apk = "dist/app-release.apk"
+          size = os.path.getsize(apk)
+          h = hashlib.sha256()
+          with open(apk, "rb") as f:
+              for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                  h.update(chunk)
+          sha = h.hexdigest()
+          tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          stamp = os.environ["STAMP"]
+          notes = os.environ["NOTES"]
+          data = {
+              "version": os.environ["VER"],
+              "tag": tag,
+              "build_stamp": stamp,
+              "notes": notes,
+              "assets": [
+                  {
+                      "name": "app-release.apk",
+                      "url": f"https://github.com/{repo}/releases/download/{tag}/app-release.apk",
+                      "size": size,
+                      "sha256": sha,
+                  }
+              ],
+          }
+          with open("dist/update.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          with open("dist/notes.md", "w", encoding="utf-8") as f:
+              f.write(f"<!-- build-stamp: {stamp} -->\n\n")
+              f.write(f"### MicMask Plus {tag}\n\n{notes}\n\n")
+              f.write(f"SHA-256 (`app-release.apk`): `{sha}`\n")
+          print(json.dumps(data, indent=2))
+          PY
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view dev-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete dev-build -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
-          gh release create dev-build -R "$GITHUB_REPOSITORY" app/build/outputs/apk/release/*.apk --prerelease --title "dev-build (rolling)" --notes "Debug APK terakhir dari workflow_dispatch; ditimpa tiap build."
+          CH="${{ steps.meta.outputs.channel }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          if [[ "$CH" == "dev" ]]; then
+            gh release view dev-build -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete dev-build -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+            gh release create dev-build -R "$GITHUB_REPOSITORY" dist/app-release.apk dist/update.json \
+              --prerelease --title "dev-build (rolling)" --notes-file dist/notes.md
+          else
+            if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "MicMask Plus $TAG" --notes-file dist/notes.md --prerelease=false
+              gh release upload "$TAG" dist/app-release.apk dist/update.json -R "$GITHUB_REPOSITORY" --clobber
+            else
+              gh release create "$TAG" -R "$GITHUB_REPOSITORY" dist/app-release.apk dist/update.json \
+                --title "MicMask Plus $TAG" --notes-file dist/notes.md --latest
+            fi
+            mkdir -p feed
+            cp dist/update.json feed/stable.json
+            if ! gh release view update-feed -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release create update-feed -R "$GITHUB_REPOSITORY" feed/stable.json \
+                --target "$GITHUB_SHA" --prerelease --title "update-feed" \
+                --notes "Manifest channel for in-app updates (stable.json)."
+            else
+              gh release upload update-feed feed/stable.json -R "$GITHUB_REPOSITORY" --clobber
+            fi
+          fi

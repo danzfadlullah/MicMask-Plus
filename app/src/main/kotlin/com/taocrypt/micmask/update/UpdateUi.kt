@@ -89,7 +89,9 @@ fun UpdateDialog(liveOn: Boolean = false) {
     val forced = r.forces()
     val close = { if (!forced) Updater.dialog.value = false }
     WindowDialog(show = true, title = tr("New version {0}", r.tag),
-        summary = if (forced) tr("This version is no longer supported; update to keep using the app") else tr("Current v{0}", com.taocrypt.micmask.BuildConfig.VERSION_NAME),
+        summary = if (forced) tr("This version is no longer supported; update to keep using the app")
+        else if (!r.buildStamp.isNullOrBlank()) tr("Current v{0} · Build {1}", com.taocrypt.micmask.BuildConfig.VERSION_NAME, r.buildStamp)
+        else tr("Current v{0}", com.taocrypt.micmask.BuildConfig.VERSION_NAME),
         onDismissRequest = { close() }) {
         Column {
             if (r.notes.isNotBlank()) {
@@ -120,7 +122,7 @@ fun UpdateDialog(liveOn: Boolean = false) {
                         Spacer(Modifier.height(8.dp))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!forced) TextButton(tr("Skip this version"), onClick = { Updater.skip(ctx, r.tag) }, modifier = Modifier.weight(1f))
+                        if (!forced) TextButton(tr("Skip this version"), onClick = { Updater.skip(ctx, r) }, modifier = Modifier.weight(1f))
                         TextButton(if (st is Updater.State.Fail) tr("Retry") else tr("Update"), onClick = { startDl(r) }, modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary())
                     }

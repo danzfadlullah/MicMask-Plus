@@ -8,6 +8,7 @@ import org.junit.Test
 class OfficialRepoTest {
     @Test fun cnb() = assertTrue(OfficialRepo.isOfficial("https://cnb.cool/taocrypt/MicMask"))
     @Test fun upperCase() = assertTrue(OfficialRepo.isOfficial("https://example.com/Taocrypt/MicMask/raw/main/models.json"))
+    @Test fun fork() = assertTrue(OfficialRepo.isOfficial("https://github.com/danzfadlullah/MicMask-Plus"))
     @Test fun other() = assertFalse(OfficialRepo.isOfficial("https://cnb.cool/someone/voices"))
     @Test fun similarName() = assertFalse(OfficialRepo.isOfficial("https://cnb.cool/taocrypt/Mic-Mask"))
 }

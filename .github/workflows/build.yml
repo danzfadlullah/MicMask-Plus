@@ -5,13 +5,6 @@ name: Build
 # push v* 标签       -> 同上，再发布 GitHub Release（APK + 系统权限模块 zip + update.json，说明取自 CHANGELOG.md）
 # pull_request      -> 只构建
 on:
-  push:
-    branches: [main, feat/module-zygisk]
-    tags: ['v*']
-    paths-ignore:
-      - 'sponsors/**'
-      - '**.md'
-  pull_request:
   workflow_dispatch:
 
 permissions:

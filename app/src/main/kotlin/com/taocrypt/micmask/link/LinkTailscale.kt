@@ -54,7 +54,7 @@ data class TsUi(
 object LinkTailscale {
     /** Plugin Release tag (change here when publishing the plugin, kept consistent with the PC-side DeskTailscale.PLUGIN_TAG; while that Release does not exist the UI shows "plugin not yet published") */
     const val PLUGIN_TAG = "ts-plugin-v0.1.1"
-    const val MANIFEST_GH = "https://github.com/Taocrypt/MicMask/releases/download/$PLUGIN_TAG/manifest.json"
+    const val MANIFEST_GH = "https://github.com/danzfadlullah/MicMask-Plus/releases/download/$PLUGIN_TAG/manifest.json"
     const val TERMS = "https://tailscale.com/terms"
     const val PRIVACY = "https://tailscale.com/privacy-policy"
 
