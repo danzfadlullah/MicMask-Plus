@@ -15,7 +15,7 @@ object DownloadNetRules {
         "PortUnreachableException", "HttpRetryException")
     private val NET_WORDS = listOf("timeout", "timed out", "unable to resolve host", "connection reset", "connection refused", "connection abort",
         "failed to connect", "end of stream", "network is unreachable", "broken pipe", "socketexception", "eofexception", "ssl",
-        "提前结束", "下载中断", "http 5", "http 429", "http 408")
+        "ended early", "download interrupted", "http 5", "http 429", "http 408")
 
     /** Whether this looks like a network problem (disconnect, timeout, DNS, connection reset, 5xx...); checksum failures, LFS pointers, manifest errors, etc. do not count */
     fun isNetwork(t: Throwable?): Boolean {

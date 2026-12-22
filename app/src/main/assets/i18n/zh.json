@@ -929,7 +929,7 @@
  "Log in in browser": "在浏览器中登录",
  "Log out and remove plugin": "登出并删除插件",
  "Logs": "日志",
- "Logs are always in Chinese": "日志始终为中文",
+ "Logs are always in English": "日志始终为英文",
  "Loli": "萝莉",
  "Long-press a ★ preset to share, rename or delete": "长按 ★ 预设可分享、重命名、删除",
  "Long-press to multi-select (delete, rename, move to group)": "长按进入多选（删除、重命名、移动到分组）",
@@ -2367,5 +2367,11 @@
  "✅ Test tone recorded, injection works": "✅ 录到了测试音，注入可用",
  "❌ No loopback in either the headset or speaker group (headset {0} dB / ": "❌ 耳机组与外放组都没测到回环（耳机组 {0} dB / ",
  "❌ Recorded real ambient sound → not taken over": "❌ 录到的是真实环境声 → 没被接管",
- "❌ Speaker not audible either ({0} dB)": "❌ 外放也收不到（{0} dB）"
+ "❌ Speaker not audible either ({0} dB)": "❌ 外放也收不到（{0} dB）",
+ "Audio": "音频",
+ "Injection": "注入",
+ "Model": "模型",
+ "Service": "服务",
+ "TTS": "TTS",
+ "UI": "界面"
 }

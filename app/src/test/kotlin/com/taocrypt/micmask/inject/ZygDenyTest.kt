@@ -30,7 +30,7 @@ class ZygDenyTest {
     @Test fun dynamicHomeApps() {
         assertFalse(ZygDeny.isCritical("com.teslacoilsw.launcher", emptySet()))
         assertTrue(ZygDeny.isCritical("com.teslacoilsw.launcher", setOf("com.teslacoilsw.launcher")))
-        assertEquals("桌面（本机 HOME 应用）", ZygDeny.reason("com.teslacoilsw.launcher", setOf("com.teslacoilsw.launcher")))
+        assertEquals("Launcher (this device's HOME app)", ZygDeny.reason("com.teslacoilsw.launcher", setOf("com.teslacoilsw.launcher")))
     }
 
     @Test fun filterKeepsOrderAndRejects() {

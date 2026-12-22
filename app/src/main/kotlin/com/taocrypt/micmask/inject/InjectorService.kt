@@ -2302,7 +2302,7 @@ class InjectorService : Binder {
                 if (my != startSeq.get()) return@withEngineLock
                 val e = engine
                 if (!running) return@withEngineLock
-                val why = if (e == null || !e.isRunning || engineState != "运行") "Inference is not running"
+                val why = if (e == null || !e.isRunning || engineState != "Running") "Inference is not running"
                     else if (rebuildEngine) "The voice or benchmark config needs a reload"
                     // P3: voiceprint → voiceprint only swaps the target voiceprint, unrelated to the RVC benchmark configuration, so hotSwapProfileBlocker is not consulted
                     else (if (e.mv2Active && e.mv2Voice) null else hotSwapProfileBlocker()) ?: try {
@@ -2713,7 +2713,7 @@ class InjectorService : Binder {
     private fun pendingAtMixer(mic: ShortRing.Stats, out: ShortRing.Stats): Long {
         val origin = previewOrigin ?: return -1
         if (!liveRvcHere || linkRx || origin.session != armGen || origin.generation != engGen ||
-            engineState != "运行" || focus.enabled || focus.pending()) return -1
+            engineState != "Running" || focus.enabled || focus.pending()) return -1
         return origin.pendingAtMixer(mic, out)
     }
 
@@ -4416,7 +4416,7 @@ class InjectorService : Binder {
                             slog('W', "Target mic opened: underrun ${(nowRd - openAggrNs) / 1_000_000}ms after aggressive trimming; this session's mic-open trimming reverts to the original method (pre-buffer + headroom)")
                         }
                         // round8 P1-b: stream breaks caused by source switches / recording rebuilds are not insufficient compute and do not count toward downgrading
-                        if (!nearRb) engine?.takeIf { engineState == "Running" }?.noteTrouble("断流") }
+                        if (!nearRb) engine?.takeIf { engineState == "Running" }?.noteTrouble("output gap") }
                     // after-211: pre-buffer adaptation (Dimensity 0.5 s tier outBuf lingered at 500–1050 ms with 3 whole-segment breaks; the 580 ms pre-buffer is too conservative)
                     if (!bufferedAi && !linkRx && liveRvcHere && tierPrimeMs > 0 && (primed || under)) {
                         // MeanVC2: the floor is the starting-playback amount (300 ms, P1 break fix); at most +120 ms more on a break; steady-segment latency is pressed to the floor by silent-segment "output-buffer shrink-back", not by shrinking the pre-buffer

@@ -80,11 +80,11 @@ object WizardPathProbe {
     }
 
     fun parse(raw: String, code: Int): Result {
-        if (raw.isBlank() || raw.startsWith("失败") || raw.startsWith("Gagal:") || raw.startsWith("Failed:")) {
+        if (raw.isBlank() || raw.startsWith("Failed") || raw.startsWith("Gagal:")) {
             return Result(code, false, -1, -1, "")
         }
-        val syn = Regex("合成\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
-        val feat = Regex("特征\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val syn = Regex("Synthesis\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        val feat = Regex("Feature\\s*(\\d+)ms").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1
         val kind = raw.substringAfter('§', "").split(';').firstOrNull().orEmpty()
         val available = syn > 0 && (code == 1 || kind == expectedKind(code))
         return Result(code, available, if (available) syn else -1, feat, kind)

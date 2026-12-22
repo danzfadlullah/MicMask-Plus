@@ -91,6 +91,23 @@ class BenchLocalizerTest {
     }
 
     @Test
+    fun englishShellSummaryMapsToId() {
+        val en = "Compat mode·Standard tier: per step 300ms · Feature 173ms · Synthesis 150ms · Initial load est. 84% · serial · NPU vocoder · HuBERT on Dimensity NPU 138ms · Pitch on Dimensity NPU 42ms"
+        val id = BenchLocalizer.localize(en, english = false, indonesian = true)
+        assertNoHan(id, "shell summary id")
+        check(id.contains("Mode kompatibel·")) { id }
+        check(id.contains("Tier standar: ")) { id }
+        check(id.contains("per langkah 300ms")) { id }
+        check(id.contains("Fitur 173ms")) { id }
+        check(id.contains("Sintesis 150ms")) { id }
+        check(id.contains("Estimasi beban awal 84%")) { id }
+        check(id.contains("Vokoder NPU")) { id }
+        check(id.contains("HuBERT di NPU Dimensity 138ms")) { id }
+        check(id.contains("Nada di NPU Dimensity 42ms")) { id }
+        println("BenchLocalizer: english shell summary id passed -> $id")
+    }
+
+    @Test
     fun englishAndZhPassthrough() {
         val zh = "省电档：每步 500ms · 特征 234ms · 合成 232ms · 初筛估算负载 47%"
         val en = BenchLocalizer.localize(zh, english = true, indonesian = false)

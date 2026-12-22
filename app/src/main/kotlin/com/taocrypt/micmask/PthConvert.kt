@@ -63,9 +63,9 @@ object PthConvert {
     }
 
     private fun trStep(s: String): String = when {
-        s.startsWith("校准 ") -> tr("Calibrating {0}", s.removePrefix("校准 "))
-        s.startsWith("拼装") -> tr("Assembling model")
-        s == "量化" -> tr("Quantizing")
+        s.startsWith("Calibrating ") -> tr("Calibrating {0}", s.removePrefix("Calibrating "))
+        s.startsWith("Assembling") -> tr("Assembling model")
+        s == "Quantizing" -> tr("Quantizing")
         else -> tr("Done")
     }
 }

@@ -817,8 +817,8 @@ object LinkHub {
             MmLink.E_VERSION -> tr("Versions are incompatible: update both sides to the latest version") to false
             else -> tr("The other side isn't a MicMask receiver (for MicYou, switch the protocol under Advanced)") to false
         }
-        val kind = if (t is MmConnectFail) t.kind else MmLinkClient.classify(t, if ((t.message ?: "").startsWith("握手失败")) 1 else 0)
-        if (t !is MmConnectFail && (t.message ?: "").startsWith("握手失败")) return tr("The other side isn't a MicYou receiver") to false
+        val kind = if (t is MmConnectFail) t.kind else MmLinkClient.classify(t, if ((t.message ?: "").startsWith("handshake failed")) 1 else 0)
+        if (t !is MmConnectFail && (t.message ?: "").startsWith("handshake failed")) return tr("The other side isn't a MicYou receiver") to false
         return when (kind) {
             MmNet.F_TIMEOUT -> tr("Timed out: no response. Make sure Receive is on over there; with EasyTier, Tailscale, etc. also check that its firewall allows port {0}", port) to true
             MmNet.F_REFUSED -> tr("Connection refused: the device is online but Receive is off (or the protocols differ)") to true
@@ -1043,17 +1043,17 @@ object LinkHub {
             }
             if (cl.closed && txRun) {
                 why = cl.closeReason
-                if (why.contains("接收端已满")) L.w("Link audio: send: peer receiver is full ($why); not auto-reconnecting")
+                if (why.contains("Receiver full")) L.w("Link audio: send: peer receiver is full ($why); not auto-reconnecting")
                 endMsg = when {
-                    why.startsWith("心跳超时") -> tr("Disconnected: no reply for 5 s (network dropped or the other app was frozen)")
+                    why.startsWith("Heartbeat timeout") -> tr("Disconnected: no reply for 5 s (network dropped or the other app was frozen)")
                     // Protocol revision 2 (B9a): the PC enabled "receive on multiple devices at once" and is full, so new arrivals are rejected (those in use are not kicked)
-                    why.startsWith("对方已断开") && why.contains("接收端已满") -> tr("The PC is full and did not accept this phone")
-                    why.startsWith("对方已断开") -> tr("The other side stopped receiving")
-                    why.startsWith("被新连接接管") -> tr("Another device took over the receiver")
+                    why.startsWith("Peer disconnected:") && why.contains("Receiver full") -> tr("The PC is full and did not accept this phone")
+                    why.startsWith("Peer disconnected:") -> tr("The other side stopped receiving")
+                    why.startsWith("Taken over by a new connection") -> tr("Another device took over the receiver")
                     else -> tr("Disconnected")
                 }
                 // Do not automatically grab back when the peer stops actively / is taken over by another device
-                retry = !why.startsWith("对方已断开") && !why.startsWith("被新连接接管")
+                retry = !why.startsWith("Peer disconnected:") && !why.startsWith("Taken over by a new connection")
             }
         } finally {
             val c0 = client

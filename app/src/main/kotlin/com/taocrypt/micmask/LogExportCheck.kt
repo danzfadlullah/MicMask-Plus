@@ -105,6 +105,6 @@ object LogExportCheck {
     fun exportBaseName(title: String, kind: String, ts: String): String {
         val base = safeExportName(title) ?: "micmask-logs-$ts"
         val k = safeExportName(kind) ?: return base
-        return "【$k】$base"
+        return "[$k] $base"
     }
 }

@@ -2,18 +2,15 @@ package com.taocrypt.micmask.repo
 
 /**
  * Model repository share text + clipboard auto-fill (add-repository dialog). Pure Kotlin, does not call tr(), easy to unit-test.
- * Share format: "MicMask model repo: <note name>\n<address>", or "MicMask model repo\n<address>" when there is no note name; the English UI uses "MicMask model repo" and the Chinese UI uses the corresponding Chinese heading (HEAD_ZH).
- * Parsing accepts both the Chinese and English headings.
+ * Share format: "MicMask model repo: <note name>\n<address>", or "MicMask model repo\n<address>" when there is no note name.
  */
 object RepoShare {
-    const val HEAD_ZH = "MicMask 模型仓库"
     const val HEAD_EN = "MicMask model repo"
-    private val HEAD = Regex("^\\s*MicMask\\s*(?:模型仓库|model\\s*repo(?:sitory)?)\\s*[:：]?\\s*(.*)$", RegexOption.IGNORE_CASE)
+    private val HEAD = Regex("^\\s*MicMask\\s*model\\s*repo(?:sitory)?\\s*[:：]?\\s*(.*)$", RegexOption.IGNORE_CASE)
 
-    fun format(name: String, url: String, english: Boolean = false): String {
-        val h = if (english) HEAD_EN else HEAD_ZH
+    fun format(name: String, url: String): String {
         val n = name.trim()
-        return (if (n.isEmpty()) h else if (english) "$h: $n" else "$h：$n") + "\n" + url.trim()
+        return (if (n.isEmpty()) HEAD_EN else "$HEAD_EN: $n") + "\n" + url.trim()
     }
 
     data class Parsed(val name: String, val url: String)

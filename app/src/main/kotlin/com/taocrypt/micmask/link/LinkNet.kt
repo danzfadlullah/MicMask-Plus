@@ -102,7 +102,7 @@ class MicYouClient(
         }
         val t = now()
         if (t - lastPingMs >= 1000) { lastPingMs = t; runCatching { writeFrame(MicYouCodec.ping(t)) }.onFailure { close("Failed to send ping: ${it.message}") } }
-        if (t - lastRxMs > HEARTBEAT_MS) close("心跳超时（${HEARTBEAT_MS / 1000} s 没收到对方消息）")
+        if (t - lastRxMs > HEARTBEAT_MS) close("Heartbeat timeout (${HEARTBEAT_MS / 1000} s without a message from the peer)")
     }
 
     private fun sendFrame(f: ShortArray) {

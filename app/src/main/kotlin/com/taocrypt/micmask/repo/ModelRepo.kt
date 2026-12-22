@@ -253,7 +253,7 @@ object ModelRepo {
         val ss = root.optJSONArray("sounds")
         val sounds = if (ss == null) emptyList() else (0 until ss.length()).map { i ->
             val o = ss.getJSONObject(i); val raw = o.getString("url")
-            RSound(o.optString("pack", "仓库"), o.optString("name", raw.substringAfterLast('/').substringBeforeLast('.')),
+            RSound(o.optString("pack", "Repository"), o.optString("name", raw.substringAfterLast('/').substringBeforeLast('.')),
                 abs(raw), o.optString("sha256", ""), o.optLong("size", 0L))
         }
         val ta = root.optJSONArray("tts")

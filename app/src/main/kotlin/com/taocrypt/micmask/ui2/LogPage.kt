@@ -149,7 +149,7 @@ fun LogPage(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf<String?>(null) + cats).forEach { c ->
                 val on = cat == c
-                Text(c ?: tr("All"), fontSize = 12.sp, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
+                Text(c?.let { tr(it) } ?: tr("All"), fontSize = 12.sp, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) primary else chipBg)
                         .clickable { cat = c }.padding(horizontal = 12.dp, vertical = 6.dp))
             }
@@ -172,7 +172,7 @@ fun LogPage(vm: MainViewModel) {
                         val barH by androidx.compose.animation.core.animateDpAsState(if (open) 28.dp else 14.dp, label = "logBar")
                         Box(Modifier.padding(top = 3.dp).width(3.dp).height(barH).clip(RoundedCornerShape(2.dp)).background(lvColor(e.level)))
                         Column(Modifier.padding(start = 8.dp).foldContentSize()) {
-                            Text("${e.time.substring(6)}  ${e.level}  ${e.cat} · ${e.thread}", fontSize = 10.sp, color = summary,
+                            Text("${e.time.substring(6)}  ${e.level}  ${tr(e.cat)} · ${e.thread}", fontSize = 10.sp, color = summary,
                                 fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(e.msg, fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 16.sp,
                                 color = if (e.level == 'E' || e.level == 'W') lvColor(e.level) else MiuixTheme.colorScheme.onBackground,
@@ -237,7 +237,7 @@ private fun doExportImpl(ctx: Context, scope: kotlinx.coroutines.CoroutineScope,
 @Composable
 private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, String, String) -> Unit) {
     var title by remember { mutableStateOf("") }
-    // Feedback routing: problem type (optional), the original Chinese name is recorded in the log
+    // Feedback routing: problem type (optional), the selected issue type is recorded in the log
     var kind by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     var qq by remember { mutableStateOf("") }
@@ -250,22 +250,22 @@ private fun ExportLogDialog(onDismiss: () -> Unit, onConfirm: (String, String, S
         Column {
             Text(tr("Issue type (optional)"), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("延迟高" to tr("High latency"), "下载慢或中断" to tr("Slow / interrupted download"), "断音卡顿" to tr("Dropouts / stutter"), "对方听不到" to tr("Others can't hear me"), "其他" to tr("Other")).forEach { (k, t) ->
+                listOf("High latency" to tr("High latency"), "Slow / interrupted download" to tr("Slow / interrupted download"), "Dropouts / stutter" to tr("Dropouts / stutter"), "Others can't hear me" to tr("Others can't hear me"), "Other" to tr("Other")).forEach { (k, t) ->
                     val on = kind == k
                     Text(t, fontSize = 12.sp, maxLines = 1, color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer)
                             .clickable {
                                 kind = if (on) "" else k
                                 if (!on) L.i("Export log: issue type → $k")
-                                if (!on && k == "下载慢或中断") com.taocrypt.micmask.repo.DownloadNetHint.open()
+                                if (!on && k == "Slow / interrupted download") com.taocrypt.micmask.repo.DownloadNetHint.open()
                             }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
-            if (kind == "延迟高") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (kind == "High latency") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Run a latency check first; the result is attached to the log"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 TextButton(tr("Latency check"), onClick = { LatencyHelpUi.open() })
             }
-            if (kind == "下载慢或中断") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (kind == "Slow / interrupted download") Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Usually a network issue, not the app; you can still export"), Modifier.weight(1f).padding(start = 4.dp), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 TextButton(tr("See fixes"), onClick = { com.taocrypt.micmask.repo.DownloadNetHint.open() })
             }

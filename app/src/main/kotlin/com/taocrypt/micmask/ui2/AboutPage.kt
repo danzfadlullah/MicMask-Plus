@@ -82,7 +82,7 @@ object AboutLinks {
     const val SITE_MODULE = "${SITE}module/"
     val RELEASE_TAG get() = "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
     const val QQ_GROUP = "https://qm.qq.com/q/WHDZb3bXws"
-    const val QQ_GROUP_NAME = "MicMask用户交流群"
+    const val QQ_GROUP_NAME = "MicMask User Group"
     const val QQ_GROUP_NO = "780988679"
     /** Directly launches the QQ/TIM group profile card (tap "Join group chat"); falls back to a web link if QQ is not installed. */
     const val QQ_GROUP_APP = "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=$QQ_GROUP_NO&card_type=group&source=qrcode"
@@ -92,7 +92,7 @@ object AboutLinks {
      * Remote mqqguild / pd.qq.com links in announcements / promo slots are handled the same way, see [openQqWeb].
      */
     const val QQ_CHANNEL = QqLinks.CHANNEL_WEB
-    const val QQ_CHANNEL_NAME = "MicMask唯一"
+    const val QQ_CHANNEL_NAME = "MicMask Official"
     const val QQ_CHANNEL_NO = "MicMask001"
     /** Sponsorship link: Afdian checkout page for the "MicMask sponsorship" plan; if empty, shows "Coming soon". */
     const val DONATE_PLAN = "5a2e6d94e42011f18ad35254001e7c00"

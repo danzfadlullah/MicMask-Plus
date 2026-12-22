@@ -304,7 +304,7 @@ object SoundBoard {
         runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }
             .getOrNull()?.substringBeforeLast('.')
             ?: uri.takeIf { it.scheme == "file" }?.lastPathSegment?.substringBeforeLast('.')   // local file handed back by quick recording
-            ?: "素材"
+            ?: "Sound"
 
     /** Import from SAF; returns the saved clip */
     fun importUri(ctx: Context, uri: Uri, pack: String = PACK_LOCAL): Sound {
@@ -320,7 +320,7 @@ object SoundBoard {
      */
     fun importShared(ctx: Context, uri: Uri, pack: String = PACK_LOCAL): Sound {
         val full = runCatching { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }
-            .getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "素材"
+            .getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Sound"
         val name = safe(full.substringBeforeLast('.').ifEmpty { full })
         val ext = full.substringAfterLast('.', "").lowercase().takeIf { it.length in 1..5 && it.all { c -> c.isLetterOrDigit() } } ?: "audio"
         val tmpDir = File(ctx.cacheDir, "share-import").also { it.mkdirs() }

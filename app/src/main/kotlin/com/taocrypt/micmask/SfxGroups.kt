@@ -10,7 +10,7 @@ object SfxGroups {
     const val LOCAL = "Local"
 
     /** Same as SoundBoard.safe: strip illegal filename characters and surrounding whitespace, max 40 chars; empty -> default name */
-    fun safe(n: String, empty: String = "素材"): String =
+    fun safe(n: String, empty: String = "Sound"): String =
         n.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().take(40).ifEmpty { empty }
 
     /** Validation result: on Ok, [name] is the normalized group directory name */

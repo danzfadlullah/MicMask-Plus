@@ -300,7 +300,7 @@ data class UiState(
     val liveMonitor: Boolean = false,
     /** Effect-chain parameters (FxChain.P_*) and the current preset name */
     val fx: List<Float> = com.taocrypt.micmask.inject.FxChain.neutral().toList(),
-    val fxPreset: String = "原声",
+    val fxPreset: String = "Original",
     /** 0=AI 1=pitch 2=sound card: the three modes are independent (pitch and effect parameters do not affect each other) */
     val liveMode: Int = 0,
     val pitchSemis: Float = 0f,
@@ -315,7 +315,7 @@ data class UiState(
     val aiSynTh: Int = 4,
     val liveFloat: Boolean = false,
     val fxCard: List<Float> = com.taocrypt.micmask.inject.FxChain.neutral().toList(),
-    val fxCardPreset: String = "原声",
+    val fxCardPreset: String = "Original",
     /** after-211: source of post effects for AI realtime voice conversion (AiPostFx.NONE/NORMAL/CARD) and the last source restored by the floating-window switch */
     val aiPostFx: Int = 0,
     val aiPostFxLast: Int = 1,
@@ -451,7 +451,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.taocrypt.micmask.inject.MicInjector.onBench = { r ->
             val v = _state.value.liveVoice
             // "Vocoder preparing" is a temporary summary after a hot voice/timbre switch (ORT full graph sounds first); record only the final summary once NEON/NPU is in place
-            if (v.isNotEmpty() && !r.contains("自动") && !r.contains("准备中") && _state.value.voicePending.isEmpty()) {
+            if (v.isNotEmpty() && !r.contains("auto") && !r.contains("preparing") && _state.value.voicePending.isEmpty()) {
                 ctx.getSharedPreferences("live", 0).edit().putString("bench_$v", r).apply()
                 _state.value = _state.value.copy(liveBench = r)
             }
@@ -1320,20 +1320,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Inference time (for statistics): extract numbers from the shell engine's benchmark summary (bench=) and the most recent run state (eng=).
-     * bench looks like "[compat mode] standard tier: 300ms per step, feature 68ms, synthesis 115ms, load 61%" or "power-saving tier (auto): 500ms per step";
-     * eng looks like "feature 70ms / synthesis 120ms (budget 300ms), dropped blocks 2". Fields that cannot be found are omitted.
+     * bench looks like "Standard tier: per step 300ms · Feature 68ms · Synthesis 115ms · Initial load est. 61%" or "Power-saving tier (auto): per step 500ms";
+     * eng looks like "Feature 70ms / Synthesis 120ms (budget 300ms) · dropped blocks 2". Fields that cannot be found are omitted.
      */
     private fun benchProps(bench: String, eng: String): Map<String, Any> = buildMap {
         fun num(src: String, re: String) = Regex(re).find(src)?.groupValues?.get(1)?.toIntOrNull()
-        num(bench, "每步 (\\d+)ms")?.let { put("stepMs", it) }
-        num(bench, "特征 (\\d+)ms")?.let { put("featMs", it) }
-        num(bench, "合成 (\\d+)ms")?.let { put("synMs", it) }
-        num(bench, "负载 (\\d+)%")?.let { put("loadPct", it) }
-        if ("自动" in bench) put("autoDown", 1)
-        if ("兼容模式" in bench) put("compat", 1)
-        num(eng, "特征 (\\d+)ms")?.let { put("featLastMs", it) }
-        num(eng, "合成 (\\d+)ms")?.let { put("synLastMs", it) }
-        num(eng, "丢块 (\\d+)")?.let { put("dropped", it) }
+        num(bench, "per step (\\d+)ms")?.let { put("stepMs", it) }
+        num(bench, "Feature (\\d+)ms")?.let { put("featMs", it) }
+        num(bench, "Synthesis (\\d+)ms")?.let { put("synMs", it) }
+        num(bench, "Initial load est\\. (\\d+)%")?.let { put("loadPct", it) }
+        if ("auto" in bench) put("autoDown", 1)
+        if ("Compat mode" in bench) put("compat", 1)
+        num(eng, "Feature (\\d+)ms")?.let { put("featLastMs", it) }
+        num(eng, "Synthesis (\\d+)ms")?.let { put("synLastMs", it) }
+        num(eng, "dropped blocks (\\d+)")?.let { put("dropped", it) }
     }
 
     /** ai_stop: duration (seconds), stream-break count (shell state under=, omitted if unavailable); sent only once per run */
@@ -1501,12 +1501,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Share a model repo: system share sheet, text format in RepoShare */
     fun shareRepo(r: RepoEntry) {
         val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(android.content.Intent.EXTRA_TEXT, com.taocrypt.micmask.repo.RepoShare.format(r.name, r.url, I18n.english || I18n.indonesian))
+            .putExtra(android.content.Intent.EXTRA_TEXT, com.taocrypt.micmask.repo.RepoShare.format(r.name, r.url))
         ctx.startActivity(android.content.Intent.createChooser(i, tr("Share model repository")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     fun copyRepo(r: RepoEntry) {
         ctx.getSystemService(android.content.ClipboardManager::class.java)
-            ?.setPrimaryClip(android.content.ClipData.newPlainText("MicMask", com.taocrypt.micmask.repo.RepoShare.format(r.name, r.url, I18n.english || I18n.indonesian)))
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("MicMask", com.taocrypt.micmask.repo.RepoShare.format(r.name, r.url)))
         _state.value = _state.value.copy(toast = tr("Copied"))
     }
     /** Read the clipboard when the add-repo dialog opens and decide whether to autofill (rules in RepoShare.clipFill) */
@@ -1581,9 +1581,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** mode: 1=pitch 2=sound card */
     fun setFx(mode: Int, i: Int, v: Float) {
         if (mode == 2) { val l = _state.value.fxCard.toMutableList(); l[i] = v
-            _state.value = _state.value.copy(fxCard = l, fxCardPreset = "自定义"); prefs.edit().putString("fx_card", l.joinToString(",")).putString("fx_card_preset", "自定义").apply()
+            _state.value = _state.value.copy(fxCard = l, fxCardPreset = "Custom"); prefs.edit().putString("fx_card", l.joinToString(",")).putString("fx_card_preset", "Custom").apply()
         } else { val l = _state.value.fx.toMutableList(); l[i] = v
-            _state.value = _state.value.copy(fx = l, fxPreset = "自定义"); prefs.edit().putString("fx", l.joinToString(",")).putString("fx_preset", "自定义").apply() }
+            _state.value = _state.value.copy(fx = l, fxPreset = "Custom"); prefs.edit().putString("fx", l.joinToString(",")).putString("fx_preset", "Custom").apply() }
         pushIfActive(mode)
     }
     fun applyFxPreset(mode: Int, name: String, values: FloatArray) {
@@ -1597,15 +1597,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(pitchSemis = v); prefs.edit().putFloat("pitch_semis", v).apply()
         if (_state.value.liveOn && _state.value.liveMode == 1) setLiveSemis(v)
     }
+    /** Older builds stored localized built-in preset names; map them back to the English keys via the zh translation map. */
+    private fun normalizeFxPreset(v: String, known: List<String>): String {
+        val all = known + "Custom"
+        if (v in all) return v
+        return all.firstOrNull { I18n.legacyZhValue(it) == v } ?: "Original"
+    }
+
     fun initFx() {
         current = this
         vcfgEnsure()
+        val userPresets = mapOf(1 to loadUserPresets(1), 2 to loadUserPresets(2))
         _state.value = _state.value.copy(voiceTab = prefs.getInt("voice_tab", 0), sounds = SoundBoard.list(ctx), sfxTab = prefs.getInt("sfx_tab", 0), gridLayout = prefs.getBoolean("grid_layout", true),
             sfxGain = prefs.getFloat("sfx_gain", 0.8f), sfxLoop = prefs.getBoolean("sfx_loop", false),
-            sfxMonFx = prefs.getBoolean("sfx_mon_fx", false), sfxMonLocal = prefs.getBoolean("sfx_mon_local", false), fx = loadFx("fx"), fxPreset = prefs.getString("fx_preset", "原声") ?: "原声",
-            fxCard = loadFx("fx_card"), fxCardPreset = prefs.getString("fx_card_preset", "原声") ?: "原声",
+            sfxMonFx = prefs.getBoolean("sfx_mon_fx", false), sfxMonLocal = prefs.getBoolean("sfx_mon_local", false), fx = loadFx("fx"),
+            fxPreset = normalizeFxPreset(prefs.getString("fx_preset", "Original") ?: "Original", com.taocrypt.micmask.ui2.pitchPresets.map { it.name } + userPresets[1].orEmpty().map { it.name }),
+            fxCard = loadFx("fx_card"),
+            fxCardPreset = normalizeFxPreset(prefs.getString("fx_card_preset", "Original") ?: "Original", com.taocrypt.micmask.ui2.cardPresets.map { it.first } + userPresets[2].orEmpty().map { it.name }),
             aiPostFx = AiPostFx.sanitize(prefs.getInt(AiPostFx.KEY, AiPostFx.NONE)), aiPostFxLast = AiPostFx.sanitizeLast(prefs.getInt(AiPostFx.KEY_LAST, AiPostFx.NORMAL)),
-            userPresets = mapOf(1 to loadUserPresets(1), 2 to loadUserPresets(2)),
+            userPresets = userPresets,
             pitchSemis = prefs.getFloat("pitch_semis", 0f), aiSemis = prefs.getFloat("ai_semis", 0f),
             aiGain = prefs.getFloat("ai_gain", 0f), pitchGain = prefs.getFloat("pitch_gain", 0f), liveMonitor = prefs.getBoolean("monitor", false), liveMode = prefs.getInt("live_mode", 0),
             aiTier = prefs.getInt("ai_tier", 0), aiGate = migrateGate(),
@@ -3443,7 +3453,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun calEpochCleanup() = runCatching {
         if (prefs.getString("cal_epoch", "") == CAL_EPOCH) return@runCatching
         val lp = ctx.getSharedPreferences("live", 0)
-        val stale = lp.all.filter { (k, v) -> k.startsWith("bench_") && (v as? String)?.startsWith("本音色测速结果") == true }.keys
+        val stale = lp.all.filter { (k, v) ->
+            k.startsWith("bench_") && (v as? String)?.let { s ->
+                !s.startsWith("Pro tier") && !s.startsWith("Standard tier") && !s.startsWith("Power-saving tier") && !s.startsWith("Compat mode")
+            } == true
+        }.keys
         if (stale.isNotEmpty()) lp.edit().apply { stale.forEach { remove(it) } }.apply()
         prefs.edit().putString("cal_epoch", CAL_EPOCH).apply()
         if (stale.isNotEmpty()) {
@@ -3554,8 +3568,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 // Baseline = the current setting's usual run mode (pinned to big cores when ai_pin is on; default 3/4 serializes by alpha.27 rules when big cores are few, summary carries "- serialized").
                 // Per-block time: parallel takes the slower segment, serial takes the sum (RvcDefaultPin.benchCost); previously always counting as parallel made the serial baseline look too fast
-                val curSerial = r.contains("· 串行")
-                best = Triple(curF, curS, if (curOk) (ms(r, "特征") ?: 9999) to (ms(r, "合成") ?: 9999) else 99999 to 99999)
+                val curSerial = r.contains("· serial")
+                best = Triple(curF, curS, if (curOk) (ms(r, "Feature") ?: 9999) to (ms(r, "Synthesis") ?: 9999) else 99999 to 99999)
                 var bestCost = if (curOk) RvcDefaultPin.benchCost(best.third.first, best.third.second, curSerial) else 99999
                 L.i("UI performance test: baseline $curF/$curS${if (curSerial) " serial" else " parallel"}${if (nBig >= 2) " pinned to big cores" else ""}, ${bestCost}ms per block")
                 val tier = _state.value.aiTier; val voc = inj.tuneVoc
@@ -3568,9 +3582,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _state.value = _state.value.copy(liveMsg = msg, wizardBenchProgress = p, wizardBenchStage = msg)
                     // Threads apply only to this benchmark: starting conversion / changing settings mid-tuning will not run with trial threads
                     val x = runCatching { inj.liveBench(ctx, ModelStore.liveNames(ctx), tier = tier, voc = voc, feat = f, syn = s) }.getOrDefault("Failed").substringBefore('§')
-                    val a = ms(x, "特征") ?: continue; val b = ms(x, "合成") ?: continue
-                    val cost = RvcDefaultPin.benchCost(a, b, x.contains("· 串行"))
-                    L.i("UI thread $f/$s: feature ${a}ms synthesis ${b}ms, ${cost}ms per block${if (x.contains("· 串行")) " (serial)" else ""}")
+                    val a = ms(x, "Feature") ?: continue; val b = ms(x, "Synthesis") ?: continue
+                    val cost = RvcDefaultPin.benchCost(a, b, x.contains("· serial"))
+                    L.i("UI thread $f/$s: feature ${a}ms synthesis ${b}ms, ${cost}ms per block${if (x.contains("· serial")) " (serial)" else ""}")
                     val (pa, pb) = best.third
                     if (RvcDefaultPin.benchBetter(cost, a + b, bestCost, pa + pb)) { best = Triple(f, s, a to b); bestCost = cost }
                 }
@@ -4060,7 +4074,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 runCatching {
-                    val n = SoundBoard.safe("合成·" + name.take(16))
+                    val n = SoundBoard.safe("Synthesis·" + name.take(16))
                     SoundBoard.find(ctx, SoundBoard.PACK_LOCAL + "/" + n)?.takeIf { it.file.lastModified() >= f.lastModified() }
                         ?: SoundBoard.find(ctx, SoundBoard.PACK_LOCAL + "/" + n)?.also { SoundBoard.delete(it) }.let { SoundBoard.importFile(ctx, f, SoundBoard.PACK_LOCAL, n) }
                 }
@@ -4374,7 +4388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 L.i("UI hot-switch voice $v result=${msg ?: "success"}")
                 if (msg == null) {
                     val b = inj.benchNow
-                    if (b.isNotEmpty() && !b.contains("自动") && !b.contains("准备中")) lp.edit().putString("bench_$v", b).apply()
+                    if (b.isNotEmpty() && !b.contains("auto") && !b.contains("preparing")) lp.edit().putString("bench_$v", b).apply()
                     _state.value = _state.value.copy(voicePending = "", voiceStage = "")
                     refreshVoices()
                     if (b.isNotEmpty()) _state.value = _state.value.copy(liveBench = b)
@@ -4461,7 +4475,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** latency-help: "latency too high?" self-check (blocks about 0.6 s, call on an IO thread) */
     fun latencyCheck(): Pair<LatencySnapshot, LatencyReport> {
         val bench = _state.value.liveBench
-        val backend = Regex("NPU|NEON|ORT|兼容模式").findAll(bench).map { it.value }.distinct().joinToString("+")
+        val backend = Regex("NPU|NEON|ORT|Compat mode").findAll(bench).map { it.value }.distinct().joinToString("+")
         return LatencyProbe.run(ctx, _state.value.aiTier, backend)
     }
 

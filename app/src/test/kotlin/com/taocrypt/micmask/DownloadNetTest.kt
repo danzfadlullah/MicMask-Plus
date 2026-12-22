@@ -44,13 +44,13 @@ class DownloadNetTest {
     @Test fun networkErrorClassification() {
         assertTrue(DownloadNetRules.isNetwork(java.net.SocketTimeoutException("Read timed out")))
         assertTrue(DownloadNetRules.isNetwork(java.net.UnknownHostException("Unable to resolve host \"x\"")))
-        assertTrue(DownloadNetRules.isNetwork(java.io.EOFException("模型分片提前结束")))
+        assertTrue(DownloadNetRules.isNetwork(java.io.EOFException("Model shard ended early")))
         assertTrue(DownloadNetRules.isNetwork(java.io.IOException("cnb.cool：SocketTimeoutException；modelscope.cn：timeout")))
         assertTrue(DownloadNetRules.isNetwork(RuntimeException("wrap", java.net.SocketException("Connection reset"))))
         assertTrue(DownloadNetRules.isNetwork(IllegalStateException("HTTP 503")))
-        assertFalse(DownloadNetRules.isNetwork(java.io.IOException("a.onnx 校验失败（sha256 不符）")))
-        assertFalse(DownloadNetRules.isNetwork(java.io.IOException("a.onnx 下到的是 LFS 指针，仓库里这个对象还没上传")))
-        assertFalse(DownloadNetRules.isNetwork(InterruptedException("已取消")))
+        assertFalse(DownloadNetRules.isNetwork(java.io.IOException("a.onnx checksum mismatch (sha256)")))
+        assertFalse(DownloadNetRules.isNetwork(java.io.IOException("a.onnx downloaded an LFS pointer; this object has not been uploaded to the repo")))
+        assertFalse(DownloadNetRules.isNetwork(InterruptedException("cancelled")))
         assertFalse(DownloadNetRules.isNetwork(null))
     }
 }

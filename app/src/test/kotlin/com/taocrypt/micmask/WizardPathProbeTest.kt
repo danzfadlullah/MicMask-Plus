@@ -4,7 +4,7 @@ import org.junit.Test
 
 class WizardPathProbeTest {
     private fun summary(syn: Int, kind: String): String =
-        "自动档：每步 300ms · 特征 173ms · 合成 ${syn}ms · 初筛估算负载 84% · NEON 声码器§$kind;0"
+        "Standard tier: per step 300ms · Feature 173ms · Synthesis ${syn}ms · Initial load est. 84% · NEON vocoder§$kind;0"
 
     @Test
     fun parsePathsAndFallbackDetection() {
@@ -18,10 +18,10 @@ class WizardPathProbeTest {
         val neonFallback = WizardPathProbe.parse(summary(190, "ORT"), 2)
         check(!neonFallback.available && neonFallback.synMs == -1) { "NEON fallback harus unavailable: $neonFallback" }
 
-        val npu = WizardPathProbe.parse("标准档：每步 300ms · 特征 170ms · 合成 150ms · 初筛估算负载 70% · NPU 声码器§NPU;0", 3)
+        val npu = WizardPathProbe.parse("Standard tier: per step 300ms · Feature 170ms · Synthesis 150ms · Initial load est. 70% · NPU vocoder§NPU;0", 3)
         check(npu.available && npu.synMs == 150) { "NPU probe: $npu" }
 
-        val npuFail = WizardPathProbe.parse("失败：没有 QNN 组件", 3)
+        val npuFail = WizardPathProbe.parse("Failed: no QNN component", 3)
         check(!npuFail.available) { "NPU fail raw: $npuFail" }
 
         check(!WizardPathProbe.parse("", 1).available) { "empty raw" }

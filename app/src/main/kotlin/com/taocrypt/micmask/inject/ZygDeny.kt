@@ -11,38 +11,38 @@
 package com.taocrypt.micmask.inject
 
 object ZygDeny {
-    /** Exact match (package name or process name) → reason (for logs / docs, in Chinese, not part of UI translation) */
+    /** Exact match (package name or process name) → reason (for logs / docs, not part of UI translation) */
     val EXACT: Map<String, String> = linkedMapOf(
-        "android" to "框架包（uid 1000）",
-        "com.android.systemui" to "状态栏 / 锁屏 / 导航：崩溃循环会触发 RescueParty 重启并进恢复模式",
-        "com.android.settings" to "系统设置：出问题时要能打开",
-        "com.android.phone" to "电话 / 基带服务",
-        "com.android.server.telecom" to "通话管理",
-        "com.android.permissioncontroller" to "权限弹窗（开机首屏与授权依赖）",
-        "com.google.android.permissioncontroller" to "权限弹窗（GMS 版）",
-        "com.android.networkstack" to "网络栈常驻进程",
-        "com.google.android.networkstack" to "网络栈常驻进程（GMS 版）",
-        "com.android.bluetooth" to "蓝牙常驻进程",
-        "com.android.nfc" to "NFC 常驻进程",
-        "com.android.se" to "安全元件常驻进程",
-        "com.google.android.gsf" to "Google 服务框架（常驻）",
-        "com.android.vending" to "Play 商店（GMS 常驻依赖）",
+        "android" to "framework package (uid 1000)",
+        "com.android.systemui" to "Status bar / lock screen / navigation: a crash loop triggers RescueParty reboot into recovery",
+        "com.android.settings" to "System Settings: must stay open when needed",
+        "com.android.phone" to "Phone / baseband service",
+        "com.android.server.telecom" to "Call management",
+        "com.android.permissioncontroller" to "Permission dialog (needed for first boot and authorization)",
+        "com.google.android.permissioncontroller" to "Permission dialog (GMS variant)",
+        "com.android.networkstack" to "Network stack persistent process",
+        "com.google.android.networkstack" to "Network stack persistent process (GMS variant)",
+        "com.android.bluetooth" to "Bluetooth persistent process",
+        "com.android.nfc" to "NFC persistent process",
+        "com.android.se" to "Secure Element persistent process",
+        "com.google.android.gsf" to "Google Services Framework (persistent)",
+        "com.android.vending" to "Play Store (GMS persistent dependency)",
         // Launchers: a crash loop = no way back to the home screen; the UI additionally filters dynamically by all HOME apps on this device (homePkgs)
-        "com.android.launcher" to "桌面", "com.android.launcher2" to "桌面", "com.android.launcher3" to "桌面",
-        "com.google.android.apps.nexuslauncher" to "桌面（Pixel）", "com.miui.home" to "桌面（小米）",
-        "com.mi.android.globallauncher" to "桌面（小米国际）", "com.oppo.launcher" to "桌面（OPPO）",
-        "com.coloros.launcher" to "桌面（ColorOS）", "net.oneplus.launcher" to "桌面（一加）",
-        "com.bbk.launcher2" to "桌面（vivo）", "com.huawei.android.launcher" to "桌面（华为）",
-        "com.hihonor.android.launcher" to "桌面（荣耀）", "com.sec.android.app.launcher" to "桌面（三星）",
-        "com.transsion.hilauncher" to "桌面（传音）", "com.zui.launcher" to "桌面（联想 ZUI）",
-        "com.meizu.flyme.launcher" to "桌面（魅族）",
+        "com.android.launcher" to "Launcher", "com.android.launcher2" to "Launcher", "com.android.launcher3" to "Launcher",
+        "com.google.android.apps.nexuslauncher" to "Launcher (Pixel)", "com.miui.home" to "Launcher (Xiaomi)",
+        "com.mi.android.globallauncher" to "Launcher (Xiaomi Global)", "com.oppo.launcher" to "Launcher (OPPO)",
+        "com.coloros.launcher" to "Launcher (ColorOS)", "net.oneplus.launcher" to "Launcher (OnePlus)",
+        "com.bbk.launcher2" to "Launcher (vivo)", "com.huawei.android.launcher" to "Launcher (Huawei)",
+        "com.hihonor.android.launcher" to "Launcher (Honor)", "com.sec.android.app.launcher" to "Launcher (Samsung)",
+        "com.transsion.hilauncher" to "Launcher (Transsion)", "com.zui.launcher" to "Launcher (Lenovo ZUI)",
+        "com.meizu.flyme.launcher" to "Launcher (Meizu)",
     )
 
     /** Prefix match (all processes of that package) */
     val PREFIX: Map<String, String> = linkedMapOf(
-        "com.google.android.gms" to "Google Play 服务及其所有进程（.persistent / .unstable 等）",
-        "com.google.process." to "GMS 共享进程（gapps / location 等）",
-        "com.android.providers." to "系统内容提供者（媒体库、设置、通讯录…），各应用都依赖",
+        "com.google.android.gms" to "Google Play Services and all its processes (.persistent / .unstable etc.)",
+        "com.google.process." to "GMS shared processes (gapps / location etc.)",
+        "com.android.providers." to "System content providers (media, settings, contacts…), depended on by all apps",
         "android.process." to "android.process.acore / android.process.media",
     )
 
@@ -64,7 +64,7 @@ object ZygDeny {
         val base = name.trim().substringBefore(':').substringBefore('@')
         EXACT[base]?.let { return it }
         PREFIX.entries.firstOrNull { base.startsWith(it.key) }?.let { return it.value }
-        return if (base in home) "桌面（本机 HOME 应用）" else null
+        return if (base in home) "Launcher (this device's HOME app)" else null
     }
 
     /** Strip critical system processes before writing targets.txt */

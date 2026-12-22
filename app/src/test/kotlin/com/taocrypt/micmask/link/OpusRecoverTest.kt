@@ -89,7 +89,7 @@ class OpusRecoverTest {
             c.testEncFail = 1
             c.sendPcm(x, 49 * 480, 480)
             assertTrue(c.closed)
-            assertTrue(c.closeReason, c.closeReason.startsWith("Opus 编码连续出错"))
+            assertTrue(c.closeReason, c.closeReason.startsWith("Repeated Opus encode errors"))
         } finally { c.close(); srv.stop() }
     }
 }

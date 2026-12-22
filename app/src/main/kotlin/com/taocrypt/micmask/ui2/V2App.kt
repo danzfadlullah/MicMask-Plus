@@ -809,8 +809,8 @@ private fun HeroCard(vm: MainViewModel, st: UiState, mode: Int) {
                 (if (st.voicePending.isNotEmpty()) " · " + tr("Switching to {0}…", vm.voiceLabel(st.voicePending))
                  else if (st.liveBench.isNotEmpty()) " · ${com.taocrypt.micmask.BenchLocalizer.localize(st.liveBench, com.taocrypt.micmask.I18n.english, com.taocrypt.micmask.I18n.indonesian)}" else ""), fontSize = 13.sp, color = fg2, maxLines = 2)
             // rt-overload: when the NPU vocoder check fails in the grey zone (summary carries the failed-check marker), show a separate hint line
-            if (ai && st.voicePending.isEmpty() && st.liveBench.contains("NPU 校验")) Text(
-                if (st.liveBench.contains("音质可能下降")) tr("This voice failed the NPU vocoder check, so the CPU full-graph vocoder is used instead. Sound quality may drop. You can try setting the vocoder to NEON fp16 under Advanced")
+            if (ai && st.voicePending.isEmpty() && st.liveBench.contains("NPU check")) Text(
+                if (st.liveBench.contains("quality may drop")) tr("This voice failed the NPU vocoder check, so the CPU full-graph vocoder is used instead. Sound quality may drop. You can try setting the vocoder to NEON fp16 under Advanced")
                 else tr("This voice failed the NPU vocoder check, so the NEON fp16 vocoder is used instead (higher CPU load). If it stutters, switch the tier to Power saving"),
                 fontSize = 12.sp, color = fg2)
             if (otherMode) Text(tr("{0} is running. Stop it on its page first, then start here.", listOf(tr("AI Voice"), tr("Basic Voice"), tr("Virtual Sound Card")).getOrElse(st.liveMode) { "" }),
@@ -1024,7 +1024,7 @@ private fun PresetBar(vm: MainViewModel, st: UiState, mode: Int, builtins: List<
     TileGroup(entries, st.gridLayout)
     if (mine.isNotEmpty()) Text(tr("Long-press a ★ preset to share, rename or delete"), Modifier.padding(horizontal = 24.dp, vertical = 4.dp), fontSize = 11.sp, color = Summary)
     if (saving) {
-        var text by remember { mutableStateOf(if (selected == "自定义" || selected in builtins) "" else selected) }
+        var text by remember { mutableStateOf(if (selected == "Custom" || selected in builtins) "" else selected) }
         WindowDialog(show = true, title = tr("Save as preset"), summary = tr("Save current {0}", if (mode == 1) tr("pitch and tone") else tr("all knobs and faders")), onDismissRequest = { saving = false }) {
             Column {
                 TextField(value = text, onValueChange = { text = it.take(24) }, label = tr("Preset name"), singleLine = true)
@@ -2042,25 +2042,25 @@ internal fun fx(vararg kv: Pair<Int, Float>): FloatArray = FxChain.neutral().als
 
 internal class VoicePreset(val name: String, val semis: Float, val fx: FloatArray)
 internal val pitchPresets = listOf(
-    VoicePreset("原声", 0f, fx()),
-    VoicePreset("男变女", 5f, fx(FxChain.P_HIGH to 3f, FxChain.P_LOW to -3f, FxChain.P_LOWCUT to 120f)),
-    VoicePreset("萝莉", 9f, fx(FxChain.P_HIGH to 5f, FxChain.P_LOW to -6f, FxChain.P_LOWCUT to 180f)),
-    VoicePreset("御姐", 3f, fx(FxChain.P_MID to 2f, FxChain.P_REVERB to 0.12f, FxChain.P_COMP to 0.3f)),
-    VoicePreset("女变男", -5f, fx(FxChain.P_LOW to 4f, FxChain.P_HIGH to -2f)),
-    VoicePreset("大叔", -7f, fx(FxChain.P_LOW to 5f, FxChain.P_HIGH to -4f, FxChain.P_COMP to 0.4f)),
-    VoicePreset("怪兽", -12f, fx(FxChain.P_LOW to 6f, FxChain.P_DRIVE to 0.35f, FxChain.P_REVERB to 0.25f, FxChain.P_ROOM to 0.8f)),
-    VoicePreset("机器人", 0f, fx(FxChain.P_CHORUS to 1f, FxChain.P_DRIVE to 0.25f, FxChain.P_ECHO to 0.3f, FxChain.P_ECHO_MS to 60f, FxChain.P_ECHO_FB to 0.6f)),
-    VoicePreset("电话音", 0f, fx(FxChain.P_LOWCUT to 400f, FxChain.P_HIGH to -12f, FxChain.P_MID to 6f, FxChain.P_DRIVE to 0.2f)),
+    VoicePreset("Original", 0f, fx()),
+    VoicePreset("Male→Female", 5f, fx(FxChain.P_HIGH to 3f, FxChain.P_LOW to -3f, FxChain.P_LOWCUT to 120f)),
+    VoicePreset("Loli", 9f, fx(FxChain.P_HIGH to 5f, FxChain.P_LOW to -6f, FxChain.P_LOWCUT to 180f)),
+    VoicePreset("Mature female", 3f, fx(FxChain.P_MID to 2f, FxChain.P_REVERB to 0.12f, FxChain.P_COMP to 0.3f)),
+    VoicePreset("Female→Male", -5f, fx(FxChain.P_LOW to 4f, FxChain.P_HIGH to -2f)),
+    VoicePreset("Uncle", -7f, fx(FxChain.P_LOW to 5f, FxChain.P_HIGH to -4f, FxChain.P_COMP to 0.4f)),
+    VoicePreset("Monster", -12f, fx(FxChain.P_LOW to 6f, FxChain.P_DRIVE to 0.35f, FxChain.P_REVERB to 0.25f, FxChain.P_ROOM to 0.8f)),
+    VoicePreset("Robot", 0f, fx(FxChain.P_CHORUS to 1f, FxChain.P_DRIVE to 0.25f, FxChain.P_ECHO to 0.3f, FxChain.P_ECHO_MS to 60f, FxChain.P_ECHO_FB to 0.6f)),
+    VoicePreset("Telephone", 0f, fx(FxChain.P_LOWCUT to 400f, FxChain.P_HIGH to -12f, FxChain.P_MID to 6f, FxChain.P_DRIVE to 0.2f)),
 )
 
 internal val cardPresets = listOf(
-    "原声" to fx(),
+    "Original" to fx(),
     "KTV" to fx(FxChain.P_REVERB to 0.45f, FxChain.P_ROOM to 0.65f, FxChain.P_ECHO to 0.18f, FxChain.P_ECHO_MS to 180f, FxChain.P_COMP to 0.35f, FxChain.P_HIGH to 2f),
-    "唱歌" to fx(FxChain.P_REVERB to 0.35f, FxChain.P_ROOM to 0.55f, FxChain.P_CHORUS to 0.25f, FxChain.P_COMP to 0.45f, FxChain.P_HIGH to 3f, FxChain.P_LOWCUT to 90f),
-    "喊麦" to fx(FxChain.P_ECHO to 0.45f, FxChain.P_ECHO_MS to 320f, FxChain.P_ECHO_FB to 0.45f, FxChain.P_DRIVE to 0.3f, FxChain.P_COMP to 0.7f, FxChain.P_MID to 4f, FxChain.P_REVERB to 0.2f),
-    "炸房" to fx(FxChain.P_GATE to -80f, FxChain.P_LOWCUT to 260f, FxChain.P_LOW to 12f, FxChain.P_MID to 12f, FxChain.P_HIGH to 12f, FxChain.P_DRIVE to 0.603f, FxChain.P_COMP to 0.401f, FxChain.P_CHORUS to 0f, FxChain.P_ECHO to 0f, FxChain.P_ECHO_MS to 250f, FxChain.P_ECHO_FB to 0.85f, FxChain.P_REVERB to 0f, FxChain.P_ROOM to 0.5f, FxChain.P_OUT to 12f, FxChain.P_DUCK to 0.798f, FxChain.P_CRUSH to 1f, FxChain.P_PREAMP to 36f),
-    "主播" to fx(FxChain.P_GATE to -50f, FxChain.P_LOWCUT to 80f, FxChain.P_COMP to 0.5f, FxChain.P_LOW to 2f, FxChain.P_HIGH to 2f, FxChain.P_REVERB to 0.08f),
-    "大厅" to fx(FxChain.P_REVERB to 0.6f, FxChain.P_ROOM to 1f),
+    "Singing" to fx(FxChain.P_REVERB to 0.35f, FxChain.P_ROOM to 0.55f, FxChain.P_CHORUS to 0.25f, FxChain.P_COMP to 0.45f, FxChain.P_HIGH to 3f, FxChain.P_LOWCUT to 90f),
+    "MC shout" to fx(FxChain.P_ECHO to 0.45f, FxChain.P_ECHO_MS to 320f, FxChain.P_ECHO_FB to 0.45f, FxChain.P_DRIVE to 0.3f, FxChain.P_COMP to 0.7f, FxChain.P_MID to 4f, FxChain.P_REVERB to 0.2f),
+    "Blowout" to fx(FxChain.P_GATE to -80f, FxChain.P_LOWCUT to 260f, FxChain.P_LOW to 12f, FxChain.P_MID to 12f, FxChain.P_HIGH to 12f, FxChain.P_DRIVE to 0.603f, FxChain.P_COMP to 0.401f, FxChain.P_CHORUS to 0f, FxChain.P_ECHO to 0f, FxChain.P_ECHO_MS to 250f, FxChain.P_ECHO_FB to 0.85f, FxChain.P_REVERB to 0f, FxChain.P_ROOM to 0.5f, FxChain.P_OUT to 12f, FxChain.P_DUCK to 0.798f, FxChain.P_CRUSH to 1f, FxChain.P_PREAMP to 36f),
+    "Streamer" to fx(FxChain.P_GATE to -50f, FxChain.P_LOWCUT to 80f, FxChain.P_COMP to 0.5f, FxChain.P_LOW to 2f, FxChain.P_HIGH to 2f, FxChain.P_REVERB to 0.08f),
+    "Hall" to fx(FxChain.P_REVERB to 0.6f, FxChain.P_ROOM to 1f),
 )
 
 @Composable
@@ -2935,7 +2935,7 @@ private fun ThemePage(ui: UiPrefs, vm: MainViewModel) {
         Card(Modifier.fillMaxWidth().padding(PagePad)) {
             GlassDropdownPreference(items = listOf(tr("Follow system"), "简体中文", "English", "Bahasa Indonesia"),
                 selectedIndex = com.taocrypt.micmask.I18n.lang.coerceIn(0, 3), title = tr("Interface language"),
-                summary = tr("Logs are always in Chinese"),
+                summary = tr("Logs are always in English"),
                 onSelectedIndexChange = { v ->
                     if (v != com.taocrypt.micmask.I18n.lang) {
                         com.taocrypt.micmask.I18n.set(ctx, v)

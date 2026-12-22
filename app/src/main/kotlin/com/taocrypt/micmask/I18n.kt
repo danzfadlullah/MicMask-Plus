@@ -76,6 +76,9 @@ object I18n {
         indonesian = eff == 3
     }
 
+    /** Chinese translation for an English key; used only to migrate values persisted by older builds. */
+    fun legacyZhValue(key: String): String? = zh[key]
+
     fun tr(key: String, vararg a: Any?): String {
         var s = when {
             indonesian -> id[key]?.takeIf { it.isNotEmpty() } ?: key

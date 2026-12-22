@@ -411,7 +411,7 @@ class MmSession internal constructor(
             MmLink.M_PING -> sendCtrl(BOut().u8(MmLink.M_PONG).u64(i.u64()).toBytes())
             MmLink.M_PONG -> { val r = (nowMs() - i.u64()).toInt(); if (r in 0..60_000) { rttMs = r; synchronized(rttHist) { rttHist.addLast(nowMs() to r) } } }
             MmLink.M_STATS -> peerStats = MmStats.decode(i)
-            MmLink.M_BYE -> close("对方已断开：${runCatching { i.str8() }.getOrDefault("")}", sendBye = false)
+            MmLink.M_BYE -> close("Peer disconnected: ${runCatching { i.str8() }.getOrDefault("")}", sendBye = false)
             MmLink.M_AUDIO -> { rxViaUdp = false; onAudio(MmWire.tcpAudioDecode(i)) }
             MmLink.M_VC -> { val v = MmVcStat.decode(i); peerVc = v; peerVcMs = nowMs(); listener.onVc(this, v) }
             MmLink.M_VC_MARK -> listener.onVcMark(this, MmVcMark.decode(i))
@@ -444,7 +444,7 @@ class MmSession internal constructor(
                 }
             }.onFailure { close("Failed to send control message: ${it.message}", sendBye = false) }
             heartbeatMs = adaptiveHeartbeat()
-            if (nowMs() - lastRxMs > heartbeatMs) close("心跳超时（${heartbeatMs / 1000.0} 秒没收到对方消息，最近 RTT ${rttMs} ms）", sendBye = false)
+            if (nowMs() - lastRxMs > heartbeatMs) close("Heartbeat timeout (${heartbeatMs / 1000.0} s without a message from the peer, latest RTT ${rttMs} ms)", sendBye = false)
         }
     }
 
@@ -708,7 +708,7 @@ class MmSession internal constructor(
         val err = e.lastError?.let { it.javaClass.simpleName + (it.message?.let { m -> ": $m" } ?: "") } ?: "?"
         if (encErrTimes.size >= ENC_ERR_MAX) {
             log("Opus encode error: ${encErrTimes.size} times within ${ENC_ERR_WINDOW_MS / 1000} s ($err); ending send")
-            close("Opus 编码连续出错（${ENC_ERR_WINDOW_MS / 1000} 秒内 ${encErrTimes.size} 次：$err）")
+            close("Repeated Opus encode errors (${encErrTimes.size} times within ${ENC_ERR_WINDOW_MS / 1000} s: $err)")
             return null
         }
         if (t - encWarnMs >= ENC_WARN_MS) {
@@ -979,7 +979,7 @@ class MmLinkServer(
             synchronized(this) { badCount = 0 }
             val max = runCatching { maxSessions() }.getOrDefault(1).coerceAtLeast(1)
             if (max == 1) {
-                current?.let { log("new connection took over the old one ${it.peerName}"); it.close("被新连接接管") }
+                current?.let { log("new connection took over the old one ${it.peerName}"); it.close("Taken over by a new connection") }
             } else {
                 val (same, full) = synchronized(live) {
                     live.removeAll { it.closed }
@@ -988,10 +988,10 @@ class MmLinkServer(
                 }
                 if (full) {
                     log("receiver full (at most $max devices); rejecting ${ses.peerName} (ID ${ses.peerId.take(8)})")
-                    ses.reject("接收端已满（最多 $max 台）")
+                    ses.reject("Receiver full (at most $max devices)")
                     return
                 }
-                same.forEach { log("same device reconnected; replacing the old session ${it.peerName}"); it.close("同一设备重新连接") }
+                same.forEach { log("same device reconnected; replacing the old session ${it.peerName}"); it.close("Same device reconnected") }
             }
             synchronized(live) { live.removeAll { it.closed }; live.add(ses) }
             byConn[cid] = ses; current = ses

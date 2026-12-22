@@ -48,25 +48,25 @@ object L {
         fun line() = "$time $level [$thread] {$cat} $msg"
     }
 
-    val CATS = listOf("变声", "注入", "TTS", "音频", "模型", "界面", "服务", "系统", "其他")
+    val CATS = listOf("Voice", "Injection", "TTS", "Audio", "Model", "UI", "Service", "System", "Other")
     private val catCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun catOf(cls: String): String = catCache.getOrPut(cls) {
         val n = cls.substringAfterLast('.').substringBefore('$')
         when {
-            n in setOf("LiveRvc", "VcEngine", "Recorder", "RvcEngine") || n.startsWith("Rvc") -> "变声"
-            n in setOf("MicInjector", "InjectorService", "ShellMain") -> "注入"
+            n in setOf("LiveRvc", "VcEngine", "Recorder", "RvcEngine") || n.startsWith("Rvc") -> "Voice"
+            n in setOf("MicInjector", "InjectorService", "ShellMain") -> "Injection"
             n.startsWith("Tts") || n == "RefFeatureStore" -> "TTS"
-            n in setOf("SoundBoard", "SpeakerSfx", "HeadsetLoopTest", "VoiceSender", "FloatingPlayService") || n.contains("Audio") -> "音频"
-            n.startsWith("Model") -> "模型"
-            n == "MainViewModel" || n == "MainActivity" || cls.contains(".ui") -> "界面"
-            n.endsWith("Service") -> "服务"
-            n == "L" -> "系统"
-            else -> "其他"
+            n in setOf("SoundBoard", "SpeakerSfx", "HeadsetLoopTest", "VoiceSender", "FloatingPlayService") || n.contains("Audio") -> "Audio"
+            n.startsWith("Model") -> "Model"
+            n == "MainViewModel" || n == "MainActivity" || cls.contains(".ui") -> "UI"
+            n.endsWith("Service") -> "Service"
+            n == "L" -> "System"
+            else -> "Other"
         }
     }
     private fun callerCat(): String {
         for (f in Throwable().stackTrace) { val c = f.className; if (c != "com.taocrypt.micmask.L" && !c.startsWith("com.taocrypt.micmask.L$") && !c.startsWith("java.") && !c.startsWith("dalvik.")) return catOf(c) }
-        return "其他"
+        return "Other"
     }
     @Volatile private var dropped = 0L
     private val tsFmt = object : ThreadLocal<SimpleDateFormat>() {
@@ -111,7 +111,7 @@ object L {
             runCatching {
                 val crash = setOf(android.app.ApplicationExitInfo.REASON_CRASH, android.app.ApplicationExitInfo.REASON_CRASH_NATIVE, android.app.ApplicationExitInfo.REASON_ANR)
                 val pids = exits.filter { it.reason !in crash }.map { it.pid }.toSet()
-                MtkVocoder.clearStaleMarks(listOfNotNull(java.io.File(ctx.filesDir, "models"), ctx.getExternalFilesDir(null)?.let { java.io.File(it, "models") }), pids, "正常结束（用户结束 / 系统回收）")
+                MtkVocoder.clearStaleMarks(listOfNotNull(java.io.File(ctx.filesDir, "models"), ctx.getExternalFilesDir(null)?.let { java.io.File(it, "models") }), pids, "Normal exit (user exit / system reclaim)")
             }
             exits.forEach { r ->
                 if (r.timestamp > System.currentTimeMillis() - 3 * 86400_000L)
@@ -138,37 +138,37 @@ object L {
             val d = File(ctx.applicationContext.filesDir, "logs")
             val f = d.listFiles()?.filter { it.name.endsWith(".log") }?.maxByOrNull { it.lastModified() } ?: return
             if (f.length() > MAX_FILE) return
-            FileWriter(f, true).use { w -> w.write("${tsFmt.get()!!.format(Date())} I [${Thread.currentThread().name}] {系统} $msg（pid ${Process.myPid()}）\n") }
+            FileWriter(f, true).use { w -> w.write("${tsFmt.get()!!.format(Date())} I [${Thread.currentThread().name}] {System} $msg (pid ${Process.myPid()})\n") }
         }
     }
 
     private fun importanceName(i: Int) = when {
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "前台"
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "前台服务"
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "可见"
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "可感知"
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "后台服务"
-        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "后台缓存"
-        else -> "已结束"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "Foreground"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "Foreground service"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "Visible"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "Perceptible"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "Background service"
+        i <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED -> "Cached"
+        else -> "Ended"
     }
 
     private fun exitName(r: Int) = when (r) {
-        android.app.ApplicationExitInfo.REASON_CRASH -> "崩溃"
-        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "原生崩溃"
-        android.app.ApplicationExitInfo.REASON_ANR -> "无响应(ANR)"
-        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "内存不足被杀"
-        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "用户结束"
-        android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "自行退出"
-        android.app.ApplicationExitInfo.REASON_SIGNALED -> "被系统信号结束"
-        android.app.ApplicationExitInfo.REASON_OTHER -> "其他"
-        android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "权限变更"
-        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "资源占用过多"
-        android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "依赖进程死亡"
-        android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "初始化失败"
-        11 -> "冻结中被杀(FREEZER)"
-        13 -> "软件包状态变更"
-        14 -> "软件包更新"
-        else -> "原因$r"
+        android.app.ApplicationExitInfo.REASON_CRASH -> "Crash"
+        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
+        android.app.ApplicationExitInfo.REASON_ANR -> "Not responding (ANR)"
+        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Killed (low memory)"
+        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "User ended"
+        android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "Exited itself"
+        android.app.ApplicationExitInfo.REASON_SIGNALED -> "Killed by system signal"
+        android.app.ApplicationExitInfo.REASON_OTHER -> "Other"
+        android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "Permission change"
+        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Excessive resource use"
+        android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "Dependency died"
+        android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Initialization failure"
+        11 -> "Killed while frozen (FREEZER)"
+        13 -> "Package state changed"
+        14 -> "Package updated"
+        else -> "Reason $r"
     }
 
     private fun newFile() {
@@ -180,7 +180,7 @@ object L {
         val pi = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull()
         val soc = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
         val ort = runCatching { ai.onnxruntime.OrtEnvironment.getEnvironment().version }.getOrDefault("?")
-        return "===== 会话开始 ===== app=${pi?.versionName}(${pi?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) }}) " +
+        return "===== Session start ===== app=${pi?.versionName}(${pi?.let { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it) }}) " +
             "device=${Build.MANUFACTURER} ${Build.MODEL} soc=$soc cores=${Runtime.getRuntime().availableProcessors()} " +
             "android=${Build.VERSION.RELEASE}(api ${Build.VERSION.SDK_INT}) abi=${Build.SUPPORTED_ABIS.joinToString(",")} " +
             "ram=${Runtime.getRuntime().maxMemory() shr 20}MB ort=$ort pid=${Process.myPid()}"
@@ -198,7 +198,7 @@ object L {
                 w!!.write(first); w!!.write("\n")
                 var n = 0
                 while (n < 500) { val s = q.poll() ?: break; w!!.write(s); w!!.write("\n"); n++ }
-                if (dropped > 0) { w!!.write("[log] 队列满丢弃 $dropped 行\n"); dropped = 0 }
+                if (dropped > 0) { w!!.write("[log] queue full, dropped $dropped lines\n"); dropped = 0 }
                 w!!.flush()
             } catch (t: Throwable) {
                 Log.e(TAG, "log write", t)
@@ -216,17 +216,17 @@ object L {
         if (dir != null && !q.offer(en.line())) dropped++
     }
 
-    private fun sys(level: Char, msg: String) { if (enabled) { Log.i(TAG, msg); put(level, msg, cat = "系统") } }
+    private fun sys(level: Char, msg: String) { if (enabled) { Log.i(TAG, msg); put(level, msg, cat = "System") } }
 
     /** A whole line carried over from the injection service (shell process): "MM-dd HH:mm:ss.SSS X [shell/thread] content" */
     fun shell(line: String) {
         if (!enabled) return
         val m = Regex("^(\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3}) (\\w) \\[([^\\]]*)\\] ([\\s\\S]*)$").find(line)
-        if (m == null) { put('M', line, cat = "注入"); return }
+        if (m == null) { put('M', line, cat = "Injection"); return }
         val (tm, lv, th, msg) = m.destructured
         val cat = when {
-            msg.contains("rvc", true) || msg.contains("推理") || msg.contains("engine", true) -> "变声"
-            else -> "注入"
+            msg.contains("rvc", true) || msg.contains("inference", true) || msg.contains("engine", true) -> "Voice"
+            else -> "Injection"
         }
         put(lv.firstOrNull() ?: 'I', msg, cat = cat, time = tm, thread = th)
     }
@@ -310,17 +310,17 @@ object L {
         val pid = Process.myPid()
         var own = false
         val a = run("logcat", "-d", "-v", "threadtime", "-t", "$lines", "--pid=$pid")
-        if (a.second.isNotBlank()) { sb.append("# 本进程（logcat --pid=$pid）：\n").append(a.second); own = true }
+        if (a.second.isNotBlank()) { sb.append("# This process (logcat --pid=$pid):\n").append(a.second); own = true }
         else {
-            sb.append("# logcat --pid=$pid 为空：exit=${a.first} stderr=${a.third.ifEmpty { "（无）" }}\n")
+            sb.append("# logcat --pid=$pid is empty: exit=${a.first} stderr=${a.third.ifEmpty { "(none)" }}\n")
             val b = run("logcat", "-d", "-v", "threadtime", "-t", "$lines")
-            if (b.second.isNotBlank()) { sb.append("# 改为不带 --pid（本 App 可见的日志）：\n").append(b.second); own = true }
-            else sb.append("# logcat（不带 --pid）也为空：exit=${b.first} stderr=${b.third.ifEmpty { "（无）" }}\n")
+            if (b.second.isNotBlank()) { sb.append("# Retried without --pid (logs visible to this app):\n").append(b.second); own = true }
+            else sb.append("# logcat (without --pid) is also empty: exit=${b.first} stderr=${b.third.ifEmpty { "(none)" }}\n")
         }
         if (!sb.endsWith("\n")) sb.append('\n')
         val inj = com.taocrypt.micmask.inject.MicInjector
         val canShell = runCatching { inj.shizukuRunning() }.getOrDefault(false)
-        val sh = if (!canShell) "ERR 没有 Shizuku / root" else runCatching {
+        val sh = if (!canShell) "ERR no Shizuku / root" else runCatching {
             val pkg = BuildConfig.APPLICATION_ID
             val keys = mutableListOf(" $pid ", pkg.replace(".", "\\."), "MicMask", "FATAL", "AndroidRuntime", " DEBUG ", "[Tt]ombstone", "crash_dump", "libc ",
                 "AudioFlinger", "AudioPolicy", "AudioRecord", "AudioService", "AudioDeviceBroker", "AudioSystem", "APM_", "audio_hw", "BtHelper", "[Bb]luetooth.*([Ss]co|SCO|[Hh]fp|HFP|[Hh]eadset|LeAudio|LE_AUDIO)",
@@ -331,14 +331,14 @@ object L {
             inj.shellCmd("logcat -d -b main -b system -b crash -v threadtime -t 30000 | grep -E '$pat' | tail -n 4000")
         }.getOrElse { "ERR ${it.message}" }
         if (sh.isNotBlank() && !sh.startsWith("ERR")) {
-            sb.append("\n# 系统 logcat（以 shell 身份经 Shizuku/root 抓取，已过滤：本 App、崩溃、MicMaskZyg、音频、蓝牙、ActivityManager/lmkd、白名单包名）：\n").append(sh).append('\n')
+            sb.append("\n# System logcat (captured as shell via Shizuku/root; filtered: this app, crashes, MicMaskZyg, audio, Bluetooth, ActivityManager/lmkd, allowlisted package names):\n").append(sh).append('\n')
             return sb.toString()
         }
-        sb.append("# 系统 logcat 未附带：${sh.take(200).ifEmpty { "（输出为空）" }}\n")
+        sb.append("# System logcat not attached: ${sh.take(200).ifEmpty { "(empty output)" }}\n")
         if (own) return sb.toString()
         val props = listOf("persist.sys.log.ctrl", "persist.log.tag", "log.tag", "persist.logd.size", "ro.logd.kernel", "persist.vivo.log.enable", "sys.vivo.log", "ro.vivo.product.release.name")
             .joinToString(" ") { k -> "$k=${run("getprop", k).second.trim().ifEmpty { "-" }}" }
-        sb.append("# 推断：系统没有给本 App 保留日志（部分厂商默认关闭日志，vivo/iQOO 可在拨号盘输入 *#*#112#*#* 打开日志开关后重现问题再导出）。相关属性：$props\n")
+        sb.append("# Inference: the system kept no logs for this app (some vendors disable logging by default; on vivo/iQOO dial *#*#112#*#* to turn on the log switch, reproduce the problem, then export again). Related properties: $props\n")
         return sb.toString()
     }
 
@@ -426,21 +426,21 @@ object L {
         runCatching { com.taocrypt.micmask.inject.MicInjector.importGuardLog(ctx.applicationContext) }
         // Marker line goes into the current log (at the end), making the moment the user described findable in a long log
         // quick = quick export (skips the form); the marker line and report.txt both say so, so the developer knows there is no user description
-        val none = if (quick) "（快速导出，未填写）" else "（未填）"
+        val none = if (quick) "(quick export, not filled)" else "(not filled)"
         // latency-help: attach the most recent latency self-check and foreground/background latency statistics
         val lat = runCatching { LatencyProbe.exportText() }.getOrDefault("")
         if (lat.isNotEmpty()) i(lat.replace('\n', ' '))
         i("===== User log export: title=${t.ifEmpty { none }} specific problem encountered=${pb.replace('\n', ' ').take(200).ifEmpty { none }}${if (q.isNotEmpty()) " QQ=$q" else ""}${if (kind.isNotEmpty()) " problem type=$kind" else ""} =====")
         flushQueue()
         val report = buildString {
-            append("MicMask 日志导出\n")
-            append("时间：").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())).append('\n')
-            append("版本：").append(runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("?")).append('\n')
-            append("设备：").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n")
-            append("\n标题：").append(t.ifEmpty { none }).append('\n')
-            append("\n遇到的具体问题：\n").append(pb.ifEmpty { none }).append('\n')
-            if (q.isNotEmpty()) append("\nQQ：").append(q).append('\n')
-            if (kind.isNotEmpty()) append("\n问题类型：").append(kind).append('\n')
+            append("MicMask log export\n")
+            append("Time: ").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())).append('\n')
+            append("Version: ").append(runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)})" } }.getOrDefault("?")).append('\n')
+            append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n")
+            append("\nTitle: ").append(t.ifEmpty { none }).append('\n')
+            append("\nSpecific problem encountered:\n").append(pb.ifEmpty { none }).append('\n')
+            if (q.isNotEmpty()) append("\nQQ: ").append(q).append('\n')
+            if (kind.isNotEmpty()) append("\nIssue type: ").append(kind).append('\n')
             if (lat.isNotEmpty()) append("\n").append(lat).append('\n')
         }
         val files = d.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() } ?: emptyList()
@@ -458,7 +458,7 @@ object L {
             }
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("Cannot create the file in the Downloads directory")
             ctx.contentResolver.openOutputStream(uri)!!.use { os -> out.inputStream().use { it.copyTo(os) } }
-            "下载/MicMask/$name"
+            "Download/MicMask/$name"
         }.onFailure { w("Log export: failed to save to the Downloads directory (${it.message}), share only") }.getOrNull()
         exportPlainTextCopies(ctx, d)
         i("Log exported: $name (${files.size} files, ${out.length() / 1024}KB)")
@@ -506,6 +506,6 @@ object L {
         ctx.contentResolver.openOutputStream(uri)!!.use { os -> writeZip(os, files, 20000, extra = md) }
         exportPlainTextCopies(ctx, d)
         i("Log exported: $name (${files.size} files)")
-        return "下载/MicMask/$name"
+        return "Download/MicMask/$name"
     }
 }

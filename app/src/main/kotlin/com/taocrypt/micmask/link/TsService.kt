@@ -45,7 +45,7 @@ class TsService : Service() {
         runCatching {
             val f = File(filesDir, "logs/tailscale-stderr.log").apply { parentFile?.mkdirs() }
             if (f.length() > (2L shl 20)) f.delete()
-            f.appendText("\n===== :ts 进程启动 pid=${android.os.Process.myPid()} ${java.util.Date()} =====\n")
+            f.appendText("\n===== :ts process start pid=${android.os.Process.myPid()} ${java.util.Date()} =====\n")
             val fd = Os.open(f.path, OsConstants.O_WRONLY or OsConstants.O_CREAT or OsConstants.O_APPEND, 384 /* 0600 */)
             Os.dup2(fd, 2)
             Os.close(fd)
@@ -143,7 +143,7 @@ object TsProc {
         val f = File(filesDir, "logs/tailscale-stderr.log")
         if (!f.exists()) return null
         val text = f.readText().let { it.substring(maxOf(0, it.length - 64 * 1024)) }
-        val seg = text.substringAfterLast("===== :ts 进程启动")
+        val seg = text.substringAfterLast("===== :ts process start")
         val lines = seg.lines()
         val i = lines.indexOfLast { it.startsWith("panic: ") || it.startsWith("fatal error: ") }
         if (i < 0) return null

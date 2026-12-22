@@ -1180,7 +1180,7 @@ class LiveRvc(private val open0: (String) -> Any?) {
 
     /** Called on a dropped block or a shell output stream break */
     fun noteTrouble(src: String) {
-        if (running && ("断流" in src || "丢块" in src)) tierOverload.trouble(System.nanoTime() / 1_000_000L)
+        if (running && ("output gap" in src || "dropped" in src)) tierOverload.trouble(System.nanoTime() / 1_000_000L)
         considerRecovery(src, sustained = false)
     }
 

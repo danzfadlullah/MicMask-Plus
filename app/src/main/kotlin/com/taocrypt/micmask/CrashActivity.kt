@@ -70,10 +70,10 @@ class CrashActivity : Activity() {
                 if (auto) append(tr("Crashed {0} launches in a row: both \"Start in safe mode\" and \"Ignore\" will start in safe mode (no plugins or experimental features, no auto-connect).", pend?.optInt("streak") ?: 2)).append('\n')
             } else append(tr("If the app will not open or keeps crashing, export logs here for the developer, or start in safe mode (no plugins or experimental features, no auto-connect this time).")).append('\n')
             if (repFile != null) {
-                val head = runCatching { repFile.readLines().dropWhile { !it.startsWith("类型：") }.take(8) }.getOrDefault(emptyList())
-                val brief = head.filter { it.startsWith("类型：") || it.startsWith("组件：") || it.startsWith("摘要：") || it.startsWith("信号：") || it.startsWith("时间：") }
-                if (brief.isNotEmpty()) append('\n').append(tr("Latest record:")).append('\n').append(brief.joinToString("\n") { localize(it) }).append('\n')
-                append('\n').append(tr("Crash record saved (reachable with any file manager):")).append('\n').append(rep.second.joinToString("\n") { "· " + localizePath(it) })
+                val head = runCatching { repFile.readLines().dropWhile { !it.startsWith("Type:") }.take(8) }.getOrDefault(emptyList())
+                val brief = head.filter { it.startsWith("Type:") || it.startsWith("Component:") || it.startsWith("Summary:") || it.startsWith("Signal:") || it.startsWith("Time:") }
+                if (brief.isNotEmpty()) append('\n').append(tr("Latest record:")).append('\n').append(brief.joinToString("\n")).append('\n')
+                append('\n').append(tr("Crash record saved (reachable with any file manager):")).append('\n').append(rep.second.joinToString("\n") { "· " + it })
             } else if (mode == "prompt") append('\n').append(tr("The system left no crash reason (exit reasons need Android 11+). Exported logs can still help."))
         }
         root.addView(ScrollView(this).apply {
@@ -93,13 +93,6 @@ class CrashActivity : Activity() {
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         if (mode == "export") export()
     }
-
-    private fun localize(line: String): String = if (!I18n.english && !I18n.indonesian) line else line
-        .replace("类型：", "Type: ").replace("组件：", "Component: ").replace("摘要：", "Summary: ").replace("信号：", "Signal: ").replace("时间：", "Time: ")
-        .replace("Java 未捕获异常", "uncaught Java exception").replace("Java 崩溃", "Java crash").replace("原生崩溃", "native crash")
-        .replace("无响应（ANR）", "ANR").replace("异常退出", "abnormal exit").replace("Tailscale 插件", "Tailscale plugin").replace("未知", "unknown")
-
-    private fun localizePath(p: String) = if (I18n.english || I18n.indonesian) p.replace("下载/", "Download/") else p
 
     private fun startSafe() {
         CrashGuard.requestSafeOnce(applicationContext)
@@ -128,7 +121,7 @@ class CrashActivity : Activity() {
             main.post {
                 busy = false
                 r.onSuccess { (zip, saved) ->
-                    status.text = if (saved != null) tr("Saved to {0}", localizePath(saved)) else tr("Packed (could not save to Downloads; share it instead)")
+                    status.text = if (saved != null) tr("Saved to {0}", saved) else tr("Packed (could not save to Downloads; share it instead)")
                     runCatching {
                         val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.crashfiles", zip)
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
@@ -151,11 +144,11 @@ class CrashActivity : Activity() {
             fun put(n: String, b: ByteArray) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() }
             put("exit-history.txt", CrashGuard.exitSnapshot(c).toByteArray())
             put("info.txt", buildString {
-                append("MicMask 日志导出（崩溃 / 安全模式页）\n时间：").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())).append('\n')
-                append("版本：").append(CrashGuard.verName(c)).append('\n')
-                append("入口：").append(intent?.getStringExtra(EXTRA_MODE) ?: "menu")
-                    .append("；已保存的崩溃记录数：").append(crash.size).append('\n')
-                append("设备：").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n")
+                append("MicMask log export (crash / safe mode page)\nTime: ").append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())).append('\n')
+                append("Version: ").append(CrashGuard.verName(c)).append('\n')
+                append("Entry: ").append(intent?.getStringExtra(EXTRA_MODE) ?: "menu")
+                    .append("; saved crash records: ").append(crash.size).append('\n')
+                append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n")
             }.toByteArray())
             logs.forEach { f -> z.putNextEntry(ZipEntry("logs/" + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
             crash.forEach { f -> z.putNextEntry(ZipEntry("crash/" + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
@@ -170,7 +163,7 @@ class CrashActivity : Activity() {
                 }
                 val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("insert")
                 c.contentResolver.openOutputStream(uri)!!.use { os -> out.inputStream().use { it.copyTo(os) } }
-                "下载/MicMask/$name"
+                "Download/MicMask/$name"
             } else {
                 val d = File(c.getExternalFilesDir(null), "crash").apply { mkdirs() }
                 out.copyTo(File(d, name), true)
@@ -186,8 +179,8 @@ class CrashActivity : Activity() {
         val t = Thread { runCatching { p.waitFor() } }
         val s = p.inputStream.bufferedReader().readText()
         t.start(); t.join(5000)
-        s.ifBlank { "# logcat 为空（部分厂商默认关闭日志缓冲）" }
-    }.getOrElse { "# logcat 失败：${it.message}" }
+        s.ifBlank { "# logcat is empty (some vendors disable the log buffer by default)" }
+    }.getOrElse { "# logcat failed: ${it.message}" }
 }
 
 /** The :crash process's own FileProvider (the main process's FileProvider lives in the main process; sharing would fail if it cannot start) */

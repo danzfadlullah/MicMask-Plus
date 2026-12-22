@@ -929,7 +929,7 @@
  "Log in in browser": "Masuk di browser",
  "Log out and remove plugin": "Keluar & hapus plugin",
  "Logs": "Log",
- "Logs are always in Chinese": "Log selalu bahasa Mandarin",
+ "Logs are always in English": "Log selalu bahasa Inggris",
  "Loli": "Imut",
  "Long-press a ★ preset to share, rename or delete": "Tekan lama ★ preset buat bagikan, ganti nama, atau hapus",
  "Long-press to multi-select (delete, rename, move to group)": "Tekan lama buat pilih banyak (hapus, ganti nama, pindah ke grup).",
@@ -2367,5 +2367,11 @@
  "✅ Test tone recorded, injection works": "✅ Nada tes keerekam, injeksinya bisa dipakai",
  "❌ No loopback in either the headset or speaker group (headset {0} dB / ": "❌ Headset dan speaker dua-duanya nggak ada loopback (headset {0} dB / ",
  "❌ Recorded real ambient sound → not taken over": "❌ Yang keerekam suara sekitar asli. Berarti belum diambil alih",
- "❌ Speaker not audible either ({0} dB)": "❌ Dari speaker juga nggak kedengeran ({0} dB)"
+ "❌ Speaker not audible either ({0} dB)": "❌ Dari speaker juga nggak kedengeran ({0} dB)",
+ "Audio": "Audio",
+ "Injection": "Injeksi",
+ "Model": "Model",
+ "Service": "Layanan",
+ "TTS": "TTS",
+ "UI": "Antarmuka"
 }

@@ -9,26 +9,24 @@ import org.junit.Test
 class RepoShareTest {
     private val u = "https://cnb.cool/someone/voices"
 
-    @Test fun formatWithName() = assertEquals("MicMask 模型仓库：我的音色\n$u", RepoShare.format(" 我的音色 ", u))
-    @Test fun formatNoName() = assertEquals("MicMask 模型仓库\n$u", RepoShare.format("", u))
-    @Test fun formatEnglish() = assertEquals("MicMask model repo: Mine\n$u", RepoShare.format("Mine", u, english = true))
+    @Test fun formatWithName() = assertEquals("MicMask model repo: Mine\n$u", RepoShare.format(" Mine ", u))
+    @Test fun formatNoName() = assertEquals("MicMask model repo\n$u", RepoShare.format("", u))
 
     @Test fun roundTrip() {
-        assertEquals(RepoShare.Parsed("我的音色", u), RepoShare.parseShare(RepoShare.format("我的音色", u)))
+        assertEquals(RepoShare.Parsed("Mine", u), RepoShare.parseShare(RepoShare.format("Mine", u)))
         assertEquals(RepoShare.Parsed("", u), RepoShare.parseShare(RepoShare.format("", u)))
-        assertEquals(RepoShare.Parsed("Mine", u), RepoShare.parseShare(RepoShare.format("Mine", u, true)))
     }
     @Test fun parseLenient() {
-        // 前后有别的文字、半角冒号、多余空行、地址有全角符号
-        assertEquals(RepoShare.Parsed("A", u), RepoShare.parseShare("看看这个\n  MicMask 模型仓库: A \n\n https：//cnb.cool/someone/voices \n"))
-        // 地址和标题同一行
-        assertEquals(RepoShare.Parsed("", u), RepoShare.parseShare("MicMask 模型仓库：$u"))
+        // Extra text around it, half-width colon, blank lines, full-width symbols in the address
+        assertEquals(RepoShare.Parsed("A", u), RepoShare.parseShare("see this\n  MicMask model repo: A \n\n https：//cnb.cool/someone/voices \n"))
+        // Address and heading on the same line
+        assertEquals(RepoShare.Parsed("", u), RepoShare.parseShare("MicMask model repo: $u"))
     }
     @Test fun parseNotShare() {
         assertNull(RepoShare.parseShare(u))
-        assertNull(RepoShare.parseShare("MicMask 模型仓库：A"))
+        assertNull(RepoShare.parseShare("MicMask model repo: A"))
         assertNull(RepoShare.parseShare(null))
-        assertNull(RepoShare.parseShare("MicMask 模型仓库：A\n随便一句话"))
+        assertNull(RepoShare.parseShare("MicMask model repo: A\njust some text"))
     }
 
     @Test fun repoLinks() {
@@ -44,7 +42,7 @@ class RepoShareTest {
         assertNull(RepoShare.repoLink("https://github.com/someone"))
         assertNull(RepoShare.repoLink("https://cnb.cool"))
         assertNull(RepoShare.repoLink("someone/voices"))
-        assertNull(RepoShare.repoLink("今天吃什么"))
+        assertNull(RepoShare.repoLink("what to eat today"))
         assertNull(RepoShare.repoLink("$u\n$u"))
         assertNull(RepoShare.repoLink(""))
         assertNull(RepoShare.repoLink(null))
@@ -58,7 +56,7 @@ class RepoShareTest {
     }
     @Test fun clipFillExists() {
         assertEquals(Fill.Exists(u), RepoShare.clipFill(u, listOf(u)))
-        // 写法不同但清单地址相同（末尾斜杠）也算已添加
+        // Different spelling but the same manifest address (trailing slash) still counts as added
         assertEquals(Fill.Exists(u), RepoShare.clipFill(RepoShare.format("A", u), listOf("$u/")))
     }
 }

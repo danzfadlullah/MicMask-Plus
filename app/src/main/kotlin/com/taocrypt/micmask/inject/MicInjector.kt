@@ -146,7 +146,7 @@ object MicInjector {
         val now = System.currentTimeMillis()
         // Hooked target processes: ask the injection service first (it can read /dev/micmask/stat), then read directly in the App process if that fails
         val hooked = HashSet<Int>()
-        Regex("\\(pid (\\d+)\\) 已挂钩").findAll(runCatching { zygConsumers() }.getOrDefault("")).forEach { m -> m.groupValues[1].toIntOrNull()?.let { hooked += it } }
+        Regex("\\(pid (\\d+)\\) Hooked").findAll(runCatching { zygConsumers() }.getOrDefault("")).forEach { m -> m.groupValues[1].toIntOrNull()?.let { hooked += it } }
         if (hooked.isEmpty()) runCatching { if (ShmSink.available()) ShmSink.consumers().filter { it.stage == 3 && it.alive }.forEach { hooked += it.pid } }
         val res = LinkedHashSet<String>()
         for (l in out.lineSequence().filter { it.startsWith("P|") }) {
@@ -1230,7 +1230,7 @@ object MicInjector {
     @Volatile var onModelCorrupt: ((String) -> Unit)? = null
     private val corruptSeen = java.util.Collections.synchronizedSet(HashSet<String>())
     fun noteCorrupt(text: String?) {
-        val name = Regex("模型文件损坏：([^，,\\s]+)").find(text ?: return)?.groupValues?.get(1) ?: return
+        val name = Regex("Model file corrupted:\\s*([^,\\s]+)").find(text ?: return)?.groupValues?.get(1) ?: return
         if (corruptSeen.add(name)) { L.w("MicInjector model file corrupt: $name"); main.post { onModelCorrupt?.invoke(name) } }
     }
 
