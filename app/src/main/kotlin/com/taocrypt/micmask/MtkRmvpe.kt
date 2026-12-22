@@ -273,7 +273,7 @@ object MtkRmvpe {
         if (!MtkVocoder.supported) return null
         val base = File(src.parentFile, src.name.removeSuffix(".onnx") + ".mtkrmv${t}_${MtkVocoder.VERSION}")
         val meta = File(base.path + ".json")
-        if (!MtkVocoder.crashEnter(base, meta, "天玑 NPU 音高")) return null
+        if (!MtkVocoder.crashEnter(base, meta, "Dimensity NPU pitch")) return null
         try { return openBody(src, t, ort, base, meta, mels, frames, ref, mkTail, closeTail) } finally { MtkVocoder.crashExit(base) }
     }
 
@@ -291,7 +291,7 @@ object MtkRmvpe {
         if (mj?.optBoolean("ok", true) == false) return false
         val tfl = File(base.path + ".tflite"); val tailF = File(base.path + ".tail.onnx"); val cache = File(base.path + ".cache")
         if (tfl.isFile && tfl.length() > 0 && tailF.isFile && File(cache.path + ".ok").isFile && !cache.listFiles().isNullOrEmpty()) return false
-        if (!MtkVocoder.crashEnter(base, meta, "天玑 NPU 音高（预编译）")) return false
+        if (!MtkVocoder.crashEnter(base, meta, "Dimensity NPU pitch (precompiled)")) return false
         try {
             val t0 = System.nanoTime()
             if (!tfl.isFile || tfl.length() == 0L || !tailF.isFile || tailF.length() == 0L) {
@@ -299,7 +299,7 @@ object MtkRmvpe {
                     .onFailure { tfl.delete(); tailF.delete(); L.w("Dimensity NPU pitch precompile: failed to write the graph (${it.message}), will retry via the normal flow when voice conversion starts"); return false }
                 cache.deleteRecursively()
             }
-            MtkVocoder.cacheGuard(cache, "天玑 NPU 音高")
+            MtkVocoder.cacheGuard(cache, "Dimensity NPU pitch")
             cache.mkdirs()
             if (!cache.listFiles().isNullOrEmpty()) return false
             runCatching { android.system.Os.setenv("TMPDIR", File(cache.parentFile, ".npu_tmp").apply { mkdirs() }.absolutePath, true) }
@@ -332,42 +332,42 @@ object MtkRmvpe {
         if (!tfl.isFile || tfl.length() == 0L || !tailF.isFile || tailF.length() == 0L) {
             val t0 = System.nanoTime()
             // mtknpu5: the tail also goes to a temp file first then renames (it used to be written directly, leaving half a file on a mid-write exit and failing the next session creation, judged unavailable)
-            val nOps = try { writeTflite(src, t, tfl).also { MtkVocoder.atomicWrite(tailF) { f -> writeTail(src, t, f) } } } catch (e: Throwable) { tfl.delete(); tailF.delete(); return bad("写图失败", e) }
+            val nOps = try { writeTflite(src, t, tfl).also { MtkVocoder.atomicWrite(tailF) { f -> writeTail(src, t, f) } } } catch (e: Throwable) { tfl.delete(); tailF.delete(); return bad("Failed to write the graph", e) }
             writeMs = (System.nanoTime() - t0) / 1_000_000
             L.i("Dimensity NPU pitch: wrote out ${tfl.name} (${tfl.length() shr 20} MB, $nOps ops) + tail section ${tailF.length() shr 10} KB, ${writeMs}ms")
             cache.deleteRecursively()
         }
-        val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("尾段（GRU）建会话失败", e) }
-        MtkVocoder.cacheGuard(cache, "天玑 NPU 音高")
+        val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("Failed to create the tail (GRU) session", e) }
+        MtkVocoder.cacheGuard(cache, "Dimensity NPU pitch")
         cache.mkdirs()
         val fresh = cache.listFiles().isNullOrEmpty()
         runCatching { android.system.Os.setenv("TMPDIR", File(cache.parentFile, ".npu_tmp").apply { mkdirs() }.absolutePath, true) }
         val t1 = System.nanoTime()
-        val held = MtkVocoder.loadGate(fresh, "天玑 NPU 音高")
+        val held = MtkVocoder.loadGate(fresh, "Dimensity NPU pitch")
         val opts = mapOf(Environment.Option.DispatchLibraryDir to lib, Environment.Option.CompilerPluginLibraryDir to lib)
         val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); closeTail(tail); L.e("Dimensity NPU pitch: LiteRT environment creation failed", e); return null }
         val m = try { CompiledModel.create(tfl.path, CompiledModel.Options(Accelerator.NPU), env) } catch (e: Throwable) { MtkVocoder.unloadGate(held);
-            runCatching { env.close() }; closeTail(tail); cache.deleteRecursively(); return bad("建模型失败（$soc）", e)
+            runCatching { env.close() }; closeTail(tail); cache.deleteRecursively(); return bad("Failed to create the model ($soc)", e)
         }
         MtkVocoder.unloadGate(held)
         val loadMs = (System.nanoTime() - t1) / 1_000_000
         val cacheMb = (cache.walkTopDown().filter { it.isFile }.sumOf { it.length() } shr 20)
-        val rm = try { Rm(env, m, ort, tail, t, "", closeTail) } catch (e: Throwable) { runCatching { m.close() }; runCatching { env.close() }; closeTail(tail); return bad("建输入输出缓冲失败", e) }
+        val rm = try { Rm(env, m, ort, tail, t, "", closeTail) } catch (e: Throwable) { runCatching { m.close() }; runCatching { env.close() }; closeTail(tail); return bad("Failed to create input/output buffers", e) }
         val runMs = try {
             val x = mels.first(); rm.run(x)
             List(3) { val a = System.nanoTime(); rm.run(x); (System.nanoTime() - a) / 1e6 }.sorted()[1]
-        } catch (e: Throwable) { rm.close(); cache.deleteRecursively(); return bad("试跑失败（$soc）", e) }
-        rm.desc = "天玑 NPU（LiteRT ${MtkVocoder.VERSION.substringAfter('-')}）fp16 · $soc · T=$t · " +
-            (if (fresh) "首次编译 ${loadMs}ms" else "从缓存加载 ${loadMs}ms") + " · 缓存 $cacheMb MB · 单次（含 CPU 尾段）%.1fms".format(runMs) +
-            (if (writeMs > 0) " · 写图 ${writeMs}ms" else "")
+        } catch (e: Throwable) { rm.close(); cache.deleteRecursively(); return bad("Trial run failed ($soc)", e) }
+        rm.desc = "Dimensity NPU (LiteRT ${MtkVocoder.VERSION.substringAfter('-')}) fp16 · $soc · T=$t · " +
+            (if (fresh) "first compile ${loadMs}ms" else "loaded from cache ${loadMs}ms") + " · cache $cacheMb MB · per-run (incl. CPU tail) %.1fms".format(runMs) +
+            (if (writeMs > 0) " · graph write ${writeMs}ms" else "")
         L.i("Dimensity NPU pitch: ${rm.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try {
                 mels.map { x -> cosine(ref(x), rm.run(x), frames).also { each += "%.4f".format(it) } }.average()
-            } catch (e: Throwable) { rm.close(); return bad("校验出错", e) }
+            } catch (e: Throwable) { rm.close(); return bad("Verification error", e) }
             val ok = cos >= CHECK_COS
-            val why = "与 CPU 版 salience 平均余弦 ${"%.4f".format(cos)}（${mels.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
+            val why = "Mean cosine of salience vs the CPU version ${"%.4f".format(cos)} (${mels.size} groups ${each.joinToString("/")}, threshold $CHECK_COS)"
             L.i("Dimensity NPU pitch verification: $why → ${if (ok) "pass" else "fail"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { rm.close(); cache.deleteRecursively(); tfl.delete(); tailF.delete(); return null }

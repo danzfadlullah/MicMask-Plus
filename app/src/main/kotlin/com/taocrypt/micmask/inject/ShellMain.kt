@@ -19,8 +19,8 @@ object ShellMain {
         val pkg = args.getOrNull(0) ?: "com.taocrypt.micmask"
         println("ShellMain start uid=${android.os.Process.myUid()} pid=${android.os.Process.myPid()} pkg=$pkg")
         // exitstuck: on crash / App death, first let the service unregister the injection and restore, then SIGKILL (no System.exit: atexit / static destructors may hang in the ORT thread pool, leaving a half-dead process with the injection still active)
-        Thread.setDefaultUncaughtExceptionHandler { _, e -> println("ShellMain 崩溃: $e"); e.printStackTrace(); System.out.flush(); exitVia(svcRef, "注入进程崩溃：$e") }
-        Runtime.getRuntime().addShutdownHook(Thread { println("ShellMain 退出"); System.out.flush() })
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> println("ShellMain crash: $e"); e.printStackTrace(); System.out.flush(); exitVia(svcRef, "Injector process crashed: $e") }
+        Runtime.getRuntime().addShutdownHook(Thread { println("ShellMain exit"); System.out.flush() })
         Looper.prepareMainLooper()
         val at = Class.forName("android.app.ActivityThread")
         val thread = at.getMethod("systemMain").invoke(null)
@@ -33,11 +33,11 @@ object ShellMain {
             .getConstructor(Context::class.java).newInstance(ctx) as IBinder
         svcRef = svc
         println("ShellMain loader=${ctx.classLoader}")
-        println("ShellMain service ok，交 binder")
+        println("ShellMain service ok, handing over the binder")
         val reply = sendBinder("$pkg.shellbinder", svc)
         val token = reply?.getBinder("token")
-        if (token == null) { println("ShellMain: App 没收下 binder，退出"); System.out.flush(); exitVia(svc, "App 没收下 binder") }
-        token!!.linkToDeath({ println("ShellMain: App 进程没了，退出"); System.out.flush(); exitVia(svc, "App 进程没了（ShellMain 令牌 binder 死亡）") }, 0)
+        if (token == null) { println("ShellMain: the App did not take the binder, exiting"); System.out.flush(); exitVia(svc, "The App did not take the binder") }
+        token!!.linkToDeath({ println("ShellMain: the App process is gone, exiting"); System.out.flush(); exitVia(svc, "The App process is gone (ShellMain token binder death)") }, 0)
         println("ShellMain ready")
         Looper.loop()
     }
@@ -47,7 +47,7 @@ object ShellMain {
     /** The service is loaded by the package ClassLoader and is not the same class as here: call guardExit by reflection (unregister injection, restore, SIGKILL); if that fails, SIGKILL directly */
     private fun exitVia(svc: IBinder?, why: String) {
         if (svc != null) runCatching { svc.javaClass.getMethod("guardExit", String::class.java).invoke(svc, why) }
-            .onFailure { println("ShellMain guardExit 失败: $it") }
+            .onFailure { println("ShellMain guardExit failed: $it") }
         System.out.flush()
         android.os.Process.killProcess(android.os.Process.myPid())
     }
@@ -69,7 +69,7 @@ object ShellMain {
             // Only use the overload that takes authority (the one with the most parameters); the 4-parameter default method fills authority with "unknown"
             val call = provider.javaClass.methods.filter { it.name == "call" && it.parameterTypes.lastOrNull() == Bundle::class.java }
                 .maxByOrNull { it.parameterTypes.size }!!
-            println("ShellMain 调用 " + call.parameterTypes.joinToString { it.simpleName })
+            println("ShellMain calling " + call.parameterTypes.joinToString { it.simpleName })
             val pt = call.parameterTypes
             val a = arrayOfNulls<Any>(pt.size)
             // The tail is fixed as (…, method, arg, extras); fill the preceding parameters by type with AttributionSource / package name / authority

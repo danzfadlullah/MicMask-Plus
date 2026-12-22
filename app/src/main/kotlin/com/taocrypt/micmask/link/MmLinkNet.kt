@@ -273,7 +273,7 @@ class MmSession internal constructor(
                 if (synchronized(qLock) { outQ.isEmpty() }) out.flush()
             }
         } catch (t: Throwable) {
-            if (!closed) close("发送失败：${t.message ?: t.javaClass.simpleName}", sendBye = false)
+            if (!closed) close("Send failed: ${t.message ?: t.javaClass.simpleName}", sendBye = false)
         }
     }
 
@@ -306,7 +306,7 @@ class MmSession internal constructor(
         val v = if (c == MmLink.CODEC_PCM16) MmLink.CODEC_PCM16 else MmLink.CODEC_OPUS
         if (closed || v == txPrefer) return
         txPrefer = v
-        recomputeTx("本端发送偏好改为 ${codecName(v)}")
+        recomputeTx("local send preference changed to ${codecName(v)}")
     }
 
     /**
@@ -314,7 +314,7 @@ class MmSession internal constructor(
      * Locking Opus when the peer does not support Opus is effectively PCM. Returns the codec actually in effect
      */
     fun lockTxCodec(codec: Int): Int {
-        if (codec < 0) { txLock = -1; recomputeTx("发送编码解锁"); return txCodec }
+        if (codec < 0) { txLock = -1; recomputeTx("send codec unlocked"); return txCodec }
         val want = if (codec == MmLink.CODEC_OPUS) MmLink.CODEC_OPUS else MmLink.CODEC_PCM16
         txLock = want
         val c = if (want == MmLink.CODEC_OPUS && peerCaps?.opus != false) MmLink.CODEC_OPUS else MmLink.CODEC_PCM16
@@ -391,7 +391,7 @@ class MmSession internal constructor(
                     else -> throw MmLinkException(MmLink.E_PROTOCOL, "unknown frame $t after handshake")
                 }
             }
-        } catch (t: Throwable) { close(if (closed) closeReason else "连接断开：${t.message ?: t.javaClass.simpleName}", sendBye = false) }
+        } catch (t: Throwable) { close(if (closed) closeReason else "Connection dropped: ${t.message ?: t.javaClass.simpleName}", sendBye = false) }
     }
 
     private fun onCtrl(m: ByteArray) {
@@ -442,7 +442,7 @@ class MmSession internal constructor(
                     val buf = localBufMs()
                     sendCtrl(MmStats(rttMs.coerceAtLeast(0), jitter.jitterMs, if (total > 0) rxLost.toFloat() / total else 0f, buf, buf + rttMs.coerceAtLeast(0) / 2 + 10).encode())
                 }
-            }.onFailure { close("发送控制消息失败：${it.message}", sendBye = false) }
+            }.onFailure { close("Failed to send control message: ${it.message}", sendBye = false) }
             heartbeatMs = adaptiveHeartbeat()
             if (nowMs() - lastRxMs > heartbeatMs) close("心跳超时（${heartbeatMs / 1000.0} 秒没收到对方消息，最近 RTT ${rttMs} ms）", sendBye = false)
         }
@@ -745,7 +745,7 @@ class MmSession internal constructor(
             txHook?.let { h -> runCatching { h(pos, t) } }
             txPackets++; sendErrors = 0
         } catch (t: Throwable) {
-            if (++sendErrors >= 50) close("连续发送失败：${t.message}")
+            if (++sendErrors >= 50) close("Consecutive send failures: ${t.message}")
         }
     }
 
@@ -763,7 +763,7 @@ class MmSession internal constructor(
         log("rejected: $reason")
     }
 
-    fun close(reason: String = "已停止", sendBye: Boolean = true) {
+    fun close(reason: String = "Stopped", sendBye: Boolean = true) {
         if (!closing.compareAndSet(false, true)) return
         if (sendBye) {
             runCatching { synchronized(qLock) { val it = outQ.iterator(); while (it.hasNext()) if (it.next().audio) it.remove(); outAudioN = 0 } }
@@ -782,8 +782,8 @@ class MmSession internal constructor(
 
     companion object {
         /** Chinese explanation of intent / capability bits (for logging): send, receive, voice-convert-for-peer (node), ask-peer-to-voice-convert */
-        fun intentText(f: Int): String = (if (f and MmLink.CAP_SEND != 0) "发" else "") + (if (f and MmLink.CAP_RECV != 0) "收" else "") +
-            (if (f and MmLink.CAP_VC_NODE != 0) "+为对方变声" else "") + (if (f and MmLink.CAP_VC_REQ != 0) "+请对方代为变声" else "")
+        fun intentText(f: Int): String = (if (f and MmLink.CAP_SEND != 0) "send" else "") + (if (f and MmLink.CAP_RECV != 0) "recv" else "") +
+            (if (f and MmLink.CAP_VC_NODE != 0) "+voice-convert-for-peer" else "") + (if (f and MmLink.CAP_VC_REQ != 0) "+ask-peer-to-voice-convert" else "")
         const val HEARTBEAT_MS = 5000L
         /** 12-09: minimum interval between W logs for Opus encode errors; the session ends only after [ENC_ERR_MAX] errors within [ENC_ERR_WINDOW_MS] */
         const val ENC_WARN_MS = 5000L
@@ -793,7 +793,7 @@ class MmSession internal constructor(
         fun isWarn(msg: String) = msg.startsWith("Opus encode error") || msg.startsWith("Opus decode error")
         fun codecName(c: Int) = if (c == MmLink.CODEC_OPUS) "Opus" else "PCM"
         /** Peer revision number (for logging): old versions lack this byte */
-        fun revText(c: MmCaps) = if (c.rev >= 2) " 修订 ${c.rev}" else ""
+        fun revText(c: MmCaps) = if (c.rev >= 2) " revision ${c.rev}" else ""
         /** Unit-test hook: force every new session to be treated as in this tunnel (null = judge by address) */
         @Volatile var testTunnel: String? = null
         /** Maximum audio frames backlogged in the TCP send queue (10 ms/frame); beyond that, drop the oldest */
@@ -822,7 +822,7 @@ internal object MmHandshake {
         send(o, MmWire.frame(MmLink.T_HELLO, my.encode()))
         val peer = MmHello.decode(expect(inp, MmLink.T_HELLO))
         val v = MmHello.negotiate(my, peer)
-        if (v < 0) { runCatching { send(o, MmWire.error(MmLink.E_VERSION, "版本不兼容")) }; throw MmLinkException(MmLink.E_VERSION, "incompatible versions: local ${my.minVer}–${my.maxVer}, peer ${peer.minVer}–${peer.maxVer}") }
+        if (v < 0) { runCatching { send(o, MmWire.error(MmLink.E_VERSION, "Incompatible version")) }; throw MmLinkException(MmLink.E_VERSION, "incompatible versions: local ${my.minVer}–${my.maxVer}, peer ${peer.minVer}–${peer.maxVer}") }
         val sp = Spake2(true, my.deviceId, peer.deviceId, MmCrypto.pairingW(code))
         send(o, MmWire.frame(MmLink.T_PAKE, sp.myMsg))
         val r = sp.finish(expect(inp, MmLink.T_PAKE), AAD)
@@ -839,14 +839,14 @@ internal object MmHandshake {
         val peer = MmHello.decode(expect(inp, MmLink.T_HELLO))
         val my = MmHello(MmLink.MIN_VERSION, MmLink.VERSION, cfg.deviceId, cfg.name, cfg.platform, MmCrypto.random(16), connId, true)
         val v = MmHello.negotiate(peer, my)
-        if (v < 0) { runCatching { send(o, MmWire.error(MmLink.E_VERSION, "版本不兼容")) }; throw MmLinkException(MmLink.E_VERSION, "incompatible versions: peer ${peer.minVer}–${peer.maxVer}") }
+        if (v < 0) { runCatching { send(o, MmWire.error(MmLink.E_VERSION, "Incompatible version")) }; throw MmLinkException(MmLink.E_VERSION, "incompatible versions: peer ${peer.minVer}–${peer.maxVer}") }
         send(o, MmWire.frame(MmLink.T_HELLO, my.encode()))
         val sp = Spake2(false, peer.deviceId, my.deviceId, MmCrypto.pairingW(code))
         val pa = expect(inp, MmLink.T_PAKE)
         send(o, MmWire.frame(MmLink.T_PAKE, sp.myMsg))
         val r = sp.finish(pa, AAD)
         val ca = expect(inp, MmLink.T_CONFIRM)
-        if (!MmCrypto.ctEquals(ca, r.peerConfirm)) { runCatching { send(o, MmWire.error(MmLink.E_BAD_CODE, "配对码不对")) }; throw MmLinkException(MmLink.E_BAD_CODE, "wrong pairing code") }
+        if (!MmCrypto.ctEquals(ca, r.peerConfirm)) { runCatching { send(o, MmWire.error(MmLink.E_BAD_CODE, "Wrong pairing code")) }; throw MmLinkException(MmLink.E_BAD_CODE, "wrong pairing code") }
         send(o, MmWire.frame(MmLink.T_CONFIRM, r.myConfirm))
         val keys = MmKeys.derive(r.ke, peer.nonce, my.nonce, isClient = false)
         log("handshake succeeded ${s.inetAddress.hostAddress} → local ${s.localAddress.hostAddress} peer=${peer.name} (${peer.platform}, ID ${MmNet.hex(peer.deviceId).take(8)}) v$v")
@@ -954,8 +954,8 @@ class MmLinkServer(
     fun stop() {
         running = false
         runCatching { TsBridge.current.takeIf { it.enabled }?.unexpose(boundPort) }
-        current?.close("接收端已关闭"); current = null
-        synchronized(live) { live.toList().also { live.clear() } }.forEach { it.close("接收端已关闭") }
+        current?.close("Receiver closed"); current = null
+        synchronized(live) { live.toList().also { live.clear() } }.forEach { it.close("Receiver closed") }
         runCatching { ss?.close() }; runCatching { us?.close() }
         byConn.clear()
     }
@@ -970,7 +970,7 @@ class MmLinkServer(
     private fun handle(c: Socket) {
         try {
             c.tcpNoDelay = true; c.soTimeout = 10_000
-            if (nowMs() < lockUntil) { runCatching { c.getOutputStream().write(MmWire.error(MmLink.E_BUSY, "配对码错误次数过多，请 1 分钟后再试")) }; c.close(); return }
+            if (nowMs() < lockUntil) { runCatching { c.getOutputStream().write(MmWire.error(MmLink.E_BUSY, "Too many wrong pairing codes; try again in 1 minute")) }; c.close(); return }
             var cid: Int; do { cid = rnd.nextInt() } while (cid == 0 || byConn.containsKey(cid))
             val ses = try { MmHandshake.server(c, cfg, code(), cid, listenerFor(), log) } catch (e: MmLinkException) {
                 if (e.code == MmLink.E_BAD_CODE) synchronized(this) { if (++badCount >= 5) { lockUntil = nowMs() + 60_000; badCount = 0; log("wrong pairing code 5 times in a row; locked for 60 s") } }

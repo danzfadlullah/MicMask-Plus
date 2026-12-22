@@ -362,25 +362,25 @@ object LatencyAdvisor {
 
     /** One-line summary for logging / export (Chinese, not translated) */
     fun logLine(s: LatencySnapshot, r: LatencyReport): String = buildString {
-        append("芯片=").append(listOfNotNull(s.socModel, s.hardware, s.board).filter { it.isNotBlank() }.joinToString("/").ifEmpty { "?" }).append("(").append(r.chip).append(")")
-        append(" 判断=").append(r.verdict)
-        append(" 实时率=").append(s.rtf?.let { "%.2f".format(it) } ?: "-").append(" 延迟约=").append(s.latencyMs ?: "-").append("ms")
-        append(" 档位=").append(s.tierSetting).append(" 块长=").append(s.blockMs).append("ms 后端=").append(s.backend.ifEmpty { "?" })
-        append(" 最近丢块=").append(s.recentDrops)
-        append(" 温控=").append(s.thermalStatus).append(" 温控余量=").append(s.thermalHeadroom?.takeIf { !it.isNaN() }?.let { "%.2f".format(it) } ?: "-")
-            .append(" CPU温度=").append(s.cpuTempC?.let { "%.0f".format(it) } ?: "-").append(" 电池温度=").append(s.batteryTempC?.let { "%.1f".format(it) } ?: "-")
-        append(" 大核上限比=").append(s.freqCapRatio?.let { "%.2f".format(it) } ?: "-").append(" 当前比=").append(s.freqCurRatio?.let { "%.2f".format(it) } ?: "-")
-        append(" 电量=").append(s.batteryPct ?: "-").append(" 充电=").append(s.charging ?: "-").append(" 省电=").append(s.powerSave ?: "-").append(" 忽略电池优化=").append(s.ignoringBatteryOpt ?: "-")
-        append(" 内存可用=").append(s.availMemMb ?: "-").append("/").append(s.totalMemMb ?: "-").append("MB low=").append(s.lowMemory ?: "-").append(" 本进程PSS=").append(s.procPssMb ?: "-").append("MB")
-        append(" 本进程CPU=").append(s.procCpuPct?.let { "%.0f%%".format(it) } ?: "-").append(" 系统CPU=").append(s.sysCpuPct?.let { "%.0f%%".format(it) } ?: "不可读")
-        append(" 输出=").append(s.output)
-        append(" 限频应用=").append(s.slowApp?.let { "${it.pkg}/丢块${it.dropPct}%/大核${it.bigMhz}MHz(${it.freqPct}%)/${if (it.sched27) "27版" else "PR3"}" } ?: "-")
-        append(" | 前台=").append(phase(s.fg)).append(" 后台=").append(phase(s.bg)).append(" 后台明显更差=").append(r.bgWorse)
-        append(" | 各项=").append(r.findings.joinToString(",") { "${it.item}:${it.level}" })
-        append(" | 建议=").append(r.tips.joinToString(","))
+        append("Chip=").append(listOfNotNull(s.socModel, s.hardware, s.board).filter { it.isNotBlank() }.joinToString("/").ifEmpty { "?" }).append("(").append(r.chip).append(")")
+        append(" Verdict=").append(r.verdict)
+        append(" RTF=").append(s.rtf?.let { "%.2f".format(it) } ?: "-").append(" Latency~=").append(s.latencyMs ?: "-").append("ms")
+        append(" Tier=").append(s.tierSetting).append(" Block=").append(s.blockMs).append("ms Backend=").append(s.backend.ifEmpty { "?" })
+        append(" RecentDrops=").append(s.recentDrops)
+        append(" Thermal=").append(s.thermalStatus).append(" ThermalHeadroom=").append(s.thermalHeadroom?.takeIf { !it.isNaN() }?.let { "%.2f".format(it) } ?: "-")
+            .append(" CPUTemp=").append(s.cpuTempC?.let { "%.0f".format(it) } ?: "-").append(" BatteryTemp=").append(s.batteryTempC?.let { "%.1f".format(it) } ?: "-")
+        append(" BigCoreCapRatio=").append(s.freqCapRatio?.let { "%.2f".format(it) } ?: "-").append(" BigCoreCurRatio=").append(s.freqCurRatio?.let { "%.2f".format(it) } ?: "-")
+        append(" Battery=").append(s.batteryPct ?: "-").append(" Charging=").append(s.charging ?: "-").append(" PowerSave=").append(s.powerSave ?: "-").append(" IgnoreBatteryOpt=").append(s.ignoringBatteryOpt ?: "-")
+        append(" AvailMem=").append(s.availMemMb ?: "-").append("/").append(s.totalMemMb ?: "-").append("MB low=").append(s.lowMemory ?: "-").append(" ProcPSS=").append(s.procPssMb ?: "-").append("MB")
+        append(" ProcCPU=").append(s.procCpuPct?.let { "%.0f%%".format(it) } ?: "-").append(" SysCPU=").append(s.sysCpuPct?.let { "%.0f%%".format(it) } ?: "unreadable")
+        append(" Output=").append(s.output)
+        append(" ThrottledApp=").append(s.slowApp?.let { "${it.pkg}/drops${it.dropPct}%/bigCore${it.bigMhz}MHz(${it.freqPct}%)/${if (it.sched27) "v27" else "PR3"}" } ?: "-")
+        append(" | FG=").append(phase(s.fg)).append(" BG=").append(phase(s.bg)).append(" BGworse=").append(r.bgWorse)
+        append(" | Findings=").append(r.findings.joinToString(",") { "${it.item}:${it.level}" })
+        append(" | Tips=").append(r.tips.joinToString(","))
     }
 
-    fun phase(p: PhaseStats?): String = p?.let { "n${it.samples}/${it.latencyMs}ms/RTF${"%.2f".format(it.rtf)}/丢块${it.drops}/断流${it.under}" } ?: "-"
+    fun phase(p: PhaseStats?): String = p?.let { "n${it.samples}/${it.latencyMs}ms/RTF${"%.2f".format(it.rtf)}/drops${it.drops}/outputGap${it.under}" } ?: "-"
 }
 
 /**

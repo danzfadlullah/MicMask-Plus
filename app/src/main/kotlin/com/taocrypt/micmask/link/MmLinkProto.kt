@@ -625,12 +625,12 @@ object MmNet {
     const val F_OTHER = 9
 
     fun failText(kind: Int, host: String, port: Int): String = when (kind) {
-        F_TIMEOUT -> "连接超时：$host:$port 没有响应（对方没开接收、防火墙拦截，或 VPN/打洞还没通）"
-        F_REFUSED -> "连接被拒绝：$host 在线，但端口 $port 没在监听（对方没打开「接收」或协议选错）"
-        F_UNREACHABLE -> "无法到达 $host（地址写错、不在同一网络，或 VPN 没连上）"
-        F_HS_TIMEOUT -> "已连上 $host:$port，但对方没有回应握手（端口被别的程序占用，或对方不是 MicMask）"
-        F_CLOSED -> "握手时对方断开了连接（对方不是 MicMask 自有协议，或连接被防火墙重置）"
-        else -> "连接失败"
+        F_TIMEOUT -> "Connection timed out: $host:$port did not respond (Receive is off on the other side, a firewall is blocking it, or the VPN / hole punch is not through yet)"
+        F_REFUSED -> "Connection refused: $host is online but port $port is not listening (Receive is not enabled on the other side, or the wrong protocol was chosen)"
+        F_UNREACHABLE -> "Cannot reach $host (wrong address, not on the same network, or the VPN is not connected)"
+        F_HS_TIMEOUT -> "Connected to $host:$port but the other side did not answer the handshake (the port is held by another program, or the other side is not MicMask)"
+        F_CLOSED -> "The other side dropped the connection during the handshake (it does not speak the MicMask protocol, or a firewall reset the connection)"
+        else -> "Connection failed"
     }
 }
 
@@ -1212,11 +1212,11 @@ class MmVcTiming(private val intervalMs: Long = 200, private val windowMs: Long 
 
     /** One-line summary: p50/p95 overall, per-segment p50 (for logs) */
     fun summary(): String {
-        val w = window(); if (w.isEmpty()) return "无样本（丢 $lost）"
+        val w = window(); if (w.isEmpty()) return "No samples (lost $lost)"
         val v = w.filter { !it.gated }
         fun f(sel: (Sample) -> Int, l: List<Sample> = w) = "${mmPct(l.map(sel), .5)}/${mmPct(l.map(sel), .95)}"
-        return "端到端 p50/p95 ${f({ it.total })}ms（${w.size} 个，其中静音 ${w.size - v.size}）= 上行 ${f({ it.up })} + 凑块 ${f({ it.wait })} + 推理 ${f({ it.infer }, v.ifEmpty { w })}" +
-            " + 回传缓冲 ${f({ it.outBuf })} + 下行 ${f({ it.down })}；时钟差 ${theta}ms（往返 ${thetaRtt}ms 估计），丢 $lost"
+        return "End-to-end p50/p95 ${f({ it.total })}ms (${w.size} samples, ${w.size - v.size} silent) = up ${f({ it.up })} + block wait ${f({ it.wait })} + inference ${f({ it.infer }, v.ifEmpty { w })}" +
+            " + return buffer ${f({ it.outBuf })} + down ${f({ it.down })}; clock offset ${theta}ms (round-trip ${thetaRtt}ms estimate), lost $lost"
     }
 }
 

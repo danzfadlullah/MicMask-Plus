@@ -210,7 +210,7 @@ object ModelStore {
             ?: externalDir(ctx)
 
     fun modelDir(ctx: Context): File = primaryDir(ctx).let { d ->
-        if (d == externalDir(ctx)) Dirs.extOrInternal(d, internalDir(ctx), "模型目录") else d.also { it.mkdirs() }
+        if (d == externalDir(ctx)) Dirs.extOrInternal(d, internalDir(ctx), "Model directory") else d.also { it.mkdirs() }
     }
 
     /** Both directories, for troubleshooting */
@@ -257,7 +257,7 @@ object ModelStore {
         }
         if (names.isEmpty()) return 0
 
-        val dir = Dirs.extOrInternal(externalDir(ctx), internalDir(ctx), "导入内置模型")   // Fall back to internal when external cannot be created (lookups recognize both)
+        val dir = Dirs.extOrInternal(externalDir(ctx), internalDir(ctx), "Import built-in models")   // Fall back to internal when external cannot be created (lookups recognize both)
         var done = 0
         var copied = 0
 

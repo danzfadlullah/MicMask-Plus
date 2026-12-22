@@ -94,7 +94,7 @@ object OrtLoad {
     fun corrupt(t: Throwable): Boolean = generateSequence(t) { it.cause }.any { e ->
         val m = e.message.orEmpty(); m.contains("INVALID_PROTOBUF") || m.contains("Protobuf parsing failed") }
     /** Unified corruption prompt (the app side identifies file names by the "model file corrupted:" prefix) */
-    fun corruptMsg(name: String) = "模型文件损坏：$name，请删除后从模型仓库重新下载"
+    fun corruptMsg(name: String) = "Model file corrupted: $name, please delete it and re-download from the model repo"
 
     /** Delete this model's old caches, and caches whose original model no longer exists */
     private fun cleanup(f: File, dir: File) = runCatching {

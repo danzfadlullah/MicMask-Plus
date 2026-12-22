@@ -121,7 +121,7 @@ class QuickRecService : Service() {
         private const val EXTRA_DATA = "data"
         private const val ACTION_CLOSE = "com.taocrypt.micmask.action.QUICKREC_CLOSE"
         private const val CH_ID = "micmask_quickrec"
-        private const val CH_NAME = "快捷录音"
+        private const val CH_NAME = "Quick recording"
         private const val NOTI_ID = 0xA772
         const val SR = 48000
         /** At most 5 minutes */
@@ -196,7 +196,7 @@ class QuickRecService : Service() {
                 override fun onStop() { L.i("Quick record: MediaProjection stopped by the system"); h.post { if (recording) stopRec() } }
             }, h)
         }
-        if (!FloatingPlayService.canDraw(this, "快捷录音")) {
+        if (!FloatingPlayService.canDraw(this, "Quick recording")) {
             Toast.makeText(this, tr("Please grant the \"Display over other apps\" permission first"), Toast.LENGTH_LONG).show(); close(false); return START_NOT_STICKY
         }
         addWindow()
@@ -374,17 +374,17 @@ class QuickRecService : Service() {
     private fun playingDesc(): String = runCatching {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val l = am.activePlaybackConfigurations
-        if (l.isEmpty()) "无" else l.joinToString("; ") { c ->
+        if (l.isEmpty()) "None" else l.joinToString("; ") { c ->
             val a = c.audioAttributes
             val cap = if (Build.VERSION.SDK_INT >= 29) when (a.allowedCapturePolicy) {
-                AudioAttributes.ALLOW_CAPTURE_BY_ALL -> "允许捕获"
-                AudioAttributes.ALLOW_CAPTURE_BY_SYSTEM -> "仅系统可捕获"
-                AudioAttributes.ALLOW_CAPTURE_BY_NONE -> "禁止捕获"
-                else -> "捕获策略${a.allowedCapturePolicy}"
+                AudioAttributes.ALLOW_CAPTURE_BY_ALL -> "Capture allowed"
+                AudioAttributes.ALLOW_CAPTURE_BY_SYSTEM -> "Capturable by system only"
+                AudioAttributes.ALLOW_CAPTURE_BY_NONE -> "Capture prohibited"
+                else -> "Capture policy ${a.allowedCapturePolicy}"
             } else "-"
             "usage=${usageName(a.usage)} content=${a.contentType} $cap"
         }
-    }.getOrElse { "读取失败：${it.message}" }
+    }.getOrElse { "Read failed: ${it.message}" }
 
     private fun usageName(u: Int): String = when (u) {
         AudioAttributes.USAGE_UNKNOWN -> "UNKNOWN"; AudioAttributes.USAGE_MEDIA -> "MEDIA"; AudioAttributes.USAGE_GAME -> "GAME"

@@ -25,19 +25,19 @@ object ModelDirDiag {
     }
 
     fun kindName(k: Kind): String = when (k) {
-        Kind.MISSING -> "不存在"
-        Kind.DIR -> "目录"
-        Kind.LINK_OK -> "软链接（目标存在）"
-        Kind.LINK_DANGLING -> "失效软链接（目标不存在）"
-        Kind.FILE -> "普通文件"
-        Kind.OTHER -> "其他类型"
-        Kind.UNKNOWN -> "读不到（lstat 失败）"
+        Kind.MISSING -> "Missing"
+        Kind.DIR -> "Directory"
+        Kind.LINK_OK -> "Symlink (target exists)"
+        Kind.LINK_DANGLING -> "Broken symlink (target missing)"
+        Kind.FILE -> "Regular file"
+        Kind.OTHER -> "Other type"
+        Kind.UNKNOWN -> "Unreadable (lstat failed)"
     }
 
     /** One line for logs / reporting: path, type, parent directory, errno, uid */
     fun detail(path: String, k: Kind, parent: Kind, errno: String?, uid: Int, link: String? = null): String =
-        "$path：${kindName(k)}" + (link?.let { " → $it" } ?: "") + "；上级 /data/local/tmp：${kindName(parent)}" +
-            (errno?.let { "；错误 $it" } ?: "") + "；进程 uid $uid"
+        "$path: ${kindName(k)}" + (link?.let { " → $it" } ?: "") + "; parent /data/local/tmp: ${kindName(parent)}" +
+            (errno?.let { "; error $it" } ?: "") + "; process uid $uid"
 
     /** App side: whether this error is "the model directory could not be created" (new injection side carries [TAG]; legacy injection side has only ENOENT + path) */
     fun isModelDirError(err: String?): Boolean {

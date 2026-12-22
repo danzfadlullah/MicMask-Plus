@@ -72,7 +72,7 @@ class FloatingPlayService : Service() {
         const val ACTION_HIDE = "com.taocrypt.micmask.action.FLOATING_HIDE"
 
         private const val CH_ID = "micmask_floating"
-        private const val CH_NAME = "变声悬浮窗"
+        private const val CH_NAME = "Voice changer floating window"
         private const val NOTI_ID = 0xA771
 
         /** Floating ball diameter (dp) */
@@ -95,7 +95,7 @@ class FloatingPlayService : Service() {
 
         /** Whether the floating-window permission has been granted (startForegroundService is silently rejected by the system if not) */
         // round8: canDrawOverlays + appops fallback + addView probe on the main thread, log every check (HyperOS still prompts for permission even when allowed)
-        fun canDraw(ctx: Context, why: String = "悬浮窗"): Boolean =
+        fun canDraw(ctx: Context, why: String = "Floating window"): Boolean =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) com.taocrypt.micmask.link.OverlayPerm.granted(ctx, why)
             else true
     }

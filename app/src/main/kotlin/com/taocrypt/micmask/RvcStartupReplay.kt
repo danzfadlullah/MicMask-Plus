@@ -10,9 +10,9 @@ internal object RvcStartupReplay {
         val holdMs: Int, val validationBlocks: Int, val legacy: Playback, val trial: Playback,
         val passed: Boolean,
     ) {
-        fun report() = "按本次实测写入节拍模拟起播。后半段 ${validationBlocks} 块，常规首读距首块 ${legacy.startMs} ms，读空 ${legacy.underruns} 次。" +
-            "候选首块观察 ${holdMs} ms，首读距首块 ${trial.startMs} ms，读空 ${trial.underruns} 次。" +
-            if (passed) "后半段及全段通过连续性与余量检查。" else "保留常规预缓冲。"
+        fun report() = "Simulated startup using this run's measured write cadence. Second half ${validationBlocks} blocks, legacy first read to first block ${legacy.startMs} ms, ${legacy.underruns} empty reads. " +
+            "Candidate first-block hold ${holdMs} ms, first read to first block ${trial.startMs} ms, ${trial.underruns} empty reads. " +
+            if (passed) "Second half and full segment passed continuity and margin checks." else "Keeping the legacy prebuffer."
     }
 
     /** Train on the first copy of the speech. Validate on the second copy and across their boundary. */

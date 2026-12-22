@@ -83,7 +83,7 @@ class MicYouClient(
                 w.pong?.let { val r = (now() - it).toInt(); if (r >= 0) rttMs = r }
                 w.stats?.let { peerStats = it }
             }
-        } catch (t: Throwable) { close(if (closed) closeReason else "连接断开：${t.message ?: t.javaClass.simpleName}") }
+        } catch (t: Throwable) { close(if (closed) closeReason else "Connection dropped: ${t.message ?: t.javaClass.simpleName}") }
     }
 
     private fun writeFrame(payload: ByteArray) {
@@ -101,7 +101,7 @@ class MicYouClient(
             if (pendN == MicYou.FRAME) { sendFrame(pend); pendN = 0 }
         }
         val t = now()
-        if (t - lastPingMs >= 1000) { lastPingMs = t; runCatching { writeFrame(MicYouCodec.ping(t)) }.onFailure { close("发送 ping 失败：${it.message}") } }
+        if (t - lastPingMs >= 1000) { lastPingMs = t; runCatching { writeFrame(MicYouCodec.ping(t)) }.onFailure { close("Failed to send ping: ${it.message}") } }
         if (t - lastRxMs > HEARTBEAT_MS) close("心跳超时（${HEARTBEAT_MS / 1000} s 没收到对方消息）")
     }
 
@@ -114,11 +114,11 @@ class MicYouClient(
             sentPackets++; sentBytes += payload.size + 8; sendErrors = 0
         } catch (t: Throwable) {
             // Same circuit breaker as the MicYou Android app: disconnect after too many consecutive failures
-            if (++sendErrors >= 50) close("连续发送失败：${t.message}")
+            if (++sendErrors >= 50) close("Consecutive send failures: ${t.message}")
         }
     }
 
-    fun close(reason: String = "已停止") {
+    fun close(reason: String = "Stopped") {
         if (closed) return
         closeReason = reason; closed = true
         runCatching { sock?.close() }; runCatching { udp?.close() }
@@ -253,7 +253,7 @@ class MicYouServer(
             runCatching { s.close() }
             var was = false
             synchronized(rxLock) { if (cur?.s === s) { cur = null; was = true } }
-            if (was) onPeer(null, if (running) "发送端断开" else "已停止")
+            if (was) onPeer(null, if (running) "Sender disconnected" else "Stopped")
         }
     }
 

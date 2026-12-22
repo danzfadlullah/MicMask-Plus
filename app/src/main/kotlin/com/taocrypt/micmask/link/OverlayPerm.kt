@@ -33,7 +33,7 @@ object OverlayPerm {
 
     /** Add a 1x1 transparent overlay window and remove it again: success = the system actually allows it (call only on the main thread) */
     fun probe(ctx: Context): Pair<Boolean, String> {
-        if (Looper.myLooper() != Looper.getMainLooper()) return false to "不在主线程，未试"
+        if (Looper.myLooper() != Looper.getMainLooper()) return false to "Not on the main thread, not tried"
         val c = ctx.applicationContext
         val wm = c.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val v = View(c)
@@ -42,7 +42,7 @@ object OverlayPerm {
         return try {
             wm.addView(v, p)
             runCatching { wm.removeViewImmediate(v) }
-            true to "成功"
+            true to "Success"
         } catch (t: Throwable) {
             false to "${t.javaClass.simpleName}: ${t.message}"
         }
@@ -55,19 +55,19 @@ object OverlayPerm {
         if (Build.VERSION.SDK_INT < 23) return true
         val cd = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
         val ops = appOps(ctx)
-        var add = "未试"
+        var add = "Not tried"
         val ok = when {
             cd -> true
             ops == AppOpsManager.MODE_ALLOWED -> true
             tryAdd -> probe(ctx).also { add = it.second }.first
             else -> false
         }
-        val line = "悬浮窗权限检查[$why]：canDrawOverlays=$cd appops=${opsName(ops)} addView=$add → ${if (ok) "有权限" else "没有权限"} (${Build.MANUFACTURER}/${Build.MODEL} sdk=${Build.VERSION.SDK_INT})"
+        val line = "Overlay permission check [$why]: canDrawOverlays=$cd appops=${opsName(ops)} addView=$add → ${if (ok) "granted" else "not granted"} (${Build.MANUFACTURER}/${Build.MODEL} sdk=${Build.VERSION.SDK_INT})"
         val now = System.nanoTime()
         // Log the same result at most once every 10 s (overlay sync calls frequently)
         if (line != lastLine || now - lastNs > 10_000_000_000L) { lastLine = line; lastNs = now; if (ok) L.i(line) else L.w(line) }
         return ok
     }
 
-    private fun opsName(m: Int) = when (m) { 0 -> "0 允许"; 1 -> "1 忽略"; 2 -> "2 拒绝"; 3 -> "3 默认"; 4 -> "4 仅前台"; -1 -> "读不到"; else -> "$m" }
+    private fun opsName(m: Int) = when (m) { 0 -> "0 allowed"; 1 -> "1 ignored"; 2 -> "2 denied"; 3 -> "3 default"; 4 -> "4 foreground only"; -1 -> "unreadable"; else -> "$m" }
 }

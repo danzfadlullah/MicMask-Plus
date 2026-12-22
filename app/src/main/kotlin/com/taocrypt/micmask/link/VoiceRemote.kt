@@ -30,14 +30,14 @@ object VoiceRemote {
 
     /** Chinese description of the result code (logs only; the display side provides its own UI copy) */
     fun resultText(r: Int): String = when (r) {
-        MmVoiceInfo.R_OK -> "成功"
-        MmVoiceInfo.R_STARTED -> "已开始切换"
-        MmVoiceInfo.R_DENIED -> "本机未允许"
-        MmVoiceInfo.R_NO_SUCH -> "没有这个音色"
-        MmVoiceInfo.R_BUSY -> "忙"
+        MmVoiceInfo.R_OK -> "Success"
+        MmVoiceInfo.R_STARTED -> "Switch started"
+        MmVoiceInfo.R_DENIED -> "Not allowed on this device"
+        MmVoiceInfo.R_NO_SUCH -> "No such voice"
+        MmVoiceInfo.R_BUSY -> "Busy"
         MmVoiceInfo.R_FAILED -> "Failed (keeping the original voice)"
-        MmVoiceInfo.R_TOO_FAST -> "太频繁"
-        MmVoiceInfo.R_UNAVAILABLE -> "暂不可用（界面未就绪或没有音色）"
-        else -> "未知($r)"
+        MmVoiceInfo.R_TOO_FAST -> "Too frequent"
+        MmVoiceInfo.R_UNAVAILABLE -> "Unavailable (UI not ready or no voices)"
+        else -> "Unknown ($r)"
     }
 }

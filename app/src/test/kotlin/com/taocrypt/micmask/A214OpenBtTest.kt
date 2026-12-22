@@ -94,7 +94,7 @@ class A214OpenBtTest {
         assertEquals(LatTip.APP_THROTTLED, r.tips.first())
         val r2 = LatencyAdvisor.evaluate(LatencySnapshot(live = true, rtf = 0.8f, blockMs = 500))
         assertFalse(LatTip.APP_THROTTLED in r2.tips)
-        assertTrue(LatencyAdvisor.logLine(LatencySnapshot(slowApp = si), r).contains("限频应用=com.smile.gifmaker"))
+        assertTrue(LatencyAdvisor.logLine(LatencySnapshot(slowApp = si), r).contains("ThrottledApp=com.smile.gifmaker"))
     }
 
     @Test fun effectiveRtfCountsAdmitDrops() {

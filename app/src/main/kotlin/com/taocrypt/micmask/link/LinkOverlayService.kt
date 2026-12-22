@@ -52,7 +52,7 @@ object LinkOverlayService {
         main.post {
             val st = LinkHub.state.value
             // round8: permission check now uses OverlayPerm (canDrawOverlays + appops + addView probe; on HyperOS canDrawOverlays may be stale), logged on every check
-            val want = st.overlay && (st.txOn || st.rxOn) && (view != null || OverlayPerm.granted(c, "性能悬浮窗显示"))
+            val want = st.overlay && (st.txOn || st.rxOn) && (view != null || OverlayPerm.granted(c, "performance overlay display"))
             if (want && view == null) show(c) else if (!want && view != null) hide()
         }
     }

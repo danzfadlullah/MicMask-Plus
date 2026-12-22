@@ -464,7 +464,7 @@ fun V2App(vm: MainViewModel) {
         // alpha.11: discovered the MeanVC2 real-time bundle is incomplete before starting a voiceprint voice
         if (st.mv2MissDialog.isNotEmpty() && !st.importing) {
             WindowDialog(show = true, title = tr("MeanVC2 real-time kit incomplete"), onDismissRequest = { vm.dismissMv2Miss() }) {
-                Text(redArg(tr("The selected voice is a voiceprint voice and needs the MeanVC2 real-time kit (about 74 MB). This phone is missing: {0}\n\nDownload it from the model repository (finished parts are kept), or get \"MeanVC2 base models\" from the Resources page on the website and import it manually (zip or model files).", RED_MARK), st.mv2MissDialog.joinToString("、")), fontSize = 14.sp)
+                Text(redArg(tr("The selected voice is a voiceprint voice and needs the MeanVC2 real-time kit (about 74 MB). This phone is missing: {0}\n\nDownload it from the model repository (finished parts are kept), or get \"MeanVC2 base models\" from the Resources page on the website and import it manually (zip or model files).", RED_MARK), st.mv2MissDialog.joinToString(", ")), fontSize = 14.sp)
                 // alpha.12: downloads now jump to the "Extract voice" page first (progress shown in that page's step row); manual import sits below the button on the resources page
                 top.yukonga.miuix.kmp.basic.TextButton(tr("Download from repository"), onClick = { vm.dismissMv2Miss(); openSub("mv2extract"); vm.mv2ModelDownload() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary())
@@ -478,7 +478,7 @@ fun V2App(vm: MainViewModel) {
                 // User 12-16 23:59: state exactly which item is missing
                 val baseMiss = remember(st.baseMissDialog, st.modelItems) { vm.baseMissingFiles() }
                 Text(redArg(tr("RVC voices need the base models HuBERT and RMVPE. This phone is missing: {0}\n\nFirst add the official model repository in \"Settings → Model repositories\", then download any voice on the AI Voice page; the base models download along with it. After that your imported voices will work.", RED_MARK),
-                    baseMiss.joinToString("、").ifEmpty { "HuBERT、RMVPE" }), fontSize = 14.sp)
+                    baseMiss.joinToString(", ").ifEmpty { "HuBERT, RMVPE" }), fontSize = 14.sp)
                 // round6: base models can also be downloaded manually and imported (round8: now the official resources page #rvc-base, auto-scrolls and highlights)
                 Text(tr("You can also download \"RVC base models\" (HuBERT, RMVPE, etc.) from the Downloads page on our website, then tap \"Manual import\" and pick those files (multiple allowed)."), fontSize = 13.sp,
                     modifier = Modifier.padding(top = 8.dp))
@@ -2020,23 +2020,23 @@ private class FxCtl(val label: String, val idx: Int, val min: Float, val max: Fl
     }
 }
 
-private val ctlReverb = FxCtl("混响", FxChain.P_REVERB, 0f, 1f)
-private val ctlRoom = FxCtl("房间", FxChain.P_ROOM, 0f, 1f)
-private val ctlEcho = FxCtl("回声", FxChain.P_ECHO, 0f, 1f)
-private val ctlEchoMs = FxCtl("延时", FxChain.P_ECHO_MS, 60f, 600f, "ms")
-private val ctlEchoFb = FxCtl("反馈", FxChain.P_ECHO_FB, 0f, 0.85f)
-private val ctlChorus = FxCtl("合唱", FxChain.P_CHORUS, 0f, 1f)
-private val ctlComp = FxCtl("压缩", FxChain.P_COMP, 0f, 1f)
-private val ctlDrive = FxCtl("激励", FxChain.P_DRIVE, 0f, 1f)
-private val ctlSub = FxCtl("低音炮", FxChain.P_DUCK, 0f, 1f)
-private val ctlGate = FxCtl("噪声门", FxChain.P_GATE, -80f, -30f, "gate")
-private val ctlLowCut = FxCtl("低切", FxChain.P_LOWCUT, 20f, 400f, "Hz")
-private val ctlLow = FxCtl("低", FxChain.P_LOW, -12f, 12f, "dB")
-private val ctlMid = FxCtl("中", FxChain.P_MID, -12f, 12f, "dB")
-private val ctlHigh = FxCtl("高", FxChain.P_HIGH, -12f, 12f, "dB")
-private val ctlOut = FxCtl("总输出", FxChain.P_OUT, -12f, 12f, "dB")
-private val ctlPre = FxCtl("爆音", FxChain.P_PREAMP, 0f, 36f, "dB")
-private val ctlCrush = FxCtl("全损", FxChain.P_CRUSH, 0f, 1f)
+private val ctlReverb = FxCtl("Reverb", FxChain.P_REVERB, 0f, 1f)
+private val ctlRoom = FxCtl("Room", FxChain.P_ROOM, 0f, 1f)
+private val ctlEcho = FxCtl("Echo", FxChain.P_ECHO, 0f, 1f)
+private val ctlEchoMs = FxCtl("Delay", FxChain.P_ECHO_MS, 60f, 600f, "ms")
+private val ctlEchoFb = FxCtl("Feedback", FxChain.P_ECHO_FB, 0f, 0.85f)
+private val ctlChorus = FxCtl("Chorus", FxChain.P_CHORUS, 0f, 1f)
+private val ctlComp = FxCtl("Compressor", FxChain.P_COMP, 0f, 1f)
+private val ctlDrive = FxCtl("Exciter", FxChain.P_DRIVE, 0f, 1f)
+private val ctlSub = FxCtl("Bass", FxChain.P_DUCK, 0f, 1f)
+private val ctlGate = FxCtl("Noise Gate", FxChain.P_GATE, -80f, -30f, "gate")
+private val ctlLowCut = FxCtl("Low Cut", FxChain.P_LOWCUT, 20f, 400f, "Hz")
+private val ctlLow = FxCtl("Low", FxChain.P_LOW, -12f, 12f, "dB")
+private val ctlMid = FxCtl("Mid", FxChain.P_MID, -12f, 12f, "dB")
+private val ctlHigh = FxCtl("High", FxChain.P_HIGH, -12f, 12f, "dB")
+private val ctlOut = FxCtl("Master Out", FxChain.P_OUT, -12f, 12f, "dB")
+private val ctlPre = FxCtl("Preamp", FxChain.P_PREAMP, 0f, 36f, "dB")
+private val ctlCrush = FxCtl("Crush", FxChain.P_CRUSH, 0f, 1f)
 
 internal fun fx(vararg kv: Pair<Int, Float>): FloatArray = FxChain.neutral().also { a -> kv.forEach { (k, v) -> a[k] = v } }
 
@@ -2669,7 +2669,7 @@ private fun LazyListScope.settingsPage(vm: MainViewModel, st: UiState, open: (St
             GlassDropdownPreference(items = listOf(tr("Auto"), tr("Phone mic"), tr("Headset mic"), tr("Bluetooth headset")), selectedIndex = mic, title = tr("Input channel"),
                 summary = when (mic) {
                     1 -> tr("Always use the phone mic"); 2 -> tr("Use the headset mic, phone mic if none")
-                    3 -> tr("Use the Bluetooth headset mic (call quality, ~16 kHz); falls back automatically when disconnected") + vm.btInputNames().let { if (it.isEmpty()) tr(" (not connected)") else "（$it）" } +
+                    3 -> tr("Use the Bluetooth headset mic (call quality, ~16 kHz); falls back automatically when disconnected") + vm.btInputNames().let { if (it.isEmpty()) tr(" (not connected)") else " ($it)" } +
                         tr(". The headset stays in call mode meanwhile, so videos / music play in mono at lower quality; the phone mic is recommended")
                     else -> tr("Use the headset mic when connected")
                 },
@@ -3235,7 +3235,7 @@ private fun WhitelistPage(vm: MainViewModel, zyg: Boolean = false, restart: List
                 fontSize = 12.sp, color = Summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             // round10: after ticking / saving, detect targets already running (started before being whitelisted) → warn that a restart is needed, with a one-tap restart (root am force-stop)
             if (zyg && restart.isNotEmpty()) {
-                val names = restart.joinToString("、") { p -> src.firstOrNull { it.pkg == p && it.kind == com.taocrypt.micmask.inject.CloneUids.KIND_MAIN }?.label ?: src.firstOrNull { it.pkg == p }?.label ?: p }
+                val names = restart.joinToString(", ") { p -> src.firstOrNull { it.pkg == p && it.kind == com.taocrypt.micmask.inject.CloneUids.KIND_MAIN }?.label ?: src.firstOrNull { it.pkg == p }?.label ?: p }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Restart these apps for it to take effect: {0}", names), fontSize = 12.sp, color = MiuixTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                     TextButton(tr("Restart all"), onClick = { vm.restartZygTargets() }, modifier = Modifier.padding(start = 8.dp))

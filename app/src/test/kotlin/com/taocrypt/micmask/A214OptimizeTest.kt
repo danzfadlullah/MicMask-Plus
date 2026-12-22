@@ -182,6 +182,6 @@ class A214OptimizeTest {
         assertFalse(LatTip.THROTTLED in LatencyAdvisor.evaluate(snap(headroom = 0.5f, cpu = 89f)).tips)
         assertFalse(LatTip.THROTTLED in LatencyAdvisor.evaluate(snap(headroom = Float.NaN)).tips)
         val line = LatencyAdvisor.logLine(snap(headroom = 0.95f, cpu = 101f), LatencyAdvisor.evaluate(snap(headroom = 0.95f, cpu = 101f)))
-        assertTrue(line, "温控余量=0.95" in line && "CPU温度=101" in line && "THROTTLED" in line)
+        assertTrue(line, "ThermalHeadroom=0.95" in line && "CPUTemp=101" in line && "THROTTLED" in line)
     }
 }

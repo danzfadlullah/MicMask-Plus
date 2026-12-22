@@ -75,20 +75,20 @@ object ShellAudioRecord {
             }
             runCatching { rec?.release() }
             builderErr = r.exceptionOrNull()?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "state=${rec?.state}"
-            log('W', "常规 AudioRecord 失败（src=$source）：$builderErr，改走 native_setup 兜底")
+            log('W', "Regular AudioRecord failed (src=$source): $builderErr; falling back to native_setup")
         } else {
-            log('I', "已开启「兼容录音」，跳过常规 AudioRecord，直接走 native_setup")
+            log('I', "Compat recording enabled; skipping regular AudioRecord, going straight to native_setup")
         }
         return try {
             val (rec, path) = viaNativeSetup(source, sampleRate, bufBytes)
             lastPath = path
-            log('I', "AudioRecord 兜底成功：$path session=${rec.audioSessionId}")
+            log('I', "AudioRecord fallback succeeded: $path session=${rec.audioSessionId}")
             Result(rec, path, "")
         } catch (t: Throwable) {
             val e = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
             val msg = "${e.javaClass.simpleName}: ${e.message}"
             lastPath = "Failed"
-            log('E', "native_setup 兜底也失败：$msg")
+            log('E', "native_setup fallback also failed: $msg")
             Result(null, lastPath, listOf(builderErr.takeIf { it.isNotEmpty() }?.let { "builder=$it" }, "native=$msg").filterNotNull().joinToString("; "))
         }
     }

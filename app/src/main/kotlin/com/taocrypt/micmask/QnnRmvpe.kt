@@ -240,7 +240,7 @@ object QnnRmvpe {
         val arch = QnnPack.deviceArch() ?: return null
         val base = File(src.parentFile, src.name.removeSuffix(".onnx") + ".qnnrmv${t}_${arch}_${QnnPack.VERSION}")
         val meta = File(base.path + ".json")
-        if (!MtkVocoder.crashEnter(base, meta, "骁龙 NPU 音高")) return null
+        if (!MtkVocoder.crashEnter(base, meta, "Snapdragon NPU pitch")) return null
         try { return openBody(env, dir, src, t, base, meta, mels, frames, ref, mkTail, closeTail) } finally { MtkVocoder.crashExit(base) }
     }
 
@@ -257,26 +257,26 @@ object QnnRmvpe {
             return null
         }
         if (!tailF.isFile || tailF.length() == 0L) {
-            try { MtkVocoder.atomicWrite(tailF) { MtkRmvpe.writeTail(src, t, it) } } catch (e: Throwable) { return bad("写尾段失败", e) }
+            try { MtkVocoder.atomicWrite(tailF) { MtkRmvpe.writeTail(src, t, it) } } catch (e: Throwable) { return bad("failed to write the tail", e) }
         }
         var genMs = 0L
         if (!ctx.isFile || ctx.length() == 0L) {
             val t0 = System.nanoTime()
-            val nNodes = try { writeHead(src, t, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("写图失败", e) }
+            val nNodes = try { writeHead(src, t, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("failed to write the graph", e) }
             L.i("Snapdragon NPU pitch: wrote out ${headF.name} ($nNodes nodes, weights ${dataF.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
             val tmp = File(ctx.path + ".tmp"); tmp.delete()
             try { env.createSession(headF.absolutePath, opts(dir, tmp)).close() } catch (e: Throwable) {
-                tmp.delete(); headF.delete(); dataF.delete(); return bad("生成 QNN 上下文失败（$soc）", e)
+                tmp.delete(); headF.delete(); dataF.delete(); return bad("failed to generate the QNN context ($soc)", e)
             }
-            if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("没生成 QNN 上下文文件") }
+            if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("the QNN context file was not generated") }
             genMs = (System.nanoTime() - t0) / 1_000_000
             val sum = QnnHubert.ctxSummaryOf(ctx)
             L.i("Snapdragon NPU pitch: generated QNN context ${ctx.name} (${ctx.length() shr 20} MB, ${genMs}ms); $sum")
             headF.delete()
             // When everything reached the NPU the intermediate weights are no longer needed; CPU-resident nodes still read .data
-            if (Regex("CPU 节点 0 个").containsMatchIn(sum)) dataF.delete()
+            if (Regex("CPU nodes: 0").containsMatchIn(sum)) dataF.delete()
         }
-        val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("尾段（GRU）建会话失败", e) }
+        val tail = try { mkTail(tailF) } catch (e: Throwable) { tailF.delete(); return bad("failed to create the tail (GRU) session", e) }
         val t1 = System.nanoTime()
         val head = try { env.createSession(ctx.absolutePath, opts(dir, null)) } catch (e: Throwable) {
             closeTail(tail); L.e("Snapdragon NPU pitch: failed to load from cache, deleting the cache to rebuild next time", e); ctx.delete(); dataF.delete(); return null
@@ -286,16 +286,16 @@ object QnnRmvpe {
         val runMs = try {
             val x = mels.first(); rm.run(x)
             List(3) { val a = System.nanoTime(); rm.run(x); (System.nanoTime() - a) / 1e6 }.sorted()[1]
-        } catch (e: Throwable) { rm.close(); return bad("试跑失败（$soc）${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
-        rm.desc = "骁龙 NPU（QNN ${QnnPack.VERSION} HTP）fp16 · $soc · T=$t · " + (if (genMs > 0) "首次生成 ${genMs}ms" else "从缓存加载 ${loadMs}ms") +
-            " · 单次（含 CPU 尾段）%.1fms".format(runMs)
+        } catch (e: Throwable) { rm.close(); return bad("trial run failed ($soc)${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
+        rm.desc = "Snapdragon NPU (QNN ${QnnPack.VERSION} HTP) fp16 · $soc · T=$t · " + (if (genMs > 0) "first generation ${genMs}ms" else "loaded from cache ${loadMs}ms") +
+            " · per-run (incl. CPU tail) %.1fms".format(runMs)
         L.i("Snapdragon NPU pitch: ${rm.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try { mels.map { x -> cosine(ref(x), rm.run(x), frames).also { each += "%.4f".format(it) } }.average() }
-                catch (e: Throwable) { rm.close(); return bad("校验出错", e) }
+                catch (e: Throwable) { rm.close(); return bad("check error", e) }
             val ok = cos >= CHECK_COS
-            val why = "与 CPU 版 salience 平均余弦 ${"%.4f".format(cos)}（${mels.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
+            val why = "Mean salience cosine vs the CPU version ${"%.4f".format(cos)} (${mels.size} groups ${each.joinToString("/")}, threshold $CHECK_COS)"
             L.i("Snapdragon NPU pitch check: $why → ${if (ok) "passed" else "failed"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { rm.close(); ctx.delete(); dataF.delete(); return null }

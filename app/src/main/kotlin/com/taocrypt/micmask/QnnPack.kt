@@ -95,12 +95,12 @@ object QnnPack {
 
     /** Verify dir's components one by one (existence + SHA-256); null when all match, otherwise the first problem (for logs / exceptions) */
     fun verifyFiles(dir: File, names: List<String>, hashes: Map<String, String?> = SHA256): String? {
-        if (!dir.isDirectory) return "目录不存在：${dir.path}"
+        if (!dir.isDirectory) return "Directory does not exist: ${dir.path}"
         for (n in names) {
             val f = File(dir, n)
-            if (!f.isFile) return "缺少 $n"
-            val h = runCatching { sha256(f) }.getOrElse { return "读取 $n 失败：$it" }
-            if (h != hashes[n]) return "$n 校验不符（$h）"
+            if (!f.isFile) return "Missing $n"
+            val h = runCatching { sha256(f) }.getOrElse { return "Failed to read $n: $it" }
+            if (h != hashes[n]) return "$n checksum mismatch ($h)"
         }
         return null
     }
@@ -121,7 +121,7 @@ object QnnPack {
 
     /** Directory status (for logs) */
     fun dirState(dir: File, storageState: String) =
-        "目录 ${dir.path} 存在=${dir.isDirectory} 上级存在=${dir.parentFile?.isDirectory} 外部存储=$storageState"
+        "Directory ${dir.path} exists=${dir.isDirectory} parent exists=${dir.parentFile?.isDirectory} external storage=$storageState"
 
     /**
      * Create the directory and get the real reason: use java.nio Files.createDirectories (failures throw with reasons, mkdirs returns only false).

@@ -365,7 +365,7 @@ object MtkHubert {
         if (!MtkVocoder.supported) return null
         val base = baseOf(src, dim)
         val meta = File(base.path + ".json")
-        if (!MtkVocoder.crashEnter(base, meta, "天玑 NPU HuBERT")) return null
+        if (!MtkVocoder.crashEnter(base, meta, "Dimensity NPU HuBERT")) return null
         try { return openBody(src, dim, base, meta, samples, ref) } finally { MtkVocoder.crashExit(base) }
     }
 
@@ -383,46 +383,46 @@ object MtkHubert {
         var writeMs = 0L
         if (!tfl.isFile || tfl.length() == 0L) {
             val t0 = System.nanoTime()
-            val nOps = try { writeTflite(src, dim == 256, tfl) } catch (e: Throwable) { tfl.delete(); return bad("写图失败", e) }
+            val nOps = try { writeTflite(src, dim == 256, tfl) } catch (e: Throwable) { tfl.delete(); return bad("Failed to write the graph", e) }
             writeMs = (System.nanoTime() - t0) / 1_000_000
             L.i("Dimensity NPU HuBERT: wrote out ${tfl.name} (${tfl.length() shr 20} MB, $nOps ops, ${writeMs}ms)")
             cache.deleteRecursively()
         }
-        MtkVocoder.cacheGuard(cache, "天玑 NPU HuBERT")
+        MtkVocoder.cacheGuard(cache, "Dimensity NPU HuBERT")
         cache.mkdirs()
         val fresh = cache.listFiles().isNullOrEmpty()
         runCatching { android.system.Os.setenv("TMPDIR", File(cache.parentFile, ".npu_tmp").apply { mkdirs() }.absolutePath, true) }
         val t1 = System.nanoTime()
-        val held = MtkVocoder.loadGate(fresh, "天玑 NPU HuBERT")
+        val held = MtkVocoder.loadGate(fresh, "Dimensity NPU HuBERT")
         val opts = mapOf(Environment.Option.DispatchLibraryDir to lib, Environment.Option.CompilerPluginLibraryDir to lib)
         val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { MtkVocoder.unloadGate(held); L.e("Dimensity NPU HuBERT: LiteRT environment creation failed", e); return null }
         val m = try { CompiledModel.create(tfl.path, CompiledModel.Options(Accelerator.NPU), env) } catch (e: Throwable) { MtkVocoder.unloadGate(held);
-            runCatching { env.close() }; cache.deleteRecursively(); return bad("建模型失败（$soc）", e)
+            runCatching { env.close() }; cache.deleteRecursively(); return bad("Failed to create the model ($soc)", e)
         }
         MtkVocoder.unloadGate(held)
         val loadMs = (System.nanoTime() - t1) / 1_000_000
         val cacheMb = (cache.walkTopDown().filter { it.isFile }.sumOf { it.length() } shr 20)
-        val hub = try { Hub(env, m, dim, "") } catch (e: Throwable) { runCatching { m.close() }; runCatching { env.close() }; return bad("建输入输出缓冲失败", e) }
+        val hub = try { Hub(env, m, dim, "") } catch (e: Throwable) { runCatching { m.close() }; runCatching { env.close() }; return bad("Failed to create input/output buffers", e) }
         val runMs = try {
             val x = samples.first(); hub.run(x)
             List(3) { val a = System.nanoTime(); hub.run(x); (System.nanoTime() - a) / 1e6 }.sorted()[1]
-        } catch (e: Throwable) { hub.close(); cache.deleteRecursively(); return bad("试跑失败（$soc）", e) }
-        hub.desc = "天玑 NPU（LiteRT ${MtkVocoder.VERSION.substringAfter('-')}）fp16 · $soc · ${if (dim == 256) "v1" else "v2"} · " +
-            (if (fresh) "首次编译 ${loadMs}ms" else "从缓存加载 ${loadMs}ms") + " · 缓存 $cacheMb MB · 单次 %.1fms".format(runMs) +
-            (if (writeMs > 0) " · 写图 ${writeMs}ms" else "")
+        } catch (e: Throwable) { hub.close(); cache.deleteRecursively(); return bad("Trial run failed ($soc)", e) }
+        hub.desc = "Dimensity NPU (LiteRT ${MtkVocoder.VERSION.substringAfter('-')}) fp16 · $soc · ${if (dim == 256) "v1" else "v2"} · " +
+            (if (fresh) "first compile ${loadMs}ms" else "loaded from cache ${loadMs}ms") + " · cache $cacheMb MB · per-run %.1fms".format(runMs) +
+            (if (writeMs > 0) " · graph write ${writeMs}ms" else "")
         L.i("Dimensity NPU HuBERT: ${hub.desc}")
         if (mj == null) {
             val each = ArrayList<String>()
             val vals = try {
                 samples.map { x -> cosine(ref(x), hub.run(x), dim).also { each += "%.4f".format(it) } }
-            } catch (e: Throwable) { hub.close(); return bad("校验出错", e) }
+            } catch (e: Throwable) { hub.close(); return bad("Verification error", e) }
             // mtknpu10：satu sampel bisa jatuh di bagian kalimat berenergi rendah (embedding tidak stabil
             // antar kuantisasi), jadi pakai median + batas bawah supaya keluaran rusak tetap tertolak.
             val sorted = vals.sorted()
             val median = sorted[sorted.size / 2]
             val min = sorted.first()
             val ok = median >= CHECK_COS && min >= 0.75
-            val why = "与 CPU 版余弦中位数 ${"%.4f".format(median)}（min ${"%.4f".format(min)}，${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
+            val why = "Cosine median vs the CPU version ${"%.4f".format(median)} (min ${"%.4f".format(min)}, ${samples.size} groups ${each.joinToString("/")}, threshold $CHECK_COS)"
             L.i("Dimensity NPU HuBERT check: $why → ${if (ok) "passed" else "failed"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", median).put("min", min).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { hub.close(); cache.deleteRecursively(); tfl.delete(); return null }

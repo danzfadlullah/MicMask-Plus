@@ -573,7 +573,7 @@ private fun LinkAdvanced(st: UiState) {
                 val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
                     if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && overlayPending) {
                         overlayPending = false
-                        if (com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "从授权页返回")) { LinkHub.setOverlay(true); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
+                        if (com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "returned from authorization page")) { LinkHub.setOverlay(true); com.taocrypt.micmask.link.LinkOverlayService.sync(ctxA) }
                         else toast(ctxA, tr("Overlay permission still not detected: allow MicMask to \"Display over other apps\" in system settings"))
                     }
                 }
@@ -581,7 +581,7 @@ private fun LinkAdvanced(st: UiState) {
                 onDispose { lifeOwner.lifecycle.removeObserver(obs) }
             }
             SwitchPreference(checked = ls.overlay, onCheckedChange = { on ->
-                if (on && !com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "打开性能悬浮窗")) {
+                if (on && !com.taocrypt.micmask.link.OverlayPerm.granted(ctxA, "open performance overlay")) {
                     toast(ctxA, tr("Allow MicMask to display over other apps, then turn this on again"))
                     overlayPending = true
                     runCatching { ctxA.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctxA.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

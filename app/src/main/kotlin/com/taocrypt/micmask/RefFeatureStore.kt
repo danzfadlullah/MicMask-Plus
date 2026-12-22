@@ -43,10 +43,10 @@ object RefFeatureStore {
     val EMOTIONS = listOf("joy", "sad", "angry", "calm")
 
     val LABELS = mapOf(
-        "joy" to "高兴",
-        "sad" to "悲伤",
-        "angry" to "生气",
-        "calm" to "平淡",
+        "joy" to "Happy",
+        "sad" to "Sad",
+        "angry" to "Angry",
+        "calm" to "Calm",
     )
 
     /** Text of each emotion's reference audio (used as ref_text at synthesis time, affecting prosody alignment) */

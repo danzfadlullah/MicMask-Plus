@@ -40,10 +40,10 @@ internal object PthInstall {
         // otherwise recover at publish's start keeps failing, every later voice/timbre import fails, and startup warns every time (alpha.4 real-device logs)
         val voice = if (marker.isFile) runCatching { marker.readText() }.getOrNull() else null
         if (voice == null || !voiceId.matches(voice)) {
-            discard(ready, "音色标记${if (voice == null) "缺失 / 读不了" else "无效（$voice）"}", log); return
+            discard(ready, "Voice marker ${if (voice == null) "missing / unreadable" else "invalid ($voice)"}", log); return
         }
         val bad = incomplete(dir, ready, voice)
-        if (bad != null) { discard(ready, "voice=$voice 缺少 $bad", log); return }
+        if (bad != null) { discard(ready, "voice=$voice missing $bad", log); return }
         for (suffix in suffixes) {
             val name = voice + suffix
             val src = File(ready, name)
@@ -52,7 +52,7 @@ internal object PthInstall {
             check(dst.isFile && dst.length() > 0) { "Missing the converted model $name" }
         }
         // The model is already in the internal directory; a same-name stale external copy that cannot be deleted (external-directory ownership messed up, etc., EACCES) logs one line only and does not fail the whole install
-        for (suffix in suffixes) dropExternal(dir, external, voice + suffix, "pth 安装", log, del)
+        for (suffix in suffixes) dropExternal(dir, external, voice + suffix, "pth install", log, del)
         Files.delete(marker.toPath())
         Files.delete(ready.toPath())
     }
@@ -68,8 +68,8 @@ internal object PthInstall {
             val name = voice + suffix
             val inReady = File(ready, name).let { it.isFile && it.length() > 0 }
             if (inReady) { moved = false; continue }
-            if (!moved) return "$name（ready 里缺这一档，另一档仍在 ready）"
-            if (!File(dir, name).let { it.isFile && it.length() > 0 }) return "$name（ready 与内部目录都没有）"
+            if (!moved) return "$name (missing this tier in ready, the other tier is still in ready)"
+            if (!File(dir, name).let { it.isFile && it.length() > 0 }) return "$name (in neither ready nor the internal directory)"
         }
         return null
     }
@@ -80,7 +80,7 @@ internal object PthInstall {
         val gone = ready.deleteRecursively()
         val aside = if (gone) null else File(ready.parentFile, ".pth-stale-${System.nanoTime()}")
         val moved = aside != null && runCatching { Files.move(ready.toPath(), aside.toPath(), ATOMIC_MOVE); true }.getOrDefault(false)
-        val tail = if (gone) "" else if (moved) "；目录删不掉，已改名为 ${aside?.name}" else "；目录删不掉也改不了名"
+        val tail = if (gone) "" else if (moved) "; directory could not be deleted, renamed to ${aside?.name}" else "; directory could not be deleted or renamed"
         log("pth install: leftover incomplete pending install, discarded ($why; leftover files: ${left.ifEmpty { "none" }})$tail")
         check(gone || moved) { "Leftover pending install cannot be deleted: ${ready.path}" }
     }

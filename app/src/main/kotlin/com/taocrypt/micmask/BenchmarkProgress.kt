@@ -52,15 +52,15 @@ object BenchmarkProgress {
 
     fun stageLabel(snap: Snapshot, trFn: (String, Array<out Any?>) -> String): String = when (snap.phase) {
         "anchors", "discovered", "baseline", "alternatives" ->
-            trFn("初筛测速 {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
+            trFn("Quick screening {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
         "replay" ->
-            trFn("人声回放验证 {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
+            trFn("Voice playback test {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
         "confirm" ->
-            trFn("确认最佳配置 {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
+            trFn("Confirming best config {0}/{1}", arrayOf(snap.done.coerceAtMost(snap.total), snap.total))
         "done" ->
-            trFn("测速完成", emptyArray())
+            trFn("Benchmark finished", emptyArray())
         else ->
-            trFn("准备测速…", emptyArray())
+            trFn("Preparing benchmark...", emptyArray())
     }
 }
 

@@ -363,7 +363,7 @@ object QnnVocoder {
             } catch (e: Throwable) {
                 ctx.delete()
                 L.e("NPU vocoder: failed to generate QNN context", e)
-                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "生成失败：${e.message?.take(160)}").toString())
+                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "Generation failed: ${e.message?.take(160)}").toString())
                 return null
             } finally { g.delete() }
             genMs = (System.nanoTime() - t0) / 1_000_000
@@ -375,7 +375,7 @@ object QnnVocoder {
             L.e("NPU vocoder: failed to load from cache, deleting cache to rebuild next time", e); ctx.delete(); return null
         }
         val loadMs = (System.nanoTime() - t1) / 1_000_000
-        val dec = Dec(env, s, sp, t, hasCond, "QNN HTP fp16 $arch · T=$t · 加载 ${loadMs}ms${if (genMs > 0) " · 首次编译 ${genMs}ms" else ""}")
+        val dec = Dec(env, s, sp, t, hasCond, "QNN HTP fp16 $arch · T=$t · load ${loadMs}ms${if (genMs > 0) " · first compile ${genMs}ms" else ""}")
         if (!samples.isNullOrEmpty() && ref != null && (!meta.isFile || recheck) && verdicts[base.path] == null) {
             val each = ArrayList<String>()
             val snr = runCatching {
@@ -392,7 +392,7 @@ object QnnVocoder {
             if (snr == null || snr.isNaN()) { dec.close(); return null }   // On error record no conclusion
             // When re-judging an old gray-zone conclusion, do not take the old "unavailable" as the hysteresis prior state (that conclusion came from random input), judge by new thresholds only
             val ok = verdict(snr, if (recheck) null else prevOk)
-            val why = "与 fp32 原生声码器 SNR ${"%.1f".format(snr)} dB（${samples.size} 组固定样本 ${each.joinToString("/")}；启用 ≥$CHECK_SNR_DB，禁用 <$FAIL_SNR_DB）"
+            val why = "SNR vs the fp32 native vocoder ${"%.1f".format(snr)} dB (${samples.size} fixed sample groups ${each.joinToString("/")}; enabled ≥$CHECK_SNR_DB, disabled <$FAIL_SNR_DB)"
             L.i("NPU vocoder verification: $why → ${if (ok) "pass" else "fail"}")
             meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("snr", snr).put("rule", RULE)
                 .put("arch", arch).put("qnn", QnnPack.VERSION).toString())

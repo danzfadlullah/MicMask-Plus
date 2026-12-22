@@ -157,13 +157,13 @@ object QnnHubert {
     fun qnnErrName(msg: String?): String {
         val c = Regex("Error code: (\\d+)").find(msg ?: return "")?.groupValues?.get(1)?.toIntOrNull() ?: return ""
         return when (c) {
-            6031 -> "QNN_GRAPH_ERROR_ABORTED（执行被中止）"
-            6033 -> "QNN_GRAPH_ERROR_TIMED_OUT（执行超时，推断：图被切成很多个 QNN 分区、HTP 在后面的分区上超时或被占用）"
+            6031 -> "QNN_GRAPH_ERROR_ABORTED (aborted)"
+            6033 -> "QNN_GRAPH_ERROR_TIMED_OUT (execution timed out; likely the graph is split into many QNN partitions and the HTP times out or is busy on later partitions)"
             6004 -> "QNN_GRAPH_ERROR_INVALID_TENSOR"
             6020 -> "QNN_GRAPH_ERROR_CREATE_FAILED"
             6022 -> "QNN_GRAPH_ERROR_FINALIZE_FAILED"
             6039 -> "QNN_GRAPH_ERROR_INVALID_CONTEXT"
-            in 6000..6999 -> "QNN 图错误 $c"
+            in 6000..6999 -> "QNN graph error $c"
             else -> ""
         }
     }
@@ -175,15 +175,15 @@ object QnnHubert {
     internal fun ctxSummaryOf(f: File): String = ctxSummary(f)
     private fun ctxSummary(f: File): String = runCatching {
         val b = f.readBytes()
-        val gf = fields(b, 0, b.size).firstOrNull { it.num == 7 && it.wire == 2 } ?: return "没有 graph"
+        val gf = fields(b, 0, b.size).firstOrNull { it.num == 7 && it.wire == 2 } ?: return "no graph"
         val ops = HashMap<String, Int>()
         for (x in fields(b, gf.vStart, gf.vEnd)) if (x.num == 1 && x.wire == 2) {
             val op = fields(b, x.vStart, x.vEnd).firstOrNull { it.num == 4 }?.let { str(b, it) } ?: "?"
             ops[op] = (ops[op] ?: 0) + 1
         }
         val ep = ops.remove("EPContext") ?: 0
-        "QNN 分区 $ep 个，CPU 节点 ${ops.values.sum()} 个${if (ops.isNotEmpty()) "（" + ops.entries.sortedByDescending { it.value }.take(8).joinToString(" ") { "${it.key}×${it.value}" } + "）" else ""}"
-    }.getOrElse { "读取失败：${it.javaClass.simpleName}" }
+        "QNN partitions: $ep, CPU nodes: ${ops.values.sum()}${if (ops.isNotEmpty()) " (" + ops.entries.sortedByDescending { it.value }.take(8).joinToString(" ") { "${it.key}×${it.value}" } + ")" else ""}"
+    }.getOrElse { "Read failed: ${it.javaClass.simpleName}" }
 
     fun open(env: OrtEnvironment, dir: File, src: File, n: Int, ref: OrtSession, outName: String): OrtSession? {
         val arch = QnnPack.deviceArch() ?: return null
@@ -205,7 +205,7 @@ object QnnHubert {
                 val c = rewrite(src, g)
                 L.i("NPU HuBERT: rewrote $c dynamic-quantization matmuls (${g.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
                 env.createSession(g.absolutePath, opts(dir, ctx, n)).close()
-            } catch (e: Throwable) { ctx.delete(); return fail("生成 QNN 上下文失败", e) } finally { g.delete() }
+            } catch (e: Throwable) { ctx.delete(); return fail("failed to generate the QNN context", e) } finally { g.delete() }
             genMs = (System.nanoTime() - t0) / 1_000_000
             L.i("NPU HuBERT: generated QNN context ${ctx.name} (${ctx.length() shr 10} KB, ${genMs}ms); ${ctxSummary(ctx)}")
         }
@@ -225,10 +225,10 @@ object QnnHubert {
                     sum += ab / kotlin.math.sqrt(aa * b2 + 1e-30); m++
                 }
                 sum / maxOf(m, 1)
-            }.onFailure { L.e("NPU HuBERT check error ${qnnErrName(it.message)}", it); markBad(src, "校验出错：${qnnErrName(it.message).ifEmpty { it.message ?: it.javaClass.simpleName }}") }.getOrNull()
+            }.onFailure { L.e("NPU HuBERT check error ${qnnErrName(it.message)}", it); markBad(src, "check error: ${qnnErrName(it.message).ifEmpty { it.message ?: it.javaClass.simpleName }}") }.getOrNull()
             if (cos == null || cos.isNaN()) { s.close(); return null }
             val ok = cos >= CHECK_COS
-            val why = "与 CPU 版平均余弦相似度 ${"%.4f".format(cos)}（阈值 $CHECK_COS）"
+            val why = "Mean cosine similarity vs the CPU version ${"%.4f".format(cos)} (threshold $CHECK_COS)"
             L.i("NPU HuBERT check: $why → ${if (ok) "passed" else "failed"}")
             meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).toString())
             if (!ok) { s.close(); ctx.delete(); return null }

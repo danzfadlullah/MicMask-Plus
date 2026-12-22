@@ -42,7 +42,7 @@ internal object Ui {
     private fun showBlock(activity: Activity, n: Notice) {
         val b = AlertDialog.Builder(activity).setTitle(title(n)).setView(content(activity, n.body, n.image)).setCancelable(false)
         n.buttons.firstOrNull { it.url != null }?.let { x -> b.setNegativeButton(x.text) { _, _ -> Beacon.reportNoticeClick(n, x.text); openUrl(activity, x.url!!) } }
-        b.setPositiveButton("退出") { _, _ -> activity.finishAffinity() }
+        b.setPositiveButton("Exit") { _, _ -> activity.finishAffinity() }
         b.setOnDismissListener { if (!activity.isFinishing) activity.window.decorView.post { showBlock(activity, n) } }
         b.show().setCanceledOnTouchOutside(false)
         Beacon.markNoticeShown(n)
@@ -50,7 +50,7 @@ internal object Ui {
 
     /** Forced reading: cannot be dismissed; disappears only after tapping "I have read it" once the countdown ends */
     private fun showAck(activity: Activity, n: Notice, rest: List<Notice>) {
-        val ok = n.buttons.firstOrNull()?.text ?: "我已阅读"
+        val ok = n.buttons.firstOrNull()?.text ?: "I have read it"
         val b = AlertDialog.Builder(activity).setTitle(title(n)).setView(content(activity, n.body, n.image)).setCancelable(false)
             .setPositiveButton(ok) { _, _ ->
                 Beacon.markNoticeAcked(n)
@@ -68,7 +68,7 @@ internal object Ui {
                 override fun run() {
                     if (!d.isShowing) return
                     if (left <= 0) { btn.text = ok; btn.isEnabled = true; return }
-                    btn.text = "$ok（$left）"; left--; btn.postDelayed(this, 1000)
+                    btn.text = "$ok ($left)"; left--; btn.postDelayed(this, 1000)
                 }
             }
             tick.run()
@@ -80,19 +80,19 @@ internal object Ui {
         if (activity.isFinishing) return
         val d = AlertDialog.Builder(activity).setTitle(b.title.ifBlank { null }).setView(content(activity, b.popup, null))
         if (b.url != null) {
-            d.setPositiveButton(b.button.ifBlank { "前往" }) { _, _ -> openUrl(activity, b.url) }
-            d.setNegativeButton("关闭", null)
+            d.setPositiveButton(b.button.ifBlank { "Go" }) { _, _ -> openUrl(activity, b.url) }
+            d.setNegativeButton("Close", null)
         } else d.setPositiveButton(android.R.string.ok, null)
         d.show()
     }
 
-    private val KIND = mapOf("important" to ("重要公告" to 0xFF2F6FEB.toInt()), "risk" to ("风险提醒" to 0xFFD1242F.toInt()), "event" to ("活动通知" to 0xFFBF8700.toInt()))
+    private val KIND = mapOf("important" to ("Important notice" to 0xFF2F6FEB.toInt()), "risk" to ("Risk alert" to 0xFFD1242F.toInt()), "event" to ("Event notice" to 0xFFBF8700.toInt()))
 
     /** Prefix non-normal notices with a colored type label before the title */
     private fun title(n: Notice): CharSequence {
         val k = KIND[n.kind] ?: return n.title
         return SpannableStringBuilder().apply {
-            append("【${k.first}】", ForegroundColorSpan(k.second), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append("[${k.first}]", ForegroundColorSpan(k.second), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(StyleSpan(android.graphics.Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             append(n.title)
         }
@@ -117,22 +117,22 @@ internal object Ui {
 
     fun showUpdate(activity: Activity, u: Update, onSkip: () -> Unit) {
         if (activity.isFinishing) return
-        val title = "发现新版本 ${u.versionName}" + (u.size?.let { "（%.1f MB）".format(it / 1048576.0) } ?: "")
+        val title = "New version ${u.versionName}" + (u.size?.let { " (%.1f MB)".format(it / 1048576.0) } ?: "")
         val b = AlertDialog.Builder(activity).setTitle(title).setView(body(activity, u.changelog.ifBlank { " " })).setCancelable(!u.force)
         val mirrors = u.mirrors
         val go = { m: Mirror -> Beacon.track("\$update_click", mapOf("to" to u.versionCode, "mirror" to m.name)); openUrl(activity, m.url) }
         if (mirrors.size <= 1) {
-            mirrors.firstOrNull()?.let { m -> b.setPositiveButton("下载") { _, _ -> go(m) } }
+            mirrors.firstOrNull()?.let { m -> b.setPositiveButton("Download") { _, _ -> go(m) } }
         } else {
-            b.setPositiveButton("下载") { _, _ ->
-                AlertDialog.Builder(activity).setTitle("选择下载地址")
+            b.setPositiveButton("Download") { _, _ ->
+                AlertDialog.Builder(activity).setTitle("Select download address")
                     .setItems(mirrors.map { it.name }.toTypedArray()) { _, i -> go(mirrors[i]) }
                     .setCancelable(!u.force).show()
             }
         }
         if (!u.force) {
-            b.setNegativeButton("稍后", null)
-            b.setNeutralButton("跳过此版本") { _, _ -> onSkip() }
+            b.setNegativeButton("Later", null)
+            b.setNeutralButton("Skip this version") { _, _ -> onSkip() }
         }
         val d = b.show()
         if (u.force) d.setCanceledOnTouchOutside(false)

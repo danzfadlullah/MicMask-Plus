@@ -42,7 +42,7 @@ object EchoPolicy {
     /** AudioPlaybackConfiguration.PLAYER_STATE_STARTED */
     const val PLAYER_STARTED = 2
 
-    enum class Out(val label: String) { SPEAKER("扬声器"), EARPIECE("听筒"), WIRED("有线"), BT("蓝牙"), USB("USB"), OTHER("其他"), UNKNOWN("未知") }
+    enum class Out(val label: String) { SPEAKER("Speaker"), EARPIECE("Earpiece"), WIRED("Wired"), BT("Bluetooth"), USB("USB"), OTHER("Other"), UNKNOWN("Unknown") }
 
     fun outKind(type: Int): Out = when (type) {
         T_SPEAKER, T_SPEAKER_SAFE -> Out.SPEAKER

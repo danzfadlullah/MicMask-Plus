@@ -12,7 +12,7 @@ object Dirs {
         if (dir.isDirectory) return null
         return try {
             java.nio.file.Files.createDirectories(dir.toPath())
-            if (dir.isDirectory) null else "createDirectories 未报错但目录仍不存在"
+            if (dir.isDirectory) null else "createDirectories returned without error but the directory still does not exist"
         } catch (t: Throwable) {
             if (dir.isDirectory) null else "${t.javaClass.simpleName}: ${t.message}"
         }
@@ -24,8 +24,8 @@ object Dirs {
      */
     fun extOrInternal(ext: File, internal: File, what: String, log: (String) -> Unit = { L.w(it) }): File {
         val why = mkdirsWhy(ext) ?: return ext
-        log("$what：外部目录 ${ext.path} 建不出（$why），改用内部目录 ${internal.path}")
-        mkdirsWhy(internal)?.let { log("$what：内部目录 ${internal.path} 也建不出（$it）") }
+        log("$what: could not create external directory ${ext.path} ($why), falling back to internal directory ${internal.path}")
+        mkdirsWhy(internal)?.let { log("$what: could not create internal directory ${internal.path} either ($it)") }
         return internal
     }
 }

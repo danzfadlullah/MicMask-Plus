@@ -29,6 +29,6 @@ class ModelDirDiagTest {
 
     @Test fun detailLine() {
         val d = ModelDirDiag.detail("/data/local/tmp/micmask-models", ModelDirDiag.Kind.LINK_DANGLING, ModelDirDiag.Kind.DIR, "ENOENT", 2000, "/sdcard/x")
-        assertTrue(d.contains("失效软链接")); assertTrue(d.contains("→ /sdcard/x")); assertTrue(d.contains("ENOENT")); assertTrue(d.contains("uid 2000"))
+        assertTrue(d.contains("Broken symlink")); assertTrue(d.contains("→ /sdcard/x")); assertTrue(d.contains("ENOENT")); assertTrue(d.contains("process uid 2000"))
     }
 }

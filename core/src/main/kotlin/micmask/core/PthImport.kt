@@ -272,7 +272,7 @@ object PthImport {
               tmp: File, out: File, threads: Int = 4, progress: (String, Float) -> Unit = { _, _ -> }) {
         val dims = plan.recipe.associate { it.name to it.dims }
         // 1) fp32 + intermediate outputs
-        progress("拼装 fp32", 0f)
+        progress("Assembling fp32", 0f)
         tmp.outputStream().buffered(1 shl 20).use { o ->
             o.write(tplF32.readBytes())
             for ((n, a) in w) o.write(initMsg(n, FLOAT, dims.getValue(n), f32(a)))
@@ -284,7 +284,7 @@ object PthImport {
             env.createSession(tmp.absolutePath, so).use { s ->
                 val want = plan.acts.toSet()
                 for (i in cal.phone.indices) {
-                    progress("校准 ${i + 1}/${cal.phone.size}", 0.1f + 0.7f * i / cal.phone.size)
+                    progress("Calibrating ${i + 1}/${cal.phone.size}", 0.1f + 0.7f * i / cal.phone.size)
                     val ins = mapOf(
                         "phone" to OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(cal.phone[i]), longArrayOf(1, 100, emb.toLong())),
                         "pitch" to OnnxTensor.createTensor(env, java.nio.LongBuffer.wrap(cal.pitch[i]), longArrayOf(1, 100)),
@@ -304,7 +304,7 @@ object PthImport {
         }
         tmp.delete()
         // 2) QDQ: activations uint8 asymmetric (MinMax), weights int8 per-channel symmetric, biases int32 = activation scale x weight scale
-        progress("量化", 0.85f)
+        progress("Quantizing", 0.85f)
         val aScale = HashMap<String, Float>(); val wScale = HashMap<String, FloatArray>()
         out.outputStream().buffered(1 shl 20).use { o ->
             o.write(tplQdq.readBytes())
@@ -341,7 +341,7 @@ object PthImport {
                 o.write(initMsg(n + "_quantized_zero_point", INT32, dl, i32(IntArray(b.size))))
             }
         }
-        progress("完成", 1f)
+        progress("Done", 1f)
     }
 
     @Suppress("unused") private fun writeAll(o: OutputStream, vararg b: ByteArray) = b.forEach { o.write(it) }

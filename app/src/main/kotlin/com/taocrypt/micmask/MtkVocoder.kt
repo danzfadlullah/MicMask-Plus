@@ -305,7 +305,7 @@ object MtkVocoder {
         if (!supported) return null
         val stem = split.blob.name.removeSuffix(".mmvoc")
         val base = File(split.blob.parentFile, "$stem.mtk${t}_$VERSION")
-        if (!crashEnter(base, File(base.path + ".json"), "天玑 NPU 声码器")) return null
+        if (!crashEnter(base, File(base.path + ".json"), "Dimensity NPU vocoder")) return null
         try { return openBody(split, t, samples, ref) } finally { crashExit(base) }
     }
 
@@ -328,7 +328,7 @@ object MtkVocoder {
         // Marker content "count pid" (since mtknpu5 carries pid; the app clears by pid according to the last exit reason, see clearStaleMarks)
         val n = if (mark.isFile) runCatching { mark.readText().trim().split(' ')[0].toInt() }.getOrDefault(1) else 0
         if (n >= CRASH_LIMIT) {
-            val why = "连续 $n 次在编译 / 试跑 ${base.name} 时进程退出（多半是联发科 Neuron 编译器崩溃）· ${soc()}"
+            val why = "Process exited $n times in a row during compile / trial run of ${base.name} (most likely a MediaTek Neuron compiler crash) · ${soc()}"
             L.w("$what: $why; judged unavailable on this device, using CPU afterwards (delete ${meta.name} and ${crashFile(dir).name} to retry)")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", false).put("why", why).put("crash", true).put("soc", soc()).toString()) }
             runCatching { crashFile(dir).writeText(org.json.JSONObject().put("why", why).put("soc", soc()).put("ver", VERSION).toString()) }
@@ -412,18 +412,18 @@ object MtkVocoder {
             } catch (e: Throwable) {
                 tfl.delete()
                 L.e("Dimensity NPU vocoder: failed to write the graph", e)
-                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "写图失败：${e.message?.take(160)}").toString())
+                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "Failed to write the graph: ${e.message?.take(160)}").toString())
                 return null
             }
             cache.deleteRecursively()
             sp = QnnVocoder.parse(split.blob, weights = false)   // Discard weights right after writing; Dec keeps structure only
         }
-        cacheGuard(cache, "天玑 NPU 声码器")
+        cacheGuard(cache, "Dimensity NPU vocoder")
         cache.mkdirs()
         val fresh = cache.listFiles().isNullOrEmpty()
         runCatching { android.system.Os.setenv("TMPDIR", File(cache.parentFile, ".npu_tmp").apply { mkdirs() }.absolutePath, true) }
         val t1 = System.nanoTime()
-        val held = loadGate(fresh, "天玑 NPU 声码器")
+        val held = loadGate(fresh, "Dimensity NPU vocoder")
         val opts = mapOf(Environment.Option.DispatchLibraryDir to lib, Environment.Option.CompilerPluginLibraryDir to lib)
         val env = try { Environment.create(CacheCtx(cache), opts, true) } catch (e: Throwable) { unloadGate(held); L.e("Dimensity NPU vocoder: LiteRT environment creation failed (libDir=$lib)", e); return null }
         val acc = runCatching { env.getAvailableAccelerators().toString() }.getOrDefault("?")
@@ -442,11 +442,11 @@ object MtkVocoder {
                 dec.run(z, t, har, cond)
                 List(3) { val a = System.nanoTime(); dec.run(z, t, har, cond); (System.nanoTime() - a) / 1e6 }.sorted()[1]
             }.onFailure { L.e("Dimensity NPU vocoder: trial run failed ($soc)", it) }.getOrNull() ?: run { dec.close(); cache.deleteRecursively()
-                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "试跑失败").put("soc", soc).toString()); return null }
+                meta.writeText(org.json.JSONObject().put("ok", false).put("why", "Trial run failed").put("soc", soc).toString()); return null }
         }
-        dec.desc = "天玑 NPU（LiteRT ${VERSION.substringAfter('-')}）fp16 · $soc · T=$t · " +
-            (if (fresh) "首次编译 ${loadMs}ms" else "从缓存加载 ${loadMs}ms") + " · 缓存 ${cacheKb} KB" +
-            (runMs?.let { " · 单块 %.1fms".format(it) } ?: "") + (if (writeMs > 0) " · 写图 ${writeMs}ms" else "")
+        dec.desc = "Dimensity NPU (LiteRT ${VERSION.substringAfter('-')}) fp16 · $soc · T=$t · " +
+            (if (fresh) "first compile ${loadMs}ms" else "loaded from cache ${loadMs}ms") + " · cache ${cacheKb} KB" +
+            (runMs?.let { " · per-block %.1fms".format(it) } ?: "") + (if (writeMs > 0) " · graph write ${writeMs}ms" else "")
         L.i("Dimensity NPU vocoder: ${dec.desc}; accelerator $acc; libDir=$lib")
         if (!samples.isNullOrEmpty() && ref != null && !meta.isFile && verdicts[base.path] == null) {
             val each = ArrayList<String>()
@@ -463,7 +463,7 @@ object MtkVocoder {
             }.onFailure { L.e("Dimensity NPU vocoder verification error", it) }.getOrNull()
             if (snr == null || snr.isNaN()) { dec.close(); return null }
             val ok = QnnVocoder.verdict(snr, prevOk)
-            val why = "与 fp32 原生声码器 SNR ${"%.1f".format(snr)} dB（${samples.size} 组固定样本 ${each.joinToString("/")}）"
+            val why = "SNR ${"%.1f".format(snr)} dB vs the fp32 native vocoder (${samples.size} fixed-sample groups ${each.joinToString("/")})"
             L.i("Dimensity NPU vocoder verification: $why → ${if (ok) "pass" else "fail"}")
             meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("snr", snr).put("rule", RULE).put("soc", soc)
                 .put("ver", VERSION).put("runMs", runMs ?: -1.0).toString())

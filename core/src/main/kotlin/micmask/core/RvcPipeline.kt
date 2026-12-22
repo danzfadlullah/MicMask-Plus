@@ -102,7 +102,7 @@ class RvcPipeline(
         val cap = cfg.captureDebug
 
         // ---------- 1. HuBERT ----------
-        onProgress("HuBERT 特征", 0.03f)
+        onProgress("HuBERT features", 0.03f)
         var t = System.nanoTime()
         val feats = runHubert(audio16k)
         timings["hubert"] = (System.nanoTime() - t) / 1_000_000
@@ -111,7 +111,7 @@ class RvcPipeline(
         // ---------- 2. index retrieval blend ----------
         var cur = feats
         if (index != null && cfg.indexRate > 0f) {
-            onProgress("音色检索", 0.25f)
+            onProgress("Voice retrieval", 0.25f)
             t = System.nanoTime()
             cur = index.mix(cur, cfg.indexRate, cfg.topK)
             timings["index"] = (System.nanoTime() - t) / 1_000_000
@@ -129,7 +129,7 @@ class RvcPipeline(
         }
 
         // ---------- 4. RMVPE pitch ----------
-        onProgress("提取音高", 0.5f)
+        onProgress("Extracting pitch", 0.5f)
         t = System.nanoTime()
         val mel = Mel.logMel(audio16k)
         val tMel = System.nanoTime()
@@ -167,13 +167,13 @@ class RvcPipeline(
         if (cap) debug["feat_final"] = flatten(finalFeats)
 
         // ---------- 7. net_g chunked inference ----------
-        onProgress("合成波形", 0.6f)
+        onProgress("Synthesizing waveform", 0.6f)
         t = System.nanoTime()
         val out = runNetG(finalFeats, pitch, pitchf, cfg, tf)
         timings["netg"] = (System.nanoTime() - t) / 1_000_000
 
         timings["total"] = (System.nanoTime() - tStart) / 1_000_000
-        onProgress("完成", 1f)
+        onProgress("Done", 1f)
         if (cap) debug["elapsed_ms"] = timings["total"] ?: 0L
         return out
     }
@@ -285,7 +285,7 @@ class RvcPipeline(
             for (i in blocks.indices) {
                 val b = blocks[i]
                 results[i] = runNetGBlock(b.phone, b.pitch, b.pitchf, b.rnd, t0, d, cfg)
-                onProgress("合成波形", 0.6f + 0.38f * ((i + 1).toFloat() / blocks.size))
+                onProgress("Synthesizing waveform", 0.6f + 0.38f * ((i + 1).toFloat() / blocks.size))
             }
         } else {
             val pool = Executors.newFixedThreadPool(nThr) { r ->
@@ -300,7 +300,7 @@ class RvcPipeline(
                 for (f in futs) {
                     f.get()
                     done++
-                    onProgress("合成波形", 0.6f + 0.38f * (done.toFloat() / blocks.size))
+                    onProgress("Synthesizing waveform", 0.6f + 0.38f * (done.toFloat() / blocks.size))
                 }
             } finally {
                 pool.shutdown()
@@ -345,7 +345,7 @@ class RvcPipeline(
             debug["block_count"] = nblk
         }
 
-        onProgress("归一化", 0.99f)
+        onProgress("Normalizing", 0.99f)
         val out = FloatArray(total)
         var maxAbs = 1e-8f
         for (i in 0 until total) {

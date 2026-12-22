@@ -208,14 +208,14 @@ class AlkoveFocus(private val dir: File) {
                         val t0 = System.nanoTime()
                         val (out, ev) = l.push(fbuf, x.size)
                         cost = System.nanoTime() - t0
-                        for (e in ev) if (e is Event.Diag && e.code == "idle") L.m("聚焦：${if (e.data["asleep"] == true) "静音休眠" else "唤醒"}")
+                        for (e in ev) if (e is Event.Diag && e.code == "idle") L.m("Focus: ${if (e.data["asleep"] == true) "silent sleep" else "wake"}")
                         slept = l.sleeping
                         if (t0 - gainT > 1_000_000_000L) { gainT = t0; gainDb = runCatching { l.inputGainDb }.getOrDefault(Double.NaN) }
                         y = ai.alkove.toInt16(out)
                     }
                 }
             } catch (t: Throwable) {
-                fail = "处理出错：${t.message ?: t.javaClass.simpleName}"
+                fail = "Processing error: ${t.message ?: t.javaClass.simpleName}"
                 L.e("Focus: processing error, bypassing to raw audio this time", t)
                 synchronized(lock) { live?.let { runCatching { it.close() } }; live = null; liveLevel = -1 }
             }
@@ -246,12 +246,12 @@ class AlkoveFocus(private val dir: File) {
         if (statT == 0L) statT = now
         val m = models
         val why = when {
-            !enabled -> "已关闭"
+            !enabled -> "disabled"
             fail != null -> fail
-            loadErr != null -> "模型加载失败：$loadErr"
-            m == null -> if (loading) "模型加载中" else "模型未加载"
-            level == LV_BYPASS -> "本机性能不足，暂时旁路"
-            yieldToGate -> "外放且算力不足，改用声纹门限"
+            loadErr != null -> "Model load failed: $loadErr"
+            m == null -> if (loading) "Model loading" else "Model not loaded"
+            level == LV_BYPASS -> "Device performance insufficient, bypassing temporarily"
+            yieldToGate -> "On loudspeaker with insufficient compute, using voiceprint gate instead"
             else -> null
         }
         val parts = ArrayList<ShortArray>(4)
@@ -290,7 +290,7 @@ class AlkoveFocus(private val dir: File) {
         }
     }
 
-    private fun lvName(lv: Int) = when (lv) { LV_FULL -> "已注册"; LV_NEAR -> "就近人声"; else -> "旁路" }
+    private fun lvName(lv: Int) = when (lv) { LV_FULL -> "enrolled"; LV_NEAR -> "nearest voice"; else -> "bypass" }
 
     /** 10 s summary + load tiering (pump thread) */
     private fun report(now: Long) {
@@ -313,7 +313,7 @@ class AlkoveFocus(private val dir: File) {
                 val to = if (lv0 == LV_FULL && maxLv == LV_FULL) LV_NEAR else LV_BYPASS
                 if (lastUpT != 0L && now - lastUpT < 30_000_000_000L) coolS = minOf(coolS * 2, COOL_MAX_S)
                 level = to; lvChangeT = now; perfDrops++
-                note = "声纹聚焦：本机性能不足，已降级"
+                note = "Voice focus: this device is not fast enough; downgraded"
                 L.w("Focus: cannot keep up in real time (processing takes ${(load * 100).toInt()}% of audio duration, timeout bypass ${(tFrac * 100).toInt()}%) → ${lvName(to)}; retry in ${coolS}s (insufficient device performance)")
             } else if (!over && level < maxLv && lvChangeT != 0L && now - lvChangeT >= coolS * 1_000_000_000L &&
                 (level == LV_BYPASS || load < UP_LIMIT)) {
@@ -327,12 +327,12 @@ class AlkoveFocus(private val dir: File) {
         }
         val head = if (n > 0) {
             a.sort()
-            "处理耗时 p50=${"%.2f".format(a[n / 2] / 1e6)}ms 最大=${"%.2f".format(mx / 1e6)}ms（$n 次，实时占用 ${(load * 100).toInt()}%，休眠 ${sl * 100 / n}%）"
-        } else "处理耗时 —（本 10 s 未处理）"
+            "Processing time p50=${"%.2f".format(a[n / 2] / 1e6)}ms max=${"%.2f".format(mx / 1e6)}ms ($n calls, real-time load ${(load * 100).toInt()}%, sleep ${sl * 100 / n}%)"
+        } else "Processing time — (nothing processed in this 10 s)"
         val g = gainDb
-        val bpS = if (bp > 0) "旁路 ${bp * 1000 / SR}ms 音频，原因：${fail ?: lastReason ?: "?"}" else "旁路原因：无"
+        val bpS = if (bp > 0) "Bypassed ${bp * 1000 / SR}ms audio, reason: ${fail ?: lastReason ?: "?"}" else "Bypass reason: none"
         L.i("Focus: $head · input gain ${if (g.isNaN()) "?" else "%.1f".format(g)}dB · level ${lvName(level)}${if (level != lv0) " (this window ${lvName(lv0)})" else ""} · " +
-            "超时旁路 $tos 次 ${tSamp * 1000 / SR}ms · 声纹=${if (printFile.isFile) "已注册" else "未注册（就近人声）"} · $bpS · 已用 ${"%.1f".format(audioS)}s 音频")
+            "Timeout bypass $tos times ${tSamp * 1000 / SR}ms · voiceprint=${if (printFile.isFile) "enrolled" else "not enrolled (nearest voice)"} · $bpS · used ${"%.1f".format(audioS)}s of audio")
     }
 
     private fun clearStats() { nCost = 0; maxCost = 0L; procNs = 0L; procSamples = 0L; inSamples = 0L; bypassSamples = 0L; timeoutSamples = 0L; timeouts = 0; sleepPushes = 0 }

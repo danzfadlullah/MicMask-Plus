@@ -181,7 +181,7 @@ private class MmTx(val s: MmSession) : LinkTx {
     override val transport get() = if (s.udpTx) "UDP" else "TCP"
     override val codec get() = when (s.txCodec) { MmLink.CODEC_OPUS -> "Opus"; MmLink.CODEC_PCM16 -> "PCM"; else -> "?" }
     /** This device's mmCfg always pins followPeerCodec=true: follow the peer's declared receive preference (CAP_PREF_RX) when present, otherwise an old peer follows this device's "codec preference" */
-    override val codecWhy get() = s.peerCaps?.let { pc -> if (pc.prefRx) "按对方接收偏好用 $codec" else "对方是旧版（未声明接收偏好），按本机编码偏好用 $codec" } ?: ""
+    override val codecWhy get() = s.peerCaps?.let { pc -> if (pc.prefRx) "using $codec per the peer's receive preference" else "the peer is an old version (no receive preference declared); using the local codec preference $codec" } ?: ""
     override fun send(s: ShortArray, off: Int, len: Int) = this.s.sendPcm(s, off, len)
     override fun close(reason: String) = s.close(reason)
 }
@@ -233,8 +233,8 @@ private class MmRx(val srv: MmLinkServer?, val fixed: MmSession? = null) : LinkR
     val tcp get() = c?.let { it.lastAudioMs > 0 && !it.rxViaUdp } ?: false
     override val rejected get() = c?.rxRejected ?: 0L
     override val opusPackets get() = 0L
-    override val extra get() = c?.let { " 编码=${when (it.rxCodec) { MmLink.CODEC_OPUS -> "Opus"; MmLink.CODEC_PCM16 -> "PCM"; else -> "?" }}" + (if (it.rxCodec == MmLink.CODEC_OPUS) " FEC补 ${it.fecFrames} PLC补 ${it.plcFrames}" else "") +
-        (if (fixed != null) " 同一连接双向" else "") + " 心跳超时 ${it.heartbeatMs / 1000.0}s" + (if (it.tcpAudioDropped > 0) " TCP积压丢 ${it.tcpAudioDropped}" else "") } ?: ""
+    override val extra get() = c?.let { " codec=${when (it.rxCodec) { MmLink.CODEC_OPUS -> "Opus"; MmLink.CODEC_PCM16 -> "PCM"; else -> "?" }}" + (if (it.rxCodec == MmLink.CODEC_OPUS) " FEC-recovered ${it.fecFrames} PLC-concealed ${it.plcFrames}" else "") +
+        (if (fixed != null) " same-connection bidirectional" else "") + " heartbeat timeout ${it.heartbeatMs / 1000.0}s" + (if (it.tcpAudioDropped > 0) " TCP backlog drops ${it.tcpAudioDropped}" else "") } ?: ""
     override fun stop() { srv?.stop() }
 }
 
@@ -390,7 +390,7 @@ object LinkHub {
         val now = System.currentTimeMillis()
         if (now - lastKickMs < 30_000) return
         lastKickMs = now
-        autoKick("打开 App")
+        autoKick("App opened")
     }
 
     /**
@@ -562,7 +562,7 @@ object LinkHub {
             override fun onDiscoveryStopped(t: String) {}
             override fun onStartDiscoveryFailed(t: String, e: Int) {
                 started.set(true); L.w("Link audio: discovery failed err=$e (attempt ${attempt + 1})")
-                main.post { if (discL === this) { discL = null; discRetry(attempt, "发现失败 err=$e") } }
+                main.post { if (discL === this) { discL = null; discRetry(attempt, "discovery failed err=$e") } }
             }
             override fun onStopDiscoveryFailed(t: String, e: Int) {}
             override fun onServiceFound(si: NsdServiceInfo) {
@@ -577,14 +577,14 @@ object LinkHub {
         discL = l
         val p = proto
         runCatching { m.discoverServices(if (p == PROTO_MM) MmLink.MDNS_TYPE else MicYou.MDNS_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }
-            .onFailure { L.w("Link audio: discoverServices failed ${it.message}"); discL = null; discRetry(attempt, "discoverServices 抛出 ${it.javaClass.simpleName}"); return }
+            .onFailure { L.w("Link audio: discoverServices failed ${it.message}"); discL = null; discRetry(attempt, "discoverServices threw ${it.javaClass.simpleName}"); return }
         // 12-09: when the system NSD is stuck, not even "discovery started" is called back -> stop after 5 s without a callback and retry with a fresh listener
         main.postDelayed({
             if (discL !== l || started.get()) return@postDelayed
             L.w("Link audio: discovery got no callback for ${NSD_TIMEOUT_MS / 1000} s (attempt ${attempt + 1}; system NSD may be stuck); stopping and rediscovering")
             discL = null
             runCatching { m.stopServiceDiscovery(l) }
-            discRetry(attempt, "${NSD_TIMEOUT_MS / 1000} 秒无回调")
+            discRetry(attempt, "no callback for ${NSD_TIMEOUT_MS / 1000} s")
         }, NSD_TIMEOUT_MS)
     }
 
@@ -995,9 +995,9 @@ object LinkHub {
                     // Protocol revision 2 (B9b): stereo capture (experimental): with "stereo sending" on, the peer declares stereo reception (CAP_STEREO_RX), and not asking the peer to voice-convert, app recording switches to stereo
                     val stOn = mses != null && stereoTxOn() && !vcReq
                     val stWant = stOn && mses!!.peerStereoRx
-                    val stLine = if (!stOn) "" else if (stWant) "开" else if (mses!!.peerCaps == null) "" else "对方不支持"
+                    val stLine = if (!stOn) "" else if (stWant) "on" else if (mses!!.peerCaps == null) "" else "peer does not support"
                     if (stLine != stLogged) { stLogged = stLine
-                        if (stLine == "开") L.i("Link audio: send: stereo capture on (raw voice; peer ${mses!!.peerName} supports stereo)")
+                        if (stLine == "on") L.i("Link audio: send: stereo capture on (raw voice; peer ${mses!!.peerName} supports stereo)")
                         else if (stLine.isNotEmpty()) L.i("Link audio: send: stereo sending is on, but peer ${mses!!.peerName} does not support stereo (old version / phone); sending mono") }
                     if (rec != null && stWant != (recCh == 2) && !(stWant && stFailed)) {
                         L.i("Link audio: send: stereo capture ${if (stWant) "mono → stereo" else "stereo → mono"}; reopening the microphone")
@@ -1200,7 +1200,7 @@ object LinkHub {
             return
         }
         // The port freed up (USB unplugged / mapping revoked): switch from USB receive back to ordinary listening
-        if (rxViaTx) leaveUsbRx("端口 $port 已能监听，改回普通接收")
+        if (rxViaTx) leaveUsbRx("port $port is bindable again; back to normal listening")
         rxRetryN = 0
         if (!rxInj) L.i("Link audio: listen-only (for peer voice change); received ordinary audio is not injected")
         server = srv; rxRun = true; rxProto = p
@@ -1390,7 +1390,7 @@ object LinkHub {
             override fun onRegistrationFailed(s: NsdServiceInfo, e: Int) {
                 answered.set(true)
                 L.w("Link audio: mDNS advertisement failed err=$e (registration attempt ${attempt + 1}; the peer can scan the QR code or enter the IP manually)")
-                main.post { if (g == nsdRegGen) { if (nsdRegL === this) nsdRegL = null; nsdRetry(c, attempt, "注册失败 err=$e") } }
+                main.post { if (g == nsdRegGen) { if (nsdRegL === this) nsdRegL = null; nsdRetry(c, attempt, "registration failed err=$e") } }
             }
             override fun onServiceUnregistered(s: NsdServiceInfo) {}
             override fun onUnregistrationFailed(s: NsdServiceInfo, e: Int) {}
@@ -1399,7 +1399,7 @@ object LinkHub {
         if (attempt == 0) setNetHint(false)
         runCatching { m.registerService(si, NsdManager.PROTOCOL_DNS_SD, l) }.onFailure {
             L.w("Link audio: registerService failed ${it.message}"); nsdRegL = null
-            nsdRetry(c, attempt, "registerService 抛出 ${it.javaClass.simpleName}")
+            nsdRetry(c, attempt, "registerService threw ${it.javaClass.simpleName}")
             return
         }
         // 12-09 on a real device: when the system NSD is stuck it calls back neither success nor failure (6 receive opens since 22:18 had no callback) -> after 5 s without a callback, unregister the old one and re-register with a fresh listener
@@ -1408,7 +1408,7 @@ object LinkHub {
             L.w("Link audio: mDNS got no callback for ${NSD_TIMEOUT_MS / 1000} s (registration attempt ${attempt + 1}; system NSD may be stuck); unregistering and re-registering")
             nsdRegL = null
             runCatching { m.unregisterService(l) }
-            nsdRetry(c, attempt, "${NSD_TIMEOUT_MS / 1000} 秒无回调")
+            nsdRetry(c, attempt, "no callback for ${NSD_TIMEOUT_MS / 1000} s")
         }, NSD_TIMEOUT_MS)
     }
 
@@ -1556,9 +1556,9 @@ object LinkHub {
         fun db(x: Double) = if (x <= 1e-12) "-∞" else "%.0f".format(10 * Math.log10(x))
         val pk = if (rxLvPk > 0) db((rxLvPk / 32768.0).let { it * it }) else "-∞"
         val all = if (rxLvN > 0) db(rxLvSq / rxLvN / 32768.0 / 32768.0) else "-∞"
-        val vo = if (rxLvVoicedN > 0) db(rxLvVoicedSq / rxLvVoicedN / 32768.0 / 32768.0) else "无"
+        val vo = if (rxLvVoicedN > 0) db(rxLvVoicedSq / rxLvVoicedN / 32768.0 / 32768.0) else "none"
         rxLvPk = 0; rxLvSq = 0.0; rxLvN = 0; rxLvVoicedSq = 0.0; rxLvVoicedN = 0
-        return "电平 峰值 ${pk}dBFS 均值 ${all}dBFS 有声段 ${vo}dBFS "
+        return "Level peak ${pk}dBFS mean ${all}dBFS voiced ${vo}dBFS "
     }
 
     /**
@@ -1815,7 +1815,7 @@ object LinkHub {
         val from: String
         if (sp.contains("link_mode")) {
             val m = sp.getInt("link_mode", MODE_SEND).coerceIn(0, 3)
-            from = listOf("发送变声", "接收注入", "请对方代为变声", "为对方变声")[m]
+            from = listOf("send voice change", "receive injection", "ask peer to voice change", "voice change for peer")[m]
             when (m) {
                 MODE_SEND -> { tx = true; rx = false; node = false }
                 MODE_RECV -> { tx = false; rx = true; node = false }
@@ -1823,7 +1823,7 @@ object LinkHub {
                 else -> { tx = false; rx = false; node = true }
             }
         } else {
-            from = "旧开关（rx=$rx node=$node req=${sp.getBoolean("link_vc_req", false)}）"
+            from = "legacy switches (rx=$rx node=$node req=${sp.getBoolean("link_vc_req", false)})"
             if (sp.getBoolean("link_vc_req", false)) rx = true
         }
         sp.edit().putBoolean("link_tx_want", tx).putBoolean("link_rx_want", rx).putBoolean("link_vc_node", node).putInt("link_layout", LAYOUT).apply()
@@ -2162,7 +2162,7 @@ object LinkHub {
         val st = _state.value
         val dn = when (st.vcNodeDn) { 1 -> true; 2 -> false; else -> localDenoise?.invoke() ?: false }
         val vp = peerVp?.takeIf { st.vcNodeVp && it.on && it.emb.isNotEmpty() }
-        val line = runCatching { n.eng.configure(dn, st.vcNodeGate, vp) }.getOrElse { "配置失败：${it.message}" }
+        val line = runCatching { n.eng.configure(dn, st.vcNodeGate, vp) }.getOrElse { "Configure failed: ${it.message}" }
         n.cfgLine = line
         L.i("Link audio: peer voice change pre-inference processing: $line")
     }

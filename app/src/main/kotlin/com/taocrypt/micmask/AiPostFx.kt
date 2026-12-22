@@ -62,5 +62,5 @@ object AiPostFx {
     fun nextLast(src: Int, last: Int): Int = if (src == NORMAL || src == CARD) src else sanitizeLast(last)
 
     /** Label used for logs (not translated; logs are uniformly in Chinese) */
-    fun logLabel(src: Int): String = when (src) { NORMAL -> "普通音色"; CARD -> "声卡"; NONE -> "无"; else -> "—" }
+    fun logLabel(src: Int): String = when (src) { NORMAL -> "Normal timbre"; CARD -> "Sound card"; NONE -> "None"; else -> "—" }
 }

@@ -293,15 +293,15 @@ internal object RvcAdpf {
     const val TIGHT_PERMILLE = 600
     fun targetNs(blockMs: Int, tight: Boolean): Long =
         if (blockMs <= 0) 0L else blockMs * 1_000_000L * (if (tight) TIGHT_PERMILLE else 1000) / 1000
-    fun label(tight: Boolean) = if (tight) "块长×${TIGHT_PERMILLE / 10}%" else "整块"
+    fun label(tight: Boolean) = if (tight) "block length ×${TIGHT_PERMILLE / 10}%" else "whole block"
 }
 
 /** "Actual vocoder backend" in the every-20-blocks summary (rt-overload): NPU / NEON fp16 / ORT int8 full graph (qdq) / ORT full graph (fp32, d8, compat) */
 internal fun rvcBackendLabel(vocKind: String?, residentOrt: Boolean, graph: String?): String = when {
     vocKind == "NPU" && !residentOrt -> "NPU"
     vocKind == "NEON" && !residentOrt -> "NEON fp16"
-    graph != null && graph.endsWith("_qdq.onnx") -> "ORT int8 整图"
-    else -> "ORT 整图"
+    graph != null && graph.endsWith("_qdq.onnx") -> "ORT int8 full graph"
+    else -> "ORT full graph"
 }
 
 /**
@@ -316,8 +316,8 @@ object RvcSched {
     private const val MAGIC = 0x5A31
 
     fun usePr3(mode: Int, mediaTek: Boolean): Boolean = when (mode) { A27 -> false; PR3 -> true; else -> mediaTek }
-    fun label(mode: Int): String = when (mode) { A27 -> "27 版调度"; PR3 -> "PR #3 调度"; else -> "自动" }
-    fun pathLabel(pr3: Boolean): String = if (pr3) "PR #3 调度" else "27 版调度"
+    fun label(mode: Int): String = when (mode) { A27 -> "release-27 scheduling"; PR3 -> "PR #3 scheduling"; else -> "Auto" }
+    fun pathLabel(pr3: Boolean): String = if (pr3) "PR #3 scheduling" else "release-27 scheduling"
     /** Input-backlog handling default: PR #3 path 3 blocks (silence first), release-27 path off (alpha.27 dropped no backlog) */
     fun defaultBacklog(pr3: Boolean): Int = if (pr3) RvcBacklog.CAP_3 else RvcBacklog.OFF
     /** ADPF tightening target default: PR #3 path on (block length 60%), release-27 path off (whole block, alpha.27 behavior) */
@@ -364,7 +364,7 @@ object RvcBacklog {
     fun hold(rec: Int, sinceOpenMs: Long): Boolean = rec == 0 || (rec > 0 && sinceOpenMs < HOLD_AFTER_OPEN_MS)
 
     fun valid(mode: Int) = mode in OFF..CAP_3
-    fun label(mode: Int): String = when (mode) { CAP_1_5 -> "1.5 块"; CAP_3 -> "3 块（仅静音优先）"; else -> "关" }
+    fun label(mode: Int): String = when (mode) { CAP_1_5 -> "1.5 blocks"; CAP_3 -> "3 blocks (silence only first)"; else -> "Off" }
     fun limitSamples(mode: Int, block: Int): Int = when (mode) { CAP_1_5 -> block * 3 / 2; CAP_3 -> block * 3; else -> Int.MAX_VALUE }
 
     /**

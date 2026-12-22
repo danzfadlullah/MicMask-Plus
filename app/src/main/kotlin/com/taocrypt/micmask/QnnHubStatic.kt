@@ -165,7 +165,7 @@ object QnnHubStatic {
         val base = baseOf(src, dim) ?: return null
         val tag = if (dim == 256) "v1" else "v2"
         val meta = File(base.path + ".json")
-        if (!MtkVocoder.crashEnter(base, meta, "骁龙 NPU HuBERT")) return null
+        if (!MtkVocoder.crashEnter(base, meta, "Snapdragon NPU HuBERT")) return null
         try { return openBody(env, dir, src, dim, tag, base, meta, samples, ref) } finally { MtkVocoder.crashExit(base) }
     }
 
@@ -185,18 +185,18 @@ object QnnHubStatic {
         var genMs = 0L
         if (!ctx.isFile || ctx.length() == 0L) {
             val t0 = System.nanoTime()
-            val nNodes = try { write(src, dim == 256, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("写图失败", e) }
+            val nNodes = try { write(src, dim == 256, headF, dataF) } catch (e: Throwable) { headF.delete(); dataF.delete(); return bad("failed to write the graph", e) }
             L.i("Snapdragon NPU HuBERT: wrote out ${headF.name} ($nNodes nodes, weights ${dataF.length() shr 20} MB, ${(System.nanoTime() - t0) / 1_000_000}ms)")
             val tmp = File(ctx.path + ".tmp"); tmp.delete()
             try { env.createSession(headF.absolutePath, opts(dir, tmp)).close() } catch (e: Throwable) {
-                tmp.delete(); headF.delete(); dataF.delete(); return bad("生成 QNN 上下文失败（$soc）", e)
+                tmp.delete(); headF.delete(); dataF.delete(); return bad("failed to generate the QNN context ($soc)", e)
             }
-            if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("没生成 QNN 上下文文件") }
+            if (!tmp.isFile || tmp.length() == 0L || !tmp.renameTo(ctx)) { tmp.delete(); headF.delete(); dataF.delete(); return bad("the QNN context file was not generated") }
             genMs = (System.nanoTime() - t0) / 1_000_000
             val sum = QnnHubert.ctxSummaryOf(ctx)
             L.i("Snapdragon NPU HuBERT: generated QNN context ${ctx.name} (${ctx.length() shr 20} MB, ${genMs}ms); $sum")
             headF.delete()
-            if (Regex("CPU 节点 0 个").containsMatchIn(sum)) dataF.delete()
+            if (Regex("CPU nodes: 0").containsMatchIn(sum)) dataF.delete()
         }
         val t1 = System.nanoTime()
         val s = try { env.createSession(ctx.absolutePath, opts(dir, null)) } catch (e: Throwable) {
@@ -206,16 +206,16 @@ object QnnHubStatic {
         val runMs = try {
             val x = samples.first(); QnnHubert.run(env, s, x, outName)
             List(3) { val a = System.nanoTime(); QnnHubert.run(env, s, x, outName); (System.nanoTime() - a) / 1e6 }.sorted()[1]
-        } catch (e: Throwable) { runCatching { s.close() }; return bad("试跑失败（$soc）${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
-        val desc = "骁龙 NPU 静态图（QNN ${QnnPack.VERSION} HTP）fp16 · $soc · $tag · " + (if (genMs > 0) "首次生成 ${genMs}ms" else "从缓存加载 ${loadMs}ms") +
-            " · 单次 %.1fms".format(runMs)
+        } catch (e: Throwable) { runCatching { s.close() }; return bad("trial run failed ($soc)${QnnHubert.qnnErrName(e.message).let { if (it.isEmpty()) "" else " $it" }}", e) }
+        val desc = "Snapdragon NPU static graph (QNN ${QnnPack.VERSION} HTP) fp16 · $soc · $tag · " + (if (genMs > 0) "first generation ${genMs}ms" else "loaded from cache ${loadMs}ms") +
+            " · per-run %.1fms".format(runMs)
         L.i("Snapdragon NPU HuBERT: $desc")
         if (mj == null) {
             val each = ArrayList<String>()
             val cos = try { samples.map { x -> cosine(ref(x), QnnHubert.run(env, s, x, outName), dim).also { each += "%.4f".format(it) } }.average() }
-                catch (e: Throwable) { runCatching { s.close() }; return bad("校验出错 ${QnnHubert.qnnErrName(e.message)}", e) }
+                catch (e: Throwable) { runCatching { s.close() }; return bad("check error ${QnnHubert.qnnErrName(e.message)}", e) }
             val ok = cos >= CHECK_COS
-            val why = "与 CPU 版平均余弦 ${"%.4f".format(cos)}（${samples.size} 组 ${each.joinToString("/")}，阈值 $CHECK_COS）"
+            val why = "Mean cosine vs the CPU version ${"%.4f".format(cos)} (${samples.size} groups ${each.joinToString("/")}, threshold $CHECK_COS)"
             L.i("Snapdragon NPU HuBERT verification: $why → ${if (ok) "pass" else "fail"}")
             runCatching { meta.writeText(org.json.JSONObject().put("ok", ok).put("why", why).put("cos", cos).put("soc", soc).put("runMs", runMs).toString()) }
             if (!ok) { runCatching { s.close() }; ctx.delete(); dataF.delete(); return null }

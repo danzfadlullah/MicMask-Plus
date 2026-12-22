@@ -31,12 +31,12 @@ object TtsAssetStore {
 
     /** Model manifest: [file name] -> description. Used for UI display and integrity checks */
     val MODELS = linkedMapOf(
-        "bert.onnx" to "文本理解（字级 RoBERTa，int8）",
-        "t2s_encoder.onnx" to "序列编码器",
-        "t2s_prefill.onnx" to "AR 首帧",
-        "t2s_decode.onnx" to "AR 逐帧",
-        "t2s_step_embed.onnx" to "token 位置嵌入",
-        "vits.onnx" to "SoVITS 声码器",
+        "bert.onnx" to "Text understanding (char-level RoBERTa, int8)",
+        "t2s_encoder.onnx" to "Sequence encoder",
+        "t2s_prefill.onnx" to "AR first frame",
+        "t2s_decode.onnx" to "AR per-frame",
+        "t2s_step_embed.onnx" to "Token position embedding",
+        "vits.onnx" to "SoVITS vocoder",
     )
 
     /** External data both prefill and decode read; listed separately so the user is reminded not to miss it */

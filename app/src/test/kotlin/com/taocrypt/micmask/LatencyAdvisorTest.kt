@@ -130,6 +130,6 @@ class LatencyAdvisorTest {
     @Test fun logLineHasKeyFields() {
         val s = live(0.49f); val r = LatencyAdvisor.evaluate(s)
         val l = LatencyAdvisor.logLine(s, r)
-        assertTrue(l.contains("SM8650")); assertTrue(l.contains("BUFFER_BOUND")); assertTrue(l.contains("建议=FASTER_TIER"))
+        assertTrue(l.contains("SM8650")); assertTrue(l.contains("BUFFER_BOUND")); assertTrue(l.contains("Tips=") && l.contains("FASTER_TIER"))
     }
 }

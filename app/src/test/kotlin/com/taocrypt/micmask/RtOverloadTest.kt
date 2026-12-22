@@ -103,9 +103,9 @@ class RtOverloadTest {
         assertEquals(0L, RvcAdpf.targetNs(0, true))
         assertEquals("NPU", rvcBackendLabel("NPU", false, "micmask_stream_qdq.onnx"))
         assertEquals("NEON fp16", rvcBackendLabel("NEON", false, "micmask_stream_qdq.onnx"))
-        assertEquals("ORT int8 整图", rvcBackendLabel("NEON", true, "micmask_stream_b50_qdq.onnx"))   // 天玑试跑常驻 ORT
-        assertEquals("ORT int8 整图", rvcBackendLabel(null, false, "micmask_stream_qdq.onnx"))
-        assertEquals("ORT 整图", rvcBackendLabel(null, false, "micmask_stream_fp32.onnx"))
+        assertEquals("ORT int8 full graph", rvcBackendLabel("NEON", true, "micmask_stream_b50_qdq.onnx"))   // 天玑试跑常驻 ORT
+        assertEquals("ORT int8 full graph", rvcBackendLabel(null, false, "micmask_stream_qdq.onnx"))
+        assertEquals("ORT full graph", rvcBackendLabel(null, false, "micmask_stream_fp32.onnx"))
         assertEquals("cpu3-5 1612/1612 cpu6 1708/2400 cpu7 ?/?",
             CpuFreq.group(listOf(3 to "1612/1612", 4 to "1612/1612", 5 to "1612/1612", 6 to "1708/2400", 7 to "?/?")))
         assertEquals("?", CpuFreq.group(emptyList()))

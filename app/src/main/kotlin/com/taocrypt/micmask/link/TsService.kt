@@ -75,8 +75,8 @@ class TsService : Service() {
             Os.setenv("XDG_CACHE_HOME", cache.path, true); Os.setenv("XDG_CONFIG_HOME", conf.path, true); Os.setenv("TMPDIR", tmp.path, true)
             System.loadLibrary("micmask_vocoder")
             val r = TsProc.chdir(logs.path)
-            note(if (r == 0) "工作目录 → ${TsProc.getcwd()}（logpolicy 回退用）；已设 TS_LOGS_DIR=${logs.path} HOME=${base.path}" else "chdir 失败 errno=${-r}")
-        }.onFailure { note("准备插件环境失败：${it.javaClass.simpleName}: ${it.message}") }
+            note(if (r == 0) "Working directory → ${TsProc.getcwd()} (for logpolicy fallback); set TS_LOGS_DIR=${logs.path} HOME=${base.path}" else "chdir failed errno=${-r}")
+        }.onFailure { note("Failed to prepare plugin environment: ${it.javaClass.simpleName}: ${it.message}") }
     }
 
     private val binder = object : Binder() {

@@ -86,6 +86,6 @@ class PthStaleReadyTest {
         val logs = ArrayList<String>()
         PthInstall.recover(internal, external, { logs += it })
         check(!ready.exists())
-        check(logs.size == 1 && "音色标记" in logs[0]) { "$logs" }
+        check(logs.size == 1 && "Voice marker" in logs[0]) { "$logs" }
     }
 }

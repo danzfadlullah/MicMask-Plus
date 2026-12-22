@@ -24,7 +24,7 @@ import kotlin.math.sqrt
  */
 class SolaPitchShifter(val sr: Int = 48000) {
     companion object {
-        const val ALGO = "SOLA 延迟线移调（相关拼接）"
+        const val ALGO = "SOLA delay-line pitch shift (correlation splice)"
         private const val RING = 1 shl 14          // 16384 samples ~= 341 ms @48k, far above the max delay
         private const val MASK = RING - 1
         /** |semis| below this counts as 0 (bypass) */

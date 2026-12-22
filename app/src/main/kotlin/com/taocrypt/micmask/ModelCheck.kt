@@ -12,16 +12,16 @@ import java.nio.channels.FileChannel
 object ModelCheck {
     fun onnxProblem(f: File): String? = runCatching {
         val len = f.length()
-        if (len < 1024) return "文件太小（$len 字节）"
+        if (len < 1024) return "File too small ($len bytes)"
         if (len > Int.MAX_VALUE) return null   // Files over 2 GB are not checked (realtime models are far below this)
         val b = RandomAccessFile(f, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, len) }
         val n = len.toInt()
         var graph: IntArray? = null
         walk(b, 0, n) { num, wire, vs, ve -> if (num == 7 && wire == 2) graph = intArrayOf(vs, ve) }?.let { return it }
-        val g = graph ?: return "没有计算图（不是 ONNX 模型）"
-        walk(b, g[0], g[1]) { _, _, _, _ -> }?.let { return "计算图$it" }
+        val g = graph ?: return "No computation graph (not an ONNX model)"
+        walk(b, g[0], g[1]) { _, _, _, _ -> }?.let { return "Graph $it" }
         null
-    }.getOrElse { "读取失败：${it.message}" }
+    }.getOrElse { "Read failed: ${it.message}" }
 
     private fun walk(b: java.nio.ByteBuffer, from: Int, to: Int, cb: (Int, Int, Int, Int) -> Unit): String? {
         var p = from
@@ -37,19 +37,19 @@ object ModelCheck {
         }
         while (p < to) {
             val at = p
-            val tag = varint() ?: return "在 $at 处截断"
+            val tag = varint() ?: return "Truncated at $at"
             val num = (tag ushr 3).toInt(); val w = (tag and 7).toInt()
-            if (num <= 0) return "在 $at 处字段号无效"
+            if (num <= 0) return "Invalid field number at $at"
             when (w) {
-                0 -> { varint() ?: return "在 $at 处截断"; cb(num, w, p, p) }
-                1 -> { if (p + 8 > to) return "在 $at 处截断"; cb(num, w, p, p + 8); p += 8 }
-                5 -> { if (p + 4 > to) return "在 $at 处截断"; cb(num, w, p, p + 4); p += 4 }
+                0 -> { varint() ?: return "Truncated at $at"; cb(num, w, p, p) }
+                1 -> { if (p + 8 > to) return "Truncated at $at"; cb(num, w, p, p + 8); p += 8 }
+                5 -> { if (p + 4 > to) return "Truncated at $at"; cb(num, w, p, p + 4); p += 4 }
                 2 -> {
-                    val l = varint() ?: return "在 $at 处截断"
-                    if (l < 0 || p + l > to) return "在 $at 处截断（字段 $num 长 $l，超出文件尾 ${to - p}）"
+                    val l = varint() ?: return "Truncated at $at"
+                    if (l < 0 || p + l > to) return "Truncated at $at (field $num length $l, exceeds end of file by ${to - p})"
                     cb(num, w, p, (p + l).toInt()); p += l.toInt()
                 }
-                else -> return "在 $at 处线类型 $w 无效（不是 ONNX / 已损坏）"
+                else -> return "Invalid wire type $w at $at (not ONNX / corrupted)"
             }
         }
         return null

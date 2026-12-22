@@ -20,8 +20,8 @@ object SfxMonitorRule {
 
     /** For logging: how the sound effect is heard locally */
     fun localPath(monSwitch: Boolean, earMonitor: Boolean, injLive: Boolean): String = when {
-        playLocal(monSwitch, earMonitor, injLive) -> "App 媒体流外放"
-        monSwitch -> "耳返"
-        else -> "无（送麦时外放关）"
+        playLocal(monSwitch, earMonitor, injLive) -> "App media-stream speaker"
+        monSwitch -> "Ear monitor"
+        else -> "None (speaker off while feeding the mic)"
     }
 }

@@ -52,10 +52,10 @@ class QnnPackFallbackTest {
         File(d, "a.so").writeText("hello")
         val good = QnnPack.sha256(File(d, "a.so"))
         assertNull(QnnPack.verifyFiles(d, listOf("a.so"), mapOf("a.so" to good)))
-        assertEquals("缺少 b.so", QnnPack.verifyFiles(d, listOf("a.so", "b.so"), mapOf("a.so" to good, "b.so" to good)))
-        assertTrue(QnnPack.verifyFiles(d, listOf("a.so"), mapOf("a.so" to "00"))!!.contains("校验不符"))
+        assertEquals("Missing b.so", QnnPack.verifyFiles(d, listOf("a.so", "b.so"), mapOf("a.so" to good, "b.so" to good)))
+        assertTrue(QnnPack.verifyFiles(d, listOf("a.so"), mapOf("a.so" to "00"))!!.contains("checksum mismatch"))
         d.deleteRecursively()
-        assertTrue(QnnPack.verifyFiles(d, listOf("a.so"), mapOf("a.so" to good))!!.startsWith("目录不存在"))
+        assertTrue(QnnPack.verifyFiles(d, listOf("a.so"), mapOf("a.so" to good))!!.startsWith("Directory does not exist"))
         root.deleteRecursively()
     }
 

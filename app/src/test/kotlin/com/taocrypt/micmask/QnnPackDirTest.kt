@@ -49,6 +49,6 @@ class QnnPackDirTest {
 
     @Test fun dirStateForLog() {
         val s = QnnPack.dirState(File("/nonexistent/qnn"), "mounted")
-        assertTrue(s, s.contains("存在=false") && s.contains("外部存储=mounted"))
+        assertTrue(s, s.contains("exists=false") && s.contains("external storage=mounted"))
     }
 }

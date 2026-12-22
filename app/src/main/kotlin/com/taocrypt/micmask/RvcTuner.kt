@@ -58,7 +58,7 @@ object RvcTuner {
                     engine.release()
                 } catch (e: Exception) {
                     if (e is InterruptedException) Thread.currentThread().interrupt()
-                    val reason = "测速引擎释放核验失败：${e.message}"
+                    val reason = "Benchmark engine release verification failed: ${e.message}"
                     log("RVC-CAL abort ${profile.label()} $reason")
                     throw CancellationException(reason).also { it.initCause(e) }
                 }
@@ -86,19 +86,19 @@ object RvcTuner {
         val winner = RvcTuning.winner(replay)
         if (winner == null) {
             log("RVC-CAL winner none quick=$quickCount replay=${replay.size}")
-            return Result(null, "本次没有配置同时通过连续出声和积压测量，保留原配置。有效初筛 ${quickCount} 组，完成人声回放 ${replay.size} 组。")
+            return Result(null, "No configuration this round passed both continuous-audio and backlog measurements; keeping the previous configuration. ${quickCount} valid quick-screen groups, ${replay.size} voice playback groups completed.")
         }
         val r = replay.getValue(winner)
-        val target = if (r.meetsMixerTarget()) "达到目标" else "本轮连续配置中积压最低，仍未达标"
+        val target = if (r.meetsMixerTarget()) "target met" else "lowest backlog among this round's continuous configurations, still below target"
         log("RVC-CAL winner ${winner.label()} ${stats(winner, r)} mixerTargetMs=${RvcTuning.MIXER_TARGET_MS} mixerTargetMet=${r.meetsMixerTarget()}")
         val selected = winner.copy(startupHoldMs = r.acceptedStartupHoldMs)
         log("RVC-CAL startup ${winner.label()} measuredHoldMs=${selected.startupHoldMs ?: "normal"}")
-        return Result(selected, "本音色测速结果\n${winner.label()}\n" +
-            "块就绪到推送 p50/p95 ${r.lagP50Ms}/${r.lagP95Ms} ms，输出排队 p95 ${r.queueP95Ms} ms\n" +
-            "本轮人声回放（常规起播）待混音积压 p95 ${r.pendingAtMixerP95Ms} ms（目标 < ${RvcTuning.MIXER_TARGET_MS} ms，$target）\n" +
-            "回放吞吐 ${"%.3f".format(Locale.ROOT, r.throughput(winner.blockMs))}×，丢块 ${r.drops}，模拟播放断流 ${r.underruns}\n" +
-            "有效初筛 ${quickCount} 组，完成人声回放 ${replay.size} 组。端到端延迟待外部录音测量。" +
+        return Result(selected, "Speed-test result for this voice\n${winner.label()}\n" +
+            "Block ready to push p50/p95 ${r.lagP50Ms}/${r.lagP95Ms} ms, output queue p95 ${r.queueP95Ms} ms\n" +
+            "This round's voice playback (normal startup) pre-mixer backlog p95 ${r.pendingAtMixerP95Ms} ms (target < ${RvcTuning.MIXER_TARGET_MS} ms, $target)\n" +
+            "Playback throughput ${"%.3f".format(Locale.ROOT, r.throughput(winner.blockMs))}×, dropped blocks ${r.drops}, simulated playback output gaps ${r.underruns}\n" +
+            "${quickCount} valid quick-screen groups, ${replay.size} voice playback groups completed. End-to-end latency awaits external recording measurement." +
             if (r.startupExperiment.isEmpty()) "" else "\n${r.startupExperiment}" +
-                (selected.startupHoldMs?.let { " 该配置启用实测起播，首次断流恢复常规预缓冲。" } ?: ""))
+                (selected.startupHoldMs?.let { " This configuration enables measured startup; the first output gap falls back to the normal prebuffer." } ?: ""))
     }
 }

@@ -95,7 +95,7 @@ private fun parse(text: String): SponsorDoc? = runCatching {
     val arr = j.optJSONArray("sponsors")
     val all = (0 until (arr?.length() ?: 0)).map { i ->
         val o = arr!!.getJSONObject(i)
-        Sponsor(o.optString("name", "爱发电用户"), avatarOf(o), o.optDouble("amount", 0.0), o.optString("remark"), o.optLong("expire", 0), o.optLong("since", 0), o.optLong("last", 0),
+        Sponsor(o.optString("name", "Afdian user"), avatarOf(o), o.optDouble("amount", 0.0), o.optString("remark"), o.optLong("expire", 0), o.optLong("since", 0), o.optLong("last", 0),
             contributor = o.optString("kind") == "contributor")
     }
     val list = all.filterNot { it.contributor }
@@ -174,16 +174,16 @@ private suspend fun loadAvatar(url: String): ImageBitmap? {
 /** Sample list for preview (displayed locally only, no network, no cache write): long-press the sponsor-wall card to toggle */
 private fun demoDoc(): SponsorDoc {
     val now = System.currentTimeMillis() / 1000
-    val names = listOf("小鹿乱撞", "夜猫子阿杰", "Kirito", "柠檬不酸", "momo", "一只咸鱼", "星河长明", "阿乌", "Lumi", "南瓜粥",
-        "今天也要早睡", "风铃", "Echo", "芝士奶盖", "老王隔壁的", "Neko", "白开水", "七月", "Rain", "橘子汽水",
-        "不吃香菜", "阿狸", "Moonlight", "冰美式", "鱼丸粗面", "Sakura", "晚风", "十一", "Pixel", "蓝莓派", "云朵", "Tofu")
-    val remarks = listOf("开黑必备，支持！", "亚托莉太可爱了", "", "希望出更多男声", "", "加油作者", "用来整蛊室友哈哈", "", "催更 iOS 版", "")
+    val names = listOf("Bambi", "NightOwl AJ", "Kirito", "Lemony", "momo", "SaltedFish", "EternalStars", "Awu", "Lumi", "PumpkinSoup",
+        "SleepEarlyTonight", "WindChime", "Echo", "CheeseFoam", "WangsNeighbor", "Neko", "PlainWater", "July", "Rain", "OrangeSoda",
+        "NoCilantro", "Ali", "Moonlight", "IcedAmericano", "FishBallNoodles", "Sakura", "EveningBreeze", "Eleven", "Pixel", "BlueberryPie", "Cloud", "Tofu")
+    val remarks = listOf("A must-have for squad games, support!", "ATRI is so cute", "", "Hope for more male voices", "", "Keep going, author!", "For pranking my roommate lol", "", "Waiting for the iOS version", "")
     val list = names.mapIndexed { i, n ->
         val amt = listOf(200.0, 128.0, 66.6, 50.0, 30.0, 20.0, 18.8, 10.0, 6.0, 5.0)[i % 10] * (if (i < 3) 2 else 1)
         Sponsor(n, "", amt, remarks[i % remarks.size], if (i < 7) now + 86400L * (30 - i) else now - 86400L * (i + 3),
             since = now - 86400L * (40 + i * 5), last = if (i < 7) now - 86400L * i else now - 86400L * (i + 33))
     }.sortedByDescending { it.amount }
-    val cons = listOf("Taocrypt" to "维护者", "Kirito" to "修了一个注入 bug", "Lumi" to "英文翻译").map { (n, r) -> Sponsor(n, "", 0.0, r, 0, contributor = true) }
+    val cons = listOf("Taocrypt" to "Maintainer", "Kirito" to "Fixed an injection bug", "Lumi" to "English translation").map { (n, r) -> Sponsor(n, "", 0.0, r, 0, contributor = true) }
     return SponsorDoc(list.size, list.sumOf { it.amount }, list, cons)
 }
 

@@ -429,8 +429,8 @@ object VocoderSplit {
         val kept = keep.count { it }
         val sr = 48000 * dn / up
         val blob = o.bytes()
-        val summary = "dec ${ups.size} 级 rates=$rates upp=$upp ${if (rb1) "ResBlock1" else "ResBlock2"}×$nk（$nconvTotal 卷积）cin=$cin c0=$c0 " +
-            "sr=${sr / 1000}k${if (up != dn) "→48k" else ""} cond=${if (cond != null) "外置" else "已并入"} 前半图 $kept/${m.nodes.size} 节点 blob=${o.size shr 10}KB"
+        val summary = "dec ${ups.size} levels rates=$rates upp=$upp ${if (rb1) "ResBlock1" else "ResBlock2"}×$nk ($nconvTotal conv) cin=$cin c0=$c0 " +
+            "sr=${sr / 1000}k${if (up != dn) "→48k" else ""} cond=${if (cond != null) "external" else "merged"} front-half graph $kept/${m.nodes.size} nodes blob=${o.size shr 10}KB"
         return Plan(z, harName, cond, blob, summary, m, keep)
     }
 

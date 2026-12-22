@@ -38,34 +38,34 @@ object BackupCodec {
 
     /** Keys not backed up (applies to all prefs files); each is runtime state / a device identifier / a cache / a migration marker — see [EXCLUDED_KEY_REASONS] for reasons */
     val EXCLUDED_KEY_REASONS: Map<String, String> = linkedMapOf(
-        "_migrated" to "旧配置 atri_vc → micmask 的迁移标记，目标机自己维护",
-        "routeMigrated" to "路由硬迁移标记，目标机自己维护",
-        "cal_epoch" to "测速口径迁移标记，目标机自己维护",
-        "consent_v" to "隐私 / 统计同意弹窗的版本，应在每次安装上由本人重新确认",
-        "show_slots" to "公告位运行态",
-        "slot_seen" to "公告曝光去重（按天）",
-        "slot_dismiss_ids" to "公告当天关闭记录",
-        "sponsors_json" to "赞助墙联网缓存",
-        "gh_stars" to "GitHub 星数联网缓存",
-        "upd_mirror_cache" to "更新镜像测速 / 列表缓存",
-        "sfx_builtin_done" to "内置音效安装进度（内置音效本身不进包，目标机自己装）",
-        "sfx_builtin_ver" to "内置音效版本（同上）",
-        "self_ok" to "注入服务自检结果，设备 / 安装相关",
-        "shell_noroute" to "本机判定的「shell 无音频路由权限」记忆，设备相关",
-        "shizuku_compat" to "本机判定的第三方 Shizuku 兼容版记忆，设备相关",
-        "link_dev_id" to "传音设备 ID（设备标识），两台设备同 ID 会互相冲突",
-        "ts_ok" to "Tailscale 插件就绪标记（插件不进包）",
-        "ts_on" to "Tailscale 运行开关（插件不进包，开着但插件缺失会被代码自动关掉）",
-        "float_x" to "旧悬浮播放按钮的屏幕像素坐标，换机 / 换分辨率可能出屏",
-        "float_y" to "同上",
-        "lf_x" to "实时悬浮窗的屏幕像素坐标，换机可能出屏（贴边方向 lf_right 照常备份）",
-        "lf_y" to "同上",
+        "_migrated" to "Migration marker from the old atri_vc → micmask config; maintained by the target device itself",
+        "routeMigrated" to "Hard route-migration marker; maintained by the target device itself",
+        "cal_epoch" to "Speed-test benchmark migration marker; maintained by the target device itself",
+        "consent_v" to "Version of the privacy / statistics consent dialog; the user should re-confirm on every installation",
+        "show_slots" to "Announcement slot runtime state",
+        "slot_seen" to "Announcement exposure dedup (per day)",
+        "slot_dismiss_ids" to "Records of announcements dismissed that day",
+        "sponsors_json" to "Sponsor wall network cache",
+        "gh_stars" to "GitHub star count network cache",
+        "upd_mirror_cache" to "Update mirror speed-test / list cache",
+        "sfx_builtin_done" to "Built-in sound effect install progress (the built-in effects themselves are not packaged; the target device installs them itself)",
+        "sfx_builtin_ver" to "Built-in sound effect version (same as above)",
+        "self_ok" to "Injection service self-check result; device / installation related",
+        "shell_noroute" to "This device's remembered verdict that \"shell has no audio route permission\"; device related",
+        "shizuku_compat" to "This device's remembered verdict on the third-party Shizuku-compatible version; device related",
+        "link_dev_id" to "Transsion device ID (device identifier); two devices with the same ID will conflict",
+        "ts_ok" to "Tailscale plugin ready marker (the plugin is not packaged)",
+        "ts_on" to "Tailscale run switch (the plugin is not packaged; if enabled but the plugin is missing, code turns it off automatically)",
+        "float_x" to "Screen pixel coordinates of the old floating play button; may fall off-screen after changing device / resolution",
+        "float_y" to "Same as above",
+        "lf_x" to "Screen pixel coordinates of the live floating window; may fall off-screen after changing device (edge-dock direction lf_right is backed up as usual)",
+        "lf_y" to "Same as above",
     )
 
     /** Excluded key prefixes */
     val EXCLUDED_PREFIX_REASONS: Map<String, String> = linkedMapOf(
-        "bench_" to "各音色测速 / 性能测试结果摘要，随机型、模型、版本变化，换机后会误导",
-        "slot_dismiss_" to "旧版公告关闭记录",
+        "bench_" to "Per-voice speed-test / performance result summaries; they vary by model, voice, and version and would mislead after switching devices",
+        "slot_dismiss_" to "Legacy announcement dismissal records",
     )
 
     /** Whether the given key in the given prefs file is included in the backup / may be written back from a backup */

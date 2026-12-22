@@ -40,7 +40,7 @@ internal fun QuickRecButton(vm: MainViewModel, target: String, modifier: Modifie
         else vm.toast(tr("Recording permission was declined; can't record other apps' audio"))
     }
     fun go(src: Int) {
-        if (!FloatingPlayService.canDraw(ctx, "快捷录音")) {
+        if (!FloatingPlayService.canDraw(ctx, "quick recording")) {
             vm.toast(tr("Grant \"Display over other apps\" first, then tap Floating recorder again"))
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             return

@@ -84,7 +84,7 @@ object NeonVocoder {
         set(v) = oomTl.set(v)
 
     /** Java heap usage, one line (for OOM logs) */
-    fun heapLine(): String = Runtime.getRuntime().let { r -> "堆 ${(r.totalMemory() - r.freeMemory()) shr 20}/${r.maxMemory() shr 20} MB" }
+    fun heapLine(): String = Runtime.getRuntime().let { r -> "Heap ${(r.totalMemory() - r.freeMemory()) shr 20}/${r.maxMemory() shr 20} MB" }
 
     fun prepare(env: OrtEnvironment, model: File, threads: Int): Split? {
         val dir = File(model.parentFile, DIR)
@@ -124,7 +124,7 @@ object NeonVocoder {
         } catch (e: Throwable) { L.e("Vocoder check error (will retry on next load)", e); null } finally { check.delete() }
         if (snr == null || snr.isNaN()) { pre.delete(); blob.delete(); return null }   // On error record no conclusion, retry next time
         val ok = snr >= CHECK_SNR_DB
-        val why = "校验 SNR ${"%.1f".format(snr)} dB（阈值 $CHECK_SNR_DB）"
+        val why = "Check SNR ${"%.1f".format(snr)} dB (threshold $CHECK_SNR_DB)"
         L.i("Vocoder check ${model.name}: $why → ${if (ok) "passed" else "failed, falling back to ORT"}")
         writeMeta(meta, ok, why, plan)
         if (!ok) { pre.delete(); blob.delete(); return null }
