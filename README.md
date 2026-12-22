@@ -10,7 +10,7 @@ Real-time RVC voice changer for Android, maintained as a personal fork of [Taocr
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square" alt="GPL-3.0 License"></a>
 </p>
 
-**English** · [Bahasa Indonesia](README.id.md)
+**English** · [Bahasa Indonesia](README.id.md) · [中文](README.zh.md)
 
 [What changed](#what-changed-from-upstream) · [Install](#install) · [First run](#first-run-and-usage) · [Hardware & NPU](#hardware-and-npu-status) · [Build](#build) · [License](#license-and-credits)
 
