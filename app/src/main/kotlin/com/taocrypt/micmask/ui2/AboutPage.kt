@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -267,9 +266,12 @@ fun AboutPage(vm: MainViewModel, openLogs: () -> Unit, openMirrors: () -> Unit =
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("© 2026 MicMask Plus · Fork of ", fontSize = 11.sp, color = summary)
-            TextButton(onClick = { openUrl(ctx, "https://github.com/Taocrypt/MicMask") }) {
-                Text("Taocrypt/MicMask (GPL-3.0)", fontSize = 11.sp, color = MiuixTheme.colorScheme.primary)
-            }
+            Text(
+                "Taocrypt/MicMask (GPL-3.0)",
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.clickable { openUrl(ctx, "https://github.com/Taocrypt/MicMask") }
+            )
         }
     }
 }

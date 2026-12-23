@@ -35,7 +35,7 @@
 If it is your first time, just follow these three steps; you can read the details later.
 
 1. **Install**: Download `MicMask-<version>-android-arm64-v8a.apk` from [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) and install it. Then install [Shizuku](https://shizuku.rikka.app/) and start it following its prompts (if your phone is already rooted, you can skip it; see [Run Modes](#runtime-mode)). Open MicMask, go to **Settings → Run Mode** and select "Shizuku Mode" (or "ROOT Mode"), then tap Allow in the authorization dialog that appears.
-2. **Prepare a voice (model)**: MicMask does not include any voices. In **Settings → Model repository**, add a repository you trust, then go back to the bottom bar **Voice Changer → AI Voice** and download a voice from "Model repository"; if you already have a model file, tap "Import model" or share the file to "Import to MicMask" (if online download is unavailable, you can download base models and voices from the official [Resources page](https://micmask.taocrypt.com/resources/) via cloud storage). After downloading / importing, tap it to select it.
+2. **Prepare a voice (model)**: MicMask does not include any voices. In **Settings → Model repository**, add a repository you trust, then go back to the bottom bar **Voice Changer → AI Voice** and download a voice from "Model repository"; if you already have a model file, tap "Import model" or share the file to "Import to MicMask" (if online download is unavailable, you can download base models and voices from the official [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases) via cloud storage). After downloading / importing, tap it to select it.
 3. **Tap Start**: In **Voice Changer → AI Voice**, tap "Start" on the top card, then switch to WeChat, QQ, or a game and speak normally; the other party will hear the changed voice. Want to hear the effect first: press and hold "Hold to Record Preview", say a sentence, and release to play it back.
 
 > For first-time use, it is recommended to run "Performance test" once (above the local voice list) so the app can automatically tune parameters for your phone. Latency reference: measured about 300 ms on Snapdragon 8 Gen 3 at the standard preset.
@@ -139,7 +139,7 @@ The runtime mode decides how MicMask feeds the voice-changed audio into the "mic
 
 Setup steps:
 
-1. Install Shizuku: download it from the [Shizuku website](https://shizuku.rikka.app/) or an app store (you can also download the latest version from a cloud drive on the MicMask website's [downloads page](https://micmask.taocrypt.com/resources/#shizuku)).
+1. Install Shizuku: download it from the [Shizuku website](https://shizuku.rikka.app/) or an app store (you can also download the latest version from a cloud drive on the MicMask website's [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases)).
 2. Start Shizuku:
    - **Android 11 and later**: turn on "Wireless debugging" in Developer options, choose "Start via wireless debugging" in Shizuku, and pair as prompted.
    - **Android 10**: connect to a computer and run the start command Shizuku gives you with adb.
@@ -170,7 +170,7 @@ Voice changing and sound effects play through the **speaker**:
 
 ### MicMask module (optional on rooted devices)
 
-Each Release ships with `MicMask-<version>-privapp-module.zip`; install it in Magisk / KernelSU / APatch with "Install from storage" and reboot the phone. You can also download it from the official module download page (https://micmask.taocrypt.com/module/) after reading the full disclaimer. Tapping "Download module" in the "This phone cannot use Shizuku injection" dialog opens that page directly. The module provides two features:
+Each Release ships with `MicMask-<version>-privapp-module.zip`; install it in Magisk / KernelSU / APatch with "Install from storage" and reboot the phone. You can also download it from the [fork release page](https://github.com/danzfadlullah/MicMask-Plus/releases) after reading the full disclaimer. Tapping "Download module" in the "This phone cannot use Shizuku injection" dialog opens that page directly. The module provides two features:
 
 - **System permission mode**: for models where shell lacks audio routing permission (for example some Android 11 Xiaomi phones). After flashing, a "System permission mode" dropdown appears below **Settings → Runtime mode** (it turns on automatically the first time it is detected); injection then runs inside the app's own process and no longer needs Shizuku or su. A few systems need one more reboot for it to take effect.
 - **In-process audio feed (module 2.0)**: turn it on in **Settings → Runtime mode**, and tick the apps you want to voice-change in "In-process audio feed target apps" (none are selected by default; when none are selected, ordinary injection is still used). The changed voice is delivered straight to the places where these apps read the recording.
@@ -858,13 +858,13 @@ Normal mode can only play the changed voice out of the speaker; the target app's
 
 Usually this is a network problem, not the app. When a download stays very slow (average below 100 KB/s over 15 consecutive seconds) or the network drops, the app shows an explanation once (only once per download). You can:
 
-1. Switch to an alternate repository: add or switch it in "Settings → Model repository"; the address is available in the QQ group or the Tencent Channel.
+1. Switch to an alternate repository: add or switch it in "Settings → Model repository" (backup repository: `https://github.com/danzfadlullah/MicMask-Plus`).
 2. Change networks, for example switch to mobile data (many users report it gets faster).
-3. Go to the official [resources page](https://micmask.taocrypt.com/resources/) and download with Quark / Xunlei cloud drive, then import back in the app. "Open resources page" in the download prompt goes straight to the matching resource for that download entry (the page scrolls to and highlights that card):
-   - AI voice changing / File voice changing (both share the same): the base models (hubert_dyn8.onnx, rmvpe_q8.onnx, and the FCPE pitch model fcpe_q8.onnx) are in "[RVC base models](https://micmask.taocrypt.com/resources/#rvc-base)", and voices are in "[RVC voice models](https://micmask.taocrypt.com/resources/#rvc-voice)"; after downloading, tap "Import model" in **Voice changing → AI voice changing**;
-   - MeanVC2: the real-time set and the speaker encoder are in "[MeanVC2 base models](https://micmask.taocrypt.com/resources/#meanvc2-base)", and extracted voiceprint voices are in "[MeanVC2 voice models](https://micmask.taocrypt.com/resources/#meanvc2-voice)";
-   - Text to speech (GPT-SoVITS): "[GPT-SoVITS base models](https://micmask.taocrypt.com/resources/#gptsovits-base)" and "[GPT-SoVITS voice models](https://micmask.taocrypt.com/resources/#gptsovits-voice)"; after downloading, tap "Import from phone" on the text to speech page;
-   - After downloading the "[sound packs](https://micmask.taocrypt.com/resources/#soundpack)", tap "Import sound pack" on the **Voice** page.
+3. Go to the official [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases) and download with Quark / Xunlei cloud drive, then import back in the app. "Open resources page" in the download prompt goes straight to the matching resource for that download entry (the page scrolls to and highlights that card):
+   - AI voice changing / File voice changing (both share the same): the base models (hubert_dyn8.onnx, rmvpe_q8.onnx, and the FCPE pitch model fcpe_q8.onnx) are in "RVC base models (see [docs/models-backup.md](docs/models-backup.md))", and voices are in "RVC voice models (see [docs/models-backup.md](docs/models-backup.md))"; after downloading, tap "Import model" in **Voice changing → AI voice changing**;
+   - MeanVC2: the real-time set and the speaker encoder are in "MeanVC2 base models (see [docs/models-backup.md](docs/models-backup.md))", and extracted voiceprint voices are in "MeanVC2 voice models (see [docs/models-backup.md](docs/models-backup.md))";
+   - Text to speech (GPT-SoVITS): "GPT-SoVITS base models (see [docs/models-backup.md](docs/models-backup.md))" and "GPT-SoVITS voice models (see [docs/models-backup.md](docs/models-backup.md))"; after downloading, tap "Import from phone" on the text to speech page;
+   - After downloading the "sound packs (see [docs/models-backup.md](docs/models-backup.md))", tap "Import sound pack" on the **Voice** page.
 
 ### Stuck at boot / endless reboots, the module disabled itself
 
@@ -902,21 +902,17 @@ When you run into a problem, logs help locate it quickly.
 Feedback channels (**Settings → Other → About MicMask → Feedback**):
 
 - **Report a problem**: describe the problem in the app, with logs and screenshots attached if you like.
-- **QQ group**: 780988679 (MicMask user group).
-- **Tencent Channel**: MicMask001 (the only MicMask channel, [channel share page](https://pd.qq.com/qqweb/qunpro/share?_wv=3&_wwv=128&appChannel=share&attaContentID=52e2f61d5f1b4354a3fc33b79c39a447&biz=ka&businessType=9&from=246610&inviteCode=2ShAXwM1bvp&mainSourceId=share&subSourceId=others)); if the QQ group is full you can join the channel. Tapping "Join channel" opens QQ directly first, and falls back to opening the channel web page in a browser if QQ is not installed or cannot be opened.
 - **GitHub Issues**: <https://github.com/danzfadlullah/MicMask-Plus/issues>; please put the phone model and chip in the title.
 
 When reporting, please state as much as possible: phone model, Android version, MicMask version, runtime mode, the voice and tier you use, and the steps that led to the problem.
 
 ---
 
-## Support and donations
+## Support and credits
 
-MicMask is completely free and open source. If it has helped you, you are welcome to support the author on [Afdian](https://afdian.com/a/taocrypt).
+MicMask Plus is a personal GPL-3.0 fork of [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask). All upstream credits and third-party license notices are kept in [NOTICE.md](https://github.com/danzfadlullah/MicMask-Plus/blob/main/NOTICE.md).
 
-- Go to **Settings → Other → About MicMask → Support development → Donations** to open Afdian; it links this device automatically, and all promotions in the app are turned off while the sponsorship lasts.
-- After paying on the web, changing phones, or reinstalling, you can link by order number (each sponsor can link up to 3 devices).
-- Sponsors appear on the app's supporters wall.
+This fork is completely free and open source and does not enable in-app donations or a sponsor wall.
 
 ---
 

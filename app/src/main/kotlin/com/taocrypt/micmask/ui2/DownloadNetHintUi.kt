@@ -79,7 +79,7 @@ internal fun ResourcePageButtons(anchors: List<String>, top: androidx.compose.ui
 @Composable
 internal fun NoPickDialog(title: String, anchor: String, onDismiss: () -> Unit) {
     WindowDialog(show = true, title = title, onDismissRequest = onDismiss) {
-        Text(tr("You can download \"{0}\" from the resources page on our website (see the links above), then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
+        Text(tr("You can download \"{0}\" from the resources page, then come back and pick it.", resourceName(anchor)), fontSize = 14.sp)
         ResourcePageButtons(listOf(anchor), top = 12.dp, onOpen = onDismiss)
         // User 12-16 23:35: cancel button tinted with the primary color (same as "Got it")
         TextButton(tr("Cancel"), onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
