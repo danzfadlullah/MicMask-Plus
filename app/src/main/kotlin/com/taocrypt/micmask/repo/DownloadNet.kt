@@ -80,9 +80,9 @@ object DownloadTopic {
  * Pure logic, covered by unit test ResourcePageTest (does not call tr()).
  */
 object ResourcePage {
-    /** Official site domain (reused by AboutLinks.SITE on the About page) */
-    const val SITE = "https://micmask.taocrypt.com/"
-    const val URL = "${SITE}resources/"
+    /** Official site domain (reused by AboutLinks.SITE on the About page). The upstream site domain (micmask.taocrypt.com) is not used; links point to this fork's repo. */
+    const val SITE = "https://github.com/danzfadlullah/MicMask-Plus"
+    const val URL = SITE
 
     const val RVC_BASE = "rvc-base"
     const val RVC_VOICE = "rvc-voice"
@@ -94,8 +94,8 @@ object ResourcePage {
     const val SHIZUKU = "shizuku"
     val ALL = listOf(RVC_BASE, RVC_VOICE, MV2_BASE, MV2_VOICE, TTS_BASE, TTS_VOICE, SOUNDPACK, SHIZUKU)
 
-    /** Resource page address with anchor; empty [anchor] = top of page */
-    fun url(anchor: String? = null): String = if (anchor.isNullOrEmpty()) URL else "$URL?r=$anchor#$anchor"
+    /** Resource page address; the fork repo does not support anchors, so all anchors resolve to the repo URL */
+    fun url(anchor: String? = null): String = URL
 
     /**
      * Download entry (DownloadNetHint.TOPIC_*, already refined by [DownloadTopic.refine]) -> resource page anchor; the first is the primary button; empty = entry cannot be distinguished, open the top of the page.

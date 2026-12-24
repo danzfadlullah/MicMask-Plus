@@ -7,9 +7,9 @@ import org.junit.Test
 /** round8：下载提示入口 → 官网资源下载页锚点（不调 tr()） */
 class ResourcePageTest {
     @Test fun urlWithAnchor() {
-        assertEquals("https://micmask.taocrypt.com/resources/", ResourcePage.URL)
-        assertEquals("https://micmask.taocrypt.com/resources/", ResourcePage.url(null))
-        assertEquals("https://micmask.taocrypt.com/resources/?r=rvc-base#rvc-base", ResourcePage.url(ResourcePage.RVC_BASE))
+        assertEquals("https://github.com/danzfadlullah/MicMask-Plus", ResourcePage.URL)
+        assertEquals("https://github.com/danzfadlullah/MicMask-Plus", ResourcePage.url(null))
+        assertEquals("https://github.com/danzfadlullah/MicMask-Plus", ResourcePage.url(ResourcePage.RVC_BASE))
         assertEquals(8, ResourcePage.ALL.toSet().size)
         assertTrue(ResourcePage.ALL.containsAll(listOf("rvc-base", "rvc-voice", "meanvc2-base", "meanvc2-voice", "gptsovits-base", "gptsovits-voice", "soundpack", "shizuku")))
     }

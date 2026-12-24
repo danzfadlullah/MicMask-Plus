@@ -14,8 +14,8 @@ android {
         applicationId = "com.danzfadlullah.micmask"
         minSdk = 26
         targetSdk = 34
-        versionCode = 209
-        versionName = "1.0.1"
+        versionCode = 210
+        versionName = "1.0.2"
         // Beacon 后台（公告 / 推荐位 / 匿名统计 / 反馈）：CI 从 Secrets 注入，源码与本地构建为空 → SDK 关闭
         fun env(k: String) = (System.getenv(k) ?: "").replace("\\", "").replace("\"", "")
         buildConfigField("String", "BEACON_URL", "\"${env("BEACON_URL")}\"")

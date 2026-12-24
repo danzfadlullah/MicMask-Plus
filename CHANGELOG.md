@@ -6,6 +6,12 @@
 
 ## [未发布]
 
+## [1.0.2] - 2026-12-23
+
+- Link sumber daya in-app (tombol "Website", hint unduhan, dialog modul) diarahkan ke repo fork (github.com/danzfadlullah/MicMask-Plus) dan halaman sumber modul Magisk di repo; domain situs upstream micmask.taocrypt.com tidak lagi dipakai.
+- Perbaikan tautan footer About (teks "Taocrypt/MicMask (GPL-3.0)" dapat diklik membuka repo upstream) dan pembersihan sisa QQ/Afdian di manual.
+- versionCode 210 / versionName 1.0.2.
+
 ## [1.0.1] - 2026-12-22
 
 - Repo & link migrasi: semua referensi Taocrypt di aplikasi, manual, dan README diarahkan ke fork pribadi (danzfadlullah/MicMask-Plus); komunitas QQ / Channel Tencent upstream dihapus dari aplikasi; workflow sponsor (sponsors.yml) dan deploy Pages (pages.yml) dinonaktifkan.

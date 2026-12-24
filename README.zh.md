@@ -9,7 +9,7 @@
 适用于 Android 的实时 RVC 变声软件，是 [Taocrypt/MicMask](https://github.com/Taocrypt/MicMask) 的个人 fork，针对 MediaTek 设备优化。
 
 <p>
-  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/version-1.0.1-1f6feb?style=flat-square" alt="Version 1.0.1"></a>
+  <a href="https://github.com/danzfadlullah/MicMask-Plus/releases/latest"><img src="https://img.shields.io/badge/version-1.0.2-1f6feb?style=flat-square" alt="Version 1.0.2"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%20arm64--v8a-3ddc84?style=flat-square" alt="Android 8.0+ arm64-v8a">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat-square" alt="GPL-3.0 License"></a>
 </p>
@@ -36,13 +36,13 @@
 | 文档 | `docs/manual.md` 已翻译成英文，并从本 fork 获取。 |
 | 更新 | 应用内混合更新器（`Updater.kt`）：稳定频道跟踪带版本的 `v*` 发行版，开发频道通过 `update.json` 和 `build_stamp` 跟踪滚动的 `dev-build` 构建，安装前进行 SHA-256 验证。 |
 | Tailscale 插件 | 插件发行版（`ts-plugin-v0.1.0` 和 `ts-plugin-v0.1.1`）已镜像到本仓库，并重写了清单 URL。 |
-| 身份 | 显示名为 **MicMask Plus**。当前版本为 `1.0.1`（与上游 `2.x` 分开），`versionCode` 为单调递增的 `209`，包 ID 为 `com.danzfadlullah.micmask`，因此更新可保留应用数据和 Shizuku 授权。 |
+| 身份 | 显示名为 **MicMask Plus**。当前版本为 `1.0.2`（与上游 `2.x` 分开），`versionCode` 为单调递增的 `210`，包 ID 为 `com.danzfadlullah.micmask`，因此更新可保留应用数据和 Shizuku 授权。 |
 
 ## 安装
 
 从 [GitHub Releases](https://github.com/danzfadlullah/MicMask-Plus/releases/latest) 获取最新稳定版 APK（也可在 **关于 → 更新频道** 内切换到滚动的 [`dev-build`](https://github.com/danzfadlullah/MicMask-Plus/releases/tag/dev-build) 频道）。所有 CI 构建均使用同一稳定密钥库签名，因此更新可直接覆盖现有构建：
 
-- **稳定版下载：** [app-release.apk (v1.0.1)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk)（仅 arm64-v8a）
+- **稳定版下载：** [app-release.apk (v1.0.2)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.2/app-release.apk)（仅 arm64-v8a）
 - **滚动开发版下载：** [app-release.apk (dev-build)](https://github.com/danzfadlullah/MicMask-Plus/releases/download/dev-build/app-release.apk)
 - **要求：** Android 8.0+（`minSdk 26`；Shizuku 注入需要 Android 10+）、arm64-v8a 设备，以及 [Shizuku](https://shizuku.rikka.app/) 或 ROOT。
 
@@ -53,7 +53,7 @@
 <details>
 <summary>快速入门清单（4 步）</summary>
 
-1. 安装 [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.1/app-release.apk) 并授予麦克风权限。
+1. 安装 [app-release.apk](https://github.com/danzfadlullah/MicMask-Plus/releases/download/v1.0.2/app-release.apk) 并授予麦克风权限。
 2. 启动 Shizuku（或授予 ROOT），并在提示时批准 MicMask Plus。
 3. 让首次运行向导获取核心模型（`hubert_dyn8.onnx`、`rmvpe_q8.onnx`、`atri_net_g_t1024_q8.onnx`，以及流式合成器）并运行基准测试。选择想要应用的预设。
 4. 选择音色，如有需要设置音高偏移，然后开始变声。建议佩戴耳机以防止扬声器反馈。

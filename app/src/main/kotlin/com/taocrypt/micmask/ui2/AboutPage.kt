@@ -75,10 +75,10 @@ object AboutLinks {
     const val HOME = "https://github.com/danzfadlullah/MicMask-Plus"
     const val RELEASES = "https://github.com/danzfadlullah/MicMask-Plus/releases"
     const val ISSUES = "https://github.com/danzfadlullah/MicMask-Plus/issues"
-    /** Official site (GitHub Pages; round8: shares ResourcePage.SITE with the resource download page) */
+    /** Official site (this fork's GitHub repo; shares ResourcePage.SITE with the resource download page) */
     const val SITE = com.taocrypt.micmask.repo.ResourcePage.SITE
-    /** Standalone official-module download page (site/module/index.html: the full disclaimer must be read + countdown elapsed before download is allowed) */
-    const val SITE_MODULE = "${SITE}module/"
+    /** Standalone module source page in this fork's repo (Magisk module: install script, Zygisk loader, native code) */
+    const val SITE_MODULE = "https://github.com/danzfadlullah/MicMask-Plus/tree/main/tools/magisk-module"
     val RELEASE_TAG get() = "$RELEASES/tag/v${BuildConfig.VERSION_NAME}"
     /** Sponsorship link: Afdian checkout page for the "MicMask sponsorship" plan; if empty, shows "Coming soon". */
     const val DONATE_PLAN = "5a2e6d94e42011f18ad35254001e7c00"
